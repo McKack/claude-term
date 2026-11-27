@@ -44,7 +44,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
   questions: () => refresh().then(() => { hiddenQs[d.pid] = false; if (d.pid === cur) drawLog(); }),
   ask: () => addEntry(d.pid, {kind: 'ask', ...d}),
   usage: () => { S.usage[d.account] = d.usage; if (P()) drawChrome(); },
-  commands: () => { if (Array.isArray(d.agents)) { CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
+  commands: () => { if (Array.isArray(d.agents)) { agSkillOff(d.pid, CCAGS[d.pid], d.agents); CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }
     if (Array.isArray(d.commands)) cmds[d.pid] = [{name: 'ask', argumentHint: '<question>', description: 'Clauracle: ask a question; answered, never filed as a task'}, {name: 'build', argumentHint: '[windows|linux|macos|ios|android|all]', description: 'Clauracle: build a local copy and run it; or build one target / all'}, {name: 'janitor', description: 'Clauracle: run the Storage Janitor now (old build caches, Claude Code versions and temp files)'}, ...d.commands.map(c => typeof c === 'string' ? {name: c} : c)]; },
   build: () => { const b = builds[d.pid] ||= {out: ''}; if (d.line != null) b.out += d.line + '\n';

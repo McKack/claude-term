@@ -285,6 +285,17 @@ let CCAGS = {}; try { CCAGS = JSON.parse(localStorage.ccags || '{}'); } catch {}
 // not connected yet (or no project open): only the agents every known project has, i.e. built-ins and ~/.claude/agents
 Object.defineProperty(globalThis, 'CCAG', {get: () => { const ls = Object.values(CCAGS);
   return (CCAGS[cur] || (ls.length ? ls.reduce((a, b) => a.filter(x => b.some(y => y.name === x.name))) : undefined))?.filter(a => !AGHIDE.test(a.name)); }});
+// an agent a skill brought along (named after it, e.g. impeccable-documenter): listed in its own group, off until switched on
+// ponytail: matched by name against your own skills only; a skill that lives only in a project's folder isn't in the catalog
+const agSkill = a => (SET?.catalog || []).find(i => i.kind === 'skill' && !i.label.includes(':') && a.name.startsWith(i.label + '-'))?.label;
+// called with the project's previous and new agent lists: skill agents it hasn't listed before start switched off
+async function agSkillOff(pid, prev, now) { const p = P(pid); if (!p) return; SET ||= await call('settings');
+  const seen = new Set((prev || []).map(a => a.name)), xs = now.filter(a => !seen.has(a.name) && agSkill(a)).map(a => a.name);
+  const off = agOffOf(p); if (!xs.some(n => !off.includes(n))) return;
+  await call('update_project', {pid, changes: {agents_off: [...new Set([...off, ...xs])]}}); await refresh(); }
+// rows for one agent list: main agents first, then one section per skill that brought agents
+const agRows = (xs, row) => { const own = xs.filter(a => !agSkill(a)), by = {}; xs.filter(agSkill).forEach(a => (by[agSkill(a)] ||= []).push(a));
+  return [agGroups(own).map(row).join(''), ...Object.entries(by).map(([k, l]) => `<div class="label" style="margin-top:12px">From the ${esc(k)} skill</div>` + agGroups(l).map(row).join(''))].join(''); };
 function ccAgents() {
   const own = new Set(AGENTS.map(a => a.name.trim())), off = SET.off.filter(i => i.startsWith('agent:')).map(i => i.slice(6));
   // a switched-off name some project reports but this list lacks is that project's own agent: listed on its page only
@@ -294,9 +305,9 @@ function ccAgents() {
     optRow('Auto-deploy agents' + infoI('While Clauracle works on its task, later tasks that touch other files go to the agent that fits them, up to two at a time.'), '', sw(S.agents_auto, "call('set_agents', {agents: AGENTS, auto: this.checked}).then(() => openSettings())"))
     + optRow(`<span class="row" style="gap:8px">${face('The Manager', 24)}<b>The Manager</b></span>`, QUOTE['The Manager'],
         agPickCard('manager'))
-    + agGroups(xs).map(g => { const a = g[0], names = esc(JSON.stringify(g.map(x => x.name))); // one row per role name; its switch covers every agent behind it
+    + agRows(xs, g => { const a = g[0], names = esc(JSON.stringify(g.map(x => x.name))); // one row per role name; its switch covers every agent behind it
       return optRow(`<span class="row" style="gap:8px">${face(a.name, 24)}<b>${esc(roleOf(a))}</b></span>`, esc(QUOTE[roleOf(a)] || agBrief(g.find(x => x.description)?.description)),
-        agModelBtn(g) + sw(g.some(x => !off.includes(x.name)), `agentsSet(${names}, this.checked)`)); }).join('')
+        agModelBtn(g) + sw(g.some(x => !off.includes(x.name)), `agentsSet(${names}, this.checked)`)); })
       || empty('Listed once a project\'s session has started', `<button class="btn sm" onclick="closeDlg()">Back to the project</button>`));
 }
 /* built-in agent model: its default or another Claude tier (haiku, sonnet, opus) plus effort. Agents on another account's model are gone
@@ -613,9 +624,9 @@ function projAgents(p) {
   if (!AGENTS || !SET) { projAgents.p ||= Promise.all([AGENTS || call('agents'), SET || call('settings')]).then(([a, s]) => { AGENTS = a; SET = s; projAgents.p = null; $('onb') ? onbDraw() : page === 'projects' && $('dlg').open && openSettings('projects'); }); return skel(60, 'b100', 60); }
   const off = agOffOf(p);
   return `<div class="box">${optRow(`<span class="row" style="gap:8px">${face('The Manager', 24)}<b>The Manager</b></span>`, QUOTE['The Manager'], agPickCard('manager', p.id))}`
-    + agGroups(agListed()).map(g => { const a = g[0], names = esc(JSON.stringify(g.map(x => x.name)));
+    + agRows(agListed(), g => { const a = g[0], names = esc(JSON.stringify(g.map(x => x.name)));
       return optRow(`<span class="row" style="gap:8px">${face(a.name, 24)}<b>${esc(roleOf(a))}</b></span>`, esc(QUOTE[roleOf(a)] || agBrief(g.find(x => x.description)?.description)),
-        agModelBtn(g, p.id) + sw(g.some(x => !off.includes(x.name)), `agentsSetP('${p.id}', ${names}, this.checked)`)); }).join('') + '</div>'; }
+        agModelBtn(g, p.id) + sw(g.some(x => !off.includes(x.name)), `agentsSetP('${p.id}', ${names}, this.checked)`)); }) + '</div>'; }
 async function agentsSetP(pid, names, on) { const o = new Set(agOffOf(P(pid))); names.forEach(n => on ? o.delete(n) : o.add(n));
   await call('update_project', {pid, changes: {agents_off: [...o]}}); await refresh(); agRedraw(); }
 // #586 build steps by AI (build_ai reads the project's files); BAI[pid] = 'busy' | {t: message, err}
