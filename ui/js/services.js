@@ -26,14 +26,8 @@ const SERVICES = {
   resend: {name: 'Resend', note: 'Email', keys: ['RESEND_API_KEY'], steps: ['Domain|Verify your domain', 'API key|Make an API key'], links: [['Domains', 'https://resend.com/domains'], ['API keys', 'https://resend.com/api-keys']]},
   sentry: {name: 'Sentry', note: 'Error tracking', keys: ['SENTRY_DSN'], links: [['Projects', 'https://sentry.io/organizations/']]},
   vercel: {name: 'Vercel', note: 'Hosting', keys: ['VERCEL_TOKEN'], links: [['Tokens', 'https://vercel.com/account/tokens'], ['Dashboard', 'https://vercel.com/dashboard']]},
-  // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold); gh:'step' = Send button lives in a step
-  macsign: {name: 'Mac signing', note: 'Developer ID: Mac builds open without the "unidentified developer" block', gh: 'step',
-    keys: ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID', 'APPLE_ID', 'APPLE_PASSWORD'],
-    get steps() { return [{n: 'Apple Developer account', k: 'APPLE_CERTIFICATE', t: 'Pick the Apple Developer account. Its signing certificate and app-specific password are set up once in that account (Clauracle makes the signing request and picks the certificate up from **Downloads**), then every project reuses them', a: () => devSel('apple')},
-      /* #267 CI off (default) → local/Network Mac builds sign from .env (relItems sign row): no secrets step */
-      S.ci_builds ? {n: 'Send to GitHub', t: 'Send to GitHub: CI then signs and notarizes Mac builds', a: () => `<button class="btn sm" onclick="toSecrets('macsign', this)" title="Copies these keys from .env to the repo's Actions secrets">${icon('gh')}Send to GitHub secrets</button><small class="dim" id="sec-macsign"></small><p class="err" id="secErr-macsign" style="font-size:13px"></p>`}
-        : 'Done|Local Mac builds sign and notarize with these keys from **.env** (CI builds are off, so nothing goes to GitHub)',
-      {n: 'App ID', t: 'Optional: register the **App ID** only if the app uses capabilities like iCloud or push', u: () => bundleRow(true) + `<div class="btnrow"><button class="btn sm" data-url="https://developer.apple.com/account/resources/identifiers/add/bundleId">Register App ID</button></div>`}]; }}, /* getter ∵ S.ci_builds read at draw time (#267) */
+  // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold)
+  // Mac signing is no service: the project's Apple Developer card is the whole setup (appleOf, release checklist sign row)
   appstore: {name: 'App Store Connect', note: 'iOS / macOS releases', keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'],
     steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Clauracle reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
       'Profile|Profiles › + › App Store Connect: pick the App ID and certificate, download the profile', 'App record|Make the app record with the same Bundle ID'],
@@ -152,6 +146,11 @@ function sitePrompt() {
     + `Tell me the deploy command so I can set it as the project's Deploy step.`;
 }
 async function siteMake() { const text = sitePrompt(); if (await sure(`Ask Clauracle?\n\n${text}\n${estTok()}`)) sendNow(cur, {text, atts: []}); }
+// the project's Apple Developer account card (Mac signing needs nothing else)
+const appleOf = (p = P()) => (S.devs || []).find(d => d.kind === 'apple' && (p?.devs || []).includes(d.id));
+// signed = the Apple card, or signing keys already in .env / on GitHub (set up before the card existed)
+const macSigned = (p = P()) => !!appleOf(p) || (RELC[p.id]?.c?.sign || []).includes('APPLE_SIGNING_IDENTITY') || !!SECRETS[p.id]?.includes('APPLE_CERTIFICATE');
+const macPick = () => { openManager(cur); jumpTo('[data-f=p-acct]'); };
 const svcOf = p => [...new Set([...(p.gcp ? ['google'] : []), ...(p.services || [])])].filter(id => SERVICES[id]);
 async function svcAdd(id) { await setP({services: [...svcOf(P()), ...(id === 'firebase' ? ['google'] : []), id]}); /* firebase needs the Google card's account+project */ await refresh(); drawRight(); }
 async function svcRemove(id) { if (!await sure(`Remove ${SERVICES[id].name} from this project?\n\nIts keys in .env stay; you can add the service again.`, 'Remove', 'Cancel', undefined, true)) return; await setP({services: svcOf(P()).filter(x => x !== id)}); await refresh(); drawRight(); }
@@ -159,7 +158,7 @@ async function svcRemove(id) { if (!await sure(`Remove ${SERVICES[id].name} from
 const SVCTYPE = {'Sign-in': {Google: ['google', 'firebase'], Apple: ['apple'], GitHub: ['github'], Microsoft: ['microsoft'], Discord: ['discord'], Auth0: ['auth0'], Clerk: ['clerk'], Supabase: ['supabase']},
   Database: {Supabase: ['supabase'], Google: ['firebase']}, Payments: {Stripe: ['stripe']}, Email: {Resend: ['resend']},
   Hosting: {'': ['website', 'dns'], Vercel: ['vercel'], Google: ['firebase']}, Monitoring: {Sentry: ['sentry']},
-  'App stores': {Apple: ['appstore', 'macsign'], Google: ['play'], Valve: ['steam']}, Cloud: {Google: ['google']}};
+  'App stores': {Apple: ['appstore'], Google: ['play'], Valve: ['steam']}, Cloud: {Google: ['google']}};
 // #247 services that are features inside the app (≠ hosting/stores/cloud) → svcWire: AI checks the code, files `needs-user` tasks for unused ones
 const svcFeats = ids => ids.filter(id => ['Sign-in', 'Database', 'Payments', 'Email', 'Monitoring'].some(t => Object.values(SVCTYPE[t]).flat().includes(id)));
 // #259 not integrated yet = in-app services not yet handed off (p.wired); ponytail: handed off ≠ verified in code, Claude's check decides per service
@@ -190,7 +189,7 @@ async function drawServices() {
   const box = $('rbody'), p = P(), ids = svcOf(p);
   const files = await call('env_list', {pid: cur}).catch(() => []);
   envKeys = {files, have: new Set(files.flatMap(f => f.keys.filter(([, v]) => v).map(([k]) => k)))};
-  if ((ids.includes('macsign') || ids.includes('appstore') || ids.includes('website')) && !(cur in BUNDLE)) BUNDLE[cur] = await call('bundle_id', {pid: cur}).catch(() => null);
+  if ((ids.includes('appstore') || ids.includes('website')) && !(cur in BUNDLE)) BUNDLE[cur] = await call('bundle_id', {pid: cur}).catch(() => null);
   if (tab !== 'svc') return;
   if (!ids.length) {
     box.innerHTML = sec('Your services' + infoI('Services this project signs in with, takes payments through or ships to.'), empty('No services yet', `<button class="ib" title="Add a service" onclick="svcMenu(this)">${icon('plus')}</button>`)) + secretsFold(files); // the header Add is the one action
@@ -204,8 +203,7 @@ async function drawServices() {
       + (x.links ? `<div class="btnrow">${x.links.map(([l, u]) => `<button class="btn sm" data-url="${esc(u)}">${esc(l)}</button>`).join('')}</div>` : '')
       + (id === 'appstore' ? bundleRow() : '')
       + `<div class="keys">${x.keys.map(k => `<div><span>${k}</span>${envKeys.have.has(k) ? '<small class="ok">set</small>' : '<small class="faint">missing</small>'}</div>`).join('')}</div>`
-      + (miss.length ? `<button class="btn primary block" onclick="fillKeys('${id}')">${icon('key')}Fill in ${miss.length} key${miss.length > 1 ? 's' : ''}</button>` : '')
-      + (x.gh === true && S.ci_builds /* #267 local builds read .env */ ? `<button class="btn block" onclick="toSecrets('${id}', this)" title="Copies these keys from .env to the repo's Actions secrets">${icon('gh')}Send to GitHub secrets <small class="dim" id="sec-${id}"></small></button><p class="err" id="secErr-${id}" style="font-size:13px"></p>` : ''),
+      + (miss.length ? `<button class="btn primary block" onclick="fillKeys('${id}')">${icon('key')}Fill in ${miss.length} key${miss.length > 1 ? 's' : ''}</button>` : ''),
       (id === 'website' && !siteReady() || id === 'dns' && !siteOf().dns ? '<span class="pill dim">set up</span>'
         : `<span class="pill${miss.length ? ' dim' : ''}">${miss.length ? `${x.keys.length - miss.length}/${x.keys.length}` : 'ready'}</span>`)
       + `<button class="ib" title="Remove from this project" onclick="svcRemove('${id}')">${icon('trash')}</button>`); }).join('')
@@ -216,7 +214,6 @@ async function drawServices() {
       <button class="newpill" id="newPill" onclick="$('nextStep').scrollIntoView({behavior: 'smooth', block: 'end'})">${icon('down')}New!</button>` : '');
   if ($('nextStep')) new IntersectionObserver(([e]) => { if (e.isIntersecting && $('newPill')) $('newPill').hidden = true; }).observe($('nextStep'));
   if (ids.includes('google')) drawCloud();
-  ids.filter(id => SERVICES[id].gh).forEach(id => secCount(id));
   SVCDOT[cur] = ids.some(id => !svcDone(id)); tabDots();
   envJump(files);
 }
@@ -238,18 +235,11 @@ function stepSet(id, i, on, extra) {
 const stepTog = (id, i) => stepSet(id, i, !stepOf(id).d.includes(i));
 function stepReset(id) { delete (STEPS[cur] || {})[id]; try { localStorage.steps = JSON.stringify(STEPS); } catch {} drawServices(); }
 // auto-tick from checks: .env keys / repo secrets ⇒ earlier steps done. s.a = auto idx already applied ∴ a manual untick sticks
-const MAC4 = ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID'];
 function stepAuto(id) {
-  const h = k => envKeys.have.has(k), all = SERVICES[id].keys.every(h), st = SERVICES[id].steps || [];
-  if (id !== 'macsign') {
-    // every key filled means the steps that produce them are done; the website's DNS step can't be read from keys
-    if (all && id !== 'website' && id !== 'dns') return stepReq(st);
-    return st.flatMap((x, i) => x.k && h(x.k) ? [i] : []); // a step's own key set means that step is done
-  }
-  const sec = SECRETS[cur];
-  if (sec && SERVICES.macsign.keys.every(k => sec.includes(k))) return [0, 1];
-  if (all && !S.ci_builds) return [0, 1]; // CI off: step 2 is just "Done", nothing left to send
-  return MAC4.every(h) && h('APPLE_ID') && h('APPLE_PASSWORD') ? [0] : [];
+  const h = k => envKeys.have.has(k), st = SERVICES[id].steps || [];
+  // every key filled means the steps that produce them are done; the website's DNS step can't be read from keys
+  if (SERVICES[id].keys.every(h) && id !== 'website' && id !== 'dns') return stepReq(st);
+  return st.flatMap((x, i) => x.k && h(x.k) ? [i] : []); // a step's own key set means that step is done
 }
 function stepSync(id) { // → true if new steps got ticked (persisted)
   const s = stepOf(id), n = stepAuto(id).filter(i => !(s.a || []).includes(i));
@@ -304,17 +294,11 @@ async function bundleSave() {
 const APPLE_CERTS = 'https://developer.apple.com/account/resources/certificates/add';
 // repo secret names cached per project ∵ gh round trip; refreshed after a send
 const SECRETS = {};
-async function secCount(id, fresh) {
-  const pid = cur; if (fresh || !SECRETS[pid]) SECRETS[pid] = await call('gh_secrets', {pid}).catch(() => null);
-  const s = SECRETS[pid], el = $('sec-' + id), k = SERVICES[id].keys;
-  if (el) el.textContent = s ? `${k.filter(x => s.includes(x)).length}/${k.length} on GitHub` : '';
-  if (s && SERVICES[id].steps && stepSync(id) && tab === 'svc') drawServices();
-}
-async function toSecrets(id, btn) {
-  btn.disabled = true; $('secErr-' + id).textContent = '';
-  try { await call('gh_secrets_set', {pid: cur, keys: SERVICES[id].keys}); await secCount(id, true); if (SERVICES[id].gh === 'step') stepSet(id, SERVICES[id].steps.findIndex(s => /secrets/.test(s.t))); }
-  catch (e) { $('secErr-' + id).textContent = e; }
-  btn.disabled = false;
+// Mac signing for CI builds: the Apple keys from .env go to the repo's Actions secrets
+const MACK = ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID', 'APPLE_ID', 'APPLE_PASSWORD'];
+async function macSecrets() {
+  try { await call('gh_secrets_set', {pid: cur, keys: MACK}); SECRETS[cur] = await call('gh_secrets', {pid: cur}).catch(() => null); toast('Mac signing keys sent to GitHub', 'ok'); drawRight(); }
+  catch (e) { toast(String(e), 'err'); }
 }
 // every missing key of a service (or just `only`) in one dialog, written into the project's .env (values never go through Claude)
 function fillKeys(id, only) {

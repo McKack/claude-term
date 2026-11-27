@@ -178,8 +178,8 @@ function cxPage() {
    Network Mac = macHtml (#147 SSH; build/deps/signing #148–#150). */
 function buildPage() {
   setTimeout(depsFill);
-  const p = P(), mac = p && svcOf(p).includes('macsign'), keys = RELC[cur]?.c?.sign || [],
-    go = mac ? `rightTab('svc')` : `svcAdd('macsign').then(() => rightTab('svc'))`;
+  const p = P(), mac = p && macSigned(p), keys = RELC[cur]?.c?.sign || [],
+    go = 'macPick()';
   return sec('CI', `<div class="box" id="set-ci">${optRow('CI builds', 'Let GitHub Actions build the other platforms (costs Actions minutes).', sw(S.ci_builds, `call('set_ci_builds', {on: this.checked}).then(refresh)`))}</div>`)
     + `
     ${fold('g-deps', 'Dependencies (this computer, WSL for Linux)' + infoI('Tools this computer needs to build the platforms your projects pick.'),`<div id="depsBox">${skel(90, 60, 'b100', 'b100', 'b100')}</div>`, 0, `<button class="ib" title="Check again" onclick="DEPSC=null; depsFill()">${icon('loop')}</button>`)}
@@ -486,7 +486,7 @@ function ghCard(u) {
 /* Developer accounts and shared services: keys saved once (Rust dev_save), copied into a project's .env when it picks the card (dev_use).
    svc = the project's Services that use them; added to the project with the account. */
 const DEVK = {
-  apple: {name: 'Apple Developer', ic: 'apple', svc: ['macsign', 'appstore'], url: 'https://developer.apple.com/account',
+  apple: {name: 'Apple Developer', ic: 'apple', svc: ['appstore'], url: 'https://developer.apple.com/account',
     keys: ['APPLE_TEAM_ID', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY']},
   play: {name: 'Google Play', ic: 'android', svc: ['play'], url: 'https://play.google.com/console', keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
   steam: {name: 'Steam', ic: 'monitor', svc: ['steam'], url: 'https://partner.steamgames.com/', keys: ['STEAM_WEB_API_KEY']},
@@ -682,7 +682,7 @@ const wizSum = h => { const m = (h.makes || []).map(k => HMAKE[k]).filter(Boolea
 async function wizApply() { const p = wizP(), h = wizH(p), web = (h.makes || []).includes('websites'), sv = [], ch = {};
   if (web && h.web && h.web !== 'none') { sv.push('website'); ch.site = {...siteOf(p), host: h.web, dns: h.domains === 'cloudflare' ? 'cloudflare' : h.domains === 'other' ? 'manual' : siteOf(p).dns}; }
   if (web && h.domains === 'cloudflare') sv.push('dns');
-  if (habApps(h)) { ch.targets = h.release || []; if ((h.release || []).some(x => x === 'ios' || x === 'macos')) sv.push('appstore'); if ((h.release || []).includes('macos')) sv.push('macsign'); if ((h.release || []).includes('android')) sv.push('play'); }
+  if (habApps(h)) { ch.targets = h.release || []; if ((h.release || []).some(x => x === 'ios' || x === 'macos')) sv.push('appstore'); if ((h.release || []).includes('android')) sv.push('play'); }
   try { await call('update_project', {pid: p.id, changes: {...ch, services: [...new Set([...svcOf(p), ...sv])]}}); await refresh();
     for (const [k] of habNeeds(h)) { const d = k !== 'gh' && (S.devs || []).find(x => x.kind === k); if (d) await devUseIn(p.id, d.id); }
     h.applied = 1; onbDraw(); } catch (e) { toast(String(e), 'err'); } }

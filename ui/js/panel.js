@@ -122,7 +122,7 @@ function relItems(c, p) {
       go: !c.remote ? `rightTab('gh')` : '', url: ci?.bill || ci?.url}] : []),
     // #237 required file: icon source SVG or PNG ≥1024px (stores: 512 Play / 1024 App Store; `tauri icon` wants 1024)
     {s: 1, id: 'icon', t: 'App icon (SVG or PNG ≥ 1024 px)', ok: !!c.icon && (c.icon_px == null || c.icon_px >= 1024), d: !c.icon ? 'none found' : c.icon_px ? `${c.icon} | ${c.icon_px} px` : c.icon},
-    ...(macOn(p, cur) ? [{s: 2, id: 'sign', t: S.ci_builds ? 'Mac signing keys on GitHub' : 'Mac signing keys saved', d: 'so Macs trust and open the app', ok: sign, go: `svcAdd('macsign').then(() => rightTab('svc'))`}] : []),
+    ...(macOn(p, cur) ? [{s: 2, id: 'sign', t: S.ci_builds ? 'Mac signing keys on GitHub' : 'Mac signing keys saved', d: 'so Macs trust and open the app', ok: sign, ...(!appleOf(p) ? {go: 'macPick()', gl: 'Pick account'} : S.ci_builds ? {go: 'macSecrets()', gl: 'Send'} : {go: 'macPick()'})}] : []),
     // #40 stores (Play/App Store) want privacy + terms URLs: RC up, mobile targets only; c.site = HTTP statuses (relWizard)
     ...((p.targets || []).some(x => x === 'ios' || x === 'android') ? [{s: 2, id: 'site_legal', t: 'Privacy policy and terms online',
       ok: !!c.site && c.site.every(x => x >= 200 && x < 400), d: siteOf(p).domain ? ['privacy', 'terms'].map((k, i) => `${SITEPG[k][1]} ${c.site?.[i] || 'unreachable'}`).join(' | ') : 'no website yet',
@@ -322,7 +322,7 @@ const macOn = (p, pid) => p.targets?.length ? p.targets.includes('macos') : !!MA
 /* #34 readiness: a target is ready when this computer has its tools (local builds; DEPSC) and, from RC up, its signing/store
    service is set up (TGTSVC). Not ready → faded; click = its fix (Dependencies / add the service), not a pick; picked but
    not ready → click unpicks. tgtSplit only counts ready targets → release is limited to them. CI-built ones: no local deps. */
-const TGTSVC = {macos: 'macsign', ios: 'appstore', android: 'play'};
+const TGTSVC = {ios: 'appstore', android: 'play'}; // macos: the Apple Developer card (tgtWhy)
 // #131 Linux on Windows = local via WSL (run_step 2nd pass) when WSL is there or CI is off (→ "Needs WSL" fix); else CI. ponytail: no Docker/mac path
 const tgtLocal = x => x === HOST || x === 'android' || (x === 'macos' && !!S.mac?.host) /* #149 Network Mac */ || (x === 'ios' && HOST === 'macos') || (x === 'linux' && HOST === 'windows' && (!S.ci_builds || !!DEPSC?.d.wsl));
 const strictStage = p => Math.max(SK.indexOf(p.stage), RELTO[cur] ?? -1) >= SK.indexOf('rc');
@@ -336,8 +336,9 @@ function tgtWhy(p, id) { // '' = ready, else [why, fix js]
     if (!(c.ci_os || []).includes(id)) return ['Not built on this computer and no CI job builds it', `tgtFlip('${id}').then(() => relAsk('ci_targets'))`];
     if (c.ci?.why) return [`CI can't run: ${c.ci.why}${c.ci.bill ? ', click to fix billing' : ''}`, `T.opener.openUrl('${c.ci.bill || c.ci.url}')`]; // #133
   }
+  if (id === 'macos' && strictStage(p) && !macSigned(p)) return ['Release candidate and up: pick the Apple Developer account for this project first', 'macPick()'];
   const s = TGTSVC[id];
-  if (s && strictStage(p) && !(svcOf(p).includes(s) && (svcDone(s) || (s === 'macsign' && SECRETS[cur]?.includes('APPLE_CERTIFICATE')))))
+  if (s && strictStage(p) && !(svcOf(p).includes(s) && svcDone(s)))
     return [`Release candidate and up: set up ${SERVICES[s].name} first`, `svcJump('${s}')`];
   return '';
 }
@@ -418,9 +419,9 @@ async function buildHtml(p, has, live, force) {
         : guessHtml()))}
     ${li(4, w ? w.rel : stHead('Release') + skel('b100'), ok.slice(0, 3).every(Boolean) || !!w?.stg)}</ol>`)
       + actHtml()
-      + (!svcOf(p).includes('macsign') && mac
+      + (!macSigned(p) && mac
         ? sec('Mac builds', `<p class="hint">Unsigned, testers get an "unidentified developer" block. An Apple Developer account fixes that.</p>
-          <button class="btn block" onclick="svcAdd('macsign').then(() => rightTab('svc'))">Set up Mac signing</button>`) : '')
+          <button class="btn block" onclick="macPick()">Pick Apple Developer account</button>`) : '')
       + (has || builds[cur]?.out ? sec('Output', `<div class="out" id="buildOut">${esc(builds[cur]?.out || '')}</div>`) : '');
 }
 /* #182 p.build.after = '<build|smart>[_run][_deploy]', '' = nothing; 'smart_build' = smart, nothing after; legacy 'smart' = smart_run (Rust same) */
