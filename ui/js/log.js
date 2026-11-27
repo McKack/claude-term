@@ -372,7 +372,7 @@ function put(box, e) {
     el.innerHTML = `<span class="et"><span class="edot"></span>${t ? esc(t.title) + ' → ' + esc(toolName(t.es.at(-1))) + ' failed' : 'Error'}</span>`;
     el.append(e.text); el._err = e.text;
   }
-  if (e.kind === 'claude' && view === 'chat') { const pv = box.querySelector('.qs')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
+  if (e.kind === 'claude' && view === 'chat') { const pv = box.querySelector('.qpin')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
   if (e.kind === 'claude' && box._shots?.length) { // images Claude read since its last message → thumbs on this one
     const imgs = box._shots.map(f => ({path: f, name: f.split(/[\\/]/).pop().replace(/^[0-9a-f]{8,}-(?!\d+\.\w+$)/, '')})); box._shots = []; // #239 att_save = <id>-<attachment stem>.<ext> → show the attachment's own name
     const th = document.createElement('div'); th.className = 'thumbs read'; el.querySelector('.msg')?.prepend(th);
@@ -394,7 +394,7 @@ function put(box, e) {
     if (prev?.classList.contains('crow') && prev.classList.contains(e.kind) && !prev.matches('.reply, .thead')) el.classList.add('cont');
   }
   if (e.old) el.classList.add('old');
-  const qs = box.querySelector('.qs');
+  const qs = box.querySelector('.qpin');
   if (el._txt) { const pv = qs ? qs.previousElementSibling : box.lastElementChild; // #463 same plain note again right after → one row "×N", time range on its head
     if (pv?._txt === el._txt) { pv.dataset.n = '×' + (pv._n = (pv._n || 1) + 1); const h = pv._head || pv;
       if (view === 'chat' && e.ts && h._t0) h.dataset.ts = h._t0 === tm(e.ts) ? h._t0 : `${h._t0} – ${tm(e.ts)}`; return; } }

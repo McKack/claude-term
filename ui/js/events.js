@@ -66,7 +66,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
 const notOther = o => !/^\s*other\b/i.test(o.label || ''); // #220: AI's own "Other — I'll say…" = our built-in Other → shown once
 function questionCard(pid) {
   const qs = P(pid).questions, d = document.createElement('div');
-  d.className = 'card qs';
+  d.className = 'card qs qpin'; // qpin = the open questions card drawLog keeps at the end: new entries go above it (put)
   d.innerHTML = `<h4>Clauracle has ${qs.length} question${qs.length > 1 ? 's' : ''}</h4><p class="dim" style="margin:0 0 4px;font-size:13px">New messages wait in the queue until these are answered.</p>` + qs.map((q, i) => {
     const type = q.multi ? 'checkbox' : 'radio', name = 'q' + i;
     return `<div class="q" data-id="${esc(q.id)}"><div><span class="num">${i + 1}</span><b>${esc(q.question.replace(/^\s*\d+[.)]\s*/, ''))}</b>${q.blocking ? ' <span class="pill">needs you</span>' : ''}</div>
