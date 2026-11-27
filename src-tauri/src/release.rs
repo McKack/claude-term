@@ -103,16 +103,28 @@ pub(crate) fn ssl(args: &[&str]) -> R<String> {
     if o.ok { Ok(o.stdout) } else { Err(format!("openssl: {}", o.stderr.trim())) }
 }
 
+/// Where a setup step writes its keys: a saved developer account (`dev`, Settings > Accounts) or else the project's .env.
+pub(crate) fn keys_file(st: &St, pid: &str, dev: &Option<String>) -> R<std::path::PathBuf> {
+    match dev.as_deref().filter(|d| !d.is_empty()) {
+        Some(d) => store::dev_file(d).ok_or_else(|| "bad account id".to_string()),
+        None => Ok(std::path::Path::new(&st.project(pid).ok_or("no such project")?.path).join(".env")),
+    }
+}
+/// Working folder of the signing key: per developer account, or per project for older setups.
+fn apple_of(pid: &str, dev: &Option<String>) -> R<std::path::PathBuf> {
+    apple_dir(&dev.as_deref().filter(|d| !d.is_empty()).map_or(pid.to_string(), |d| format!("dev-{d}")))
+}
+
 /// Signing request; reuses an existing key (a new key would orphan a cert already made from the old one).
-/// Email = project's git email (Apple rewrites the subject anyway → no prompt). Copied to Downloads so Apple's upload
-/// dialog finds it at once; returns that copy's path.
+/// Email = project's (or the global) git email (Apple rewrites the subject anyway → no prompt). Copied to Downloads so
+/// Apple's upload dialog finds it at once; returns that copy's path.
 #[tauri::command(async)]
-pub(crate) fn apple_csr(st: St, pid: String) -> R<String> {
-    let p = st.project(&pid).ok_or("no such project")?;
-    let d = apple_dir(&pid)?;
+pub(crate) fn apple_csr(st: St, pid: String, dev: Option<String>) -> R<String> {
+    let cwd = st.project(&pid).map(|p| p.path);
+    let d = apple_of(&pid, &dev)?;
     let (key, csr) = (d.join("devid.key"), d.join("devid.csr"));
     if !key.is_file() || !csr.is_file() {
-        let email = store::run("git", &["config", "user.email"], Some(&p.path), &[]).stdout.trim().replace(['/', '='], "");
+        let email = store::run("git", &["config", "user.email"], cwd.as_deref(), &[]).stdout.trim().replace(['/', '='], "");
         let email = if email.is_empty() { "dev@example.com".into() } else { email };
         ssl(&["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", &key.to_string_lossy(), "-out", &csr.to_string_lossy(),
               "-subj", &format!("/emailAddress={email}/CN=Developer ID")])?;
@@ -125,19 +137,29 @@ pub(crate) fn apple_csr(st: St, pid: String) -> R<String> {
 
 /// Newest .cer in Downloads made after our key (= the one Apple just gave for our CSR), if any. UI polls this.
 #[tauri::command(async)]
-pub(crate) fn apple_cer_find(pid: String) -> Option<String> {
-    let since = std::fs::metadata(apple_dir(&pid).ok()?.join("devid.key")).ok()?.modified().ok()?;
+pub(crate) fn apple_cer_find(pid: String, dev: Option<String>) -> Option<String> {
+    let since = std::fs::metadata(apple_of(&pid, &dev).ok()?.join("devid.key")).ok()?.modified().ok()?;
     std::fs::read_dir(dirs::download_dir()?).ok()?.flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("cer")))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .filter(|(t, _)| *t > since).max().map(|(_, p)| p.to_string_lossy().into())
 }
 
+/// Newest App Store Connect API key in Downloads (Apple names it AuthKey_<key id>.p8) → (key id, key text).
+#[tauri::command(async)]
+pub(crate) fn apple_p8_find() -> Option<(String, String)> {
+    let (_, p) = std::fs::read_dir(dirs::download_dir()?).ok()?.flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("AuthKey_") && n.ends_with(".p8")))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).max()?;
+    let id = p.file_stem()?.to_str()?.trim_start_matches("AuthKey_").to_string();
+    Some((id, std::fs::read_to_string(&p).ok()?.trim().to_string()))
+}
+
 /// Apple's .cer + our key → .p12 → .env (APPLE_CERTIFICATE base64, password, signing identity, team id). Returns the identity.
 #[tauri::command(async)]
-pub(crate) fn apple_p12(st: St, pid: String, cer: String) -> R<String> {
-    let p = st.project(&pid).ok_or("no such project")?;
-    let d = apple_dir(&pid)?;
+pub(crate) fn apple_p12(st: St, pid: String, cer: String, dev: Option<String>) -> R<String> {
+    let env = keys_file(&st, &pid, &dev)?;
+    let d = apple_of(&pid, &dev)?;
     let s = |x: &str| d.join(x).to_string_lossy().into_owned();
     if !d.join("devid.key").is_file() { return Err("make the signing request first".into()); }
     ssl(&["x509", "-inform", "DER", "-in", &cer, "-out", &s("devid.pem")])
@@ -155,9 +177,10 @@ pub(crate) fn apple_p12(st: St, pid: String, cer: String) -> R<String> {
     // -legacy (OpenSSL 3) ∵ macOS `security import` can't read its default AES p12; OpenSSL 1.x has no flag → retry without
     ssl(&[args(true).as_slice(), &[k.as_str()], &rest].concat()).or_else(|_| ssl(&[args(false).as_slice(), &[k.as_str()], &rest].concat()))?;
     let b64 = ssl(&["base64", "-A", "-in", &p12])?.trim().to_string();
-    let env = std::path::Path::new(&p.path).join(".env");
     store::env_put(&env, &[("APPLE_CERTIFICATE", Some(b64.as_str())), ("APPLE_CERTIFICATE_PASSWORD", Some(pw.as_str())), ("APPLE_SIGNING_IDENTITY", Some(cn.as_str())), ("APPLE_TEAM_ID", Some(team.as_str()))])?;
-    if store::git_ignored(&p.path, ".env") == Some(false) { env_ignore(st, pid, ".env".into())?; }
+    if let Some(p) = st.project(&pid).filter(|_| dev.as_deref().unwrap_or("").is_empty()) {
+        if store::git_ignored(&p.path, ".env") == Some(false) { env_ignore(st, pid, ".env".into())?; }
+    }
     Ok(cn)
 }
 
@@ -485,9 +508,8 @@ mod da_tests {
 
 /// #166 plain SSH/VPS: deploy pubkey → SITE_SSH_USER@SITE_SSH_HOST's authorized_keys w/ one password login (never stored).
 #[tauri::command(async)]
-pub(crate) fn site_key_install(st: St, pid: String, pw: String) -> R<()> {
-    let p = st.project(&pid).ok_or("no such project")?;
-    let env = store::env_parse(&std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
+pub(crate) fn site_key_install(st: St, pid: String, pw: String, dev: Option<String>) -> R<()> {
+    let env = store::env_parse(&std::fs::read_to_string(keys_file(&st, &pid, &dev)?).unwrap_or_default());
     let get = |k: &str| env.iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v.clone()).ok_or(format!("fill {k} first"));
     let (host, user, k) = (get("SITE_SSH_HOST")?, get("SITE_SSH_USER")?, get("SITE_SSH_PUBLIC_KEY")?);
     store::ssh_key_install(&format!("{user}@{host}"), &k, &pw).map_err(|e| e.replace("{who}", "SSH"))

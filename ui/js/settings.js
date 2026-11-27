@@ -496,10 +496,23 @@ const DEVK = {
   stripe: {name: 'Stripe', ic: 'shield', svc: ['stripe'], url: 'https://dashboard.stripe.com/apikeys', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], hint: 'Payments'},
   // web hosting over the DirectAdmin API (Login Key); DNS on Cloudflare is its own service (#602)
   directadmin: {name: 'DirectAdmin', ic: 'globe', svc: ['website'], url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_URL', 'DA_USER', 'DA_KEY'], hint: 'Web hosting'},
-  cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'}};
+  cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'},
+  // a server reached over SSH (cPanel, Plesk, a VPS): Clauracle makes the deploy key and installs it with the password
+  ssh: {name: 'SSH server', ic: 'term', svc: ['website'], url: '', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY'], hint: 'Web hosting over SSH'}};
+// setup done by Clauracle inside the account dialog (the CLI tools and Downloads do the work, the fields fill themselves)
+const DEVSETUP = {
+  apple: () => field('Signing certificate', `<span class="row"><button class="btn sm primary" onclick="devCsr()">Make signing request</button><button class="btn sm" onclick="devCer()">Load .cer…</button></span>`)
+    + `<small class="dim" style="margin-top:-6px">Makes <span class="mono">devid.csr</span> in Downloads and opens Apple: pick Developer ID Application, G2 Sub-CA, upload it and download the certificate. Clauracle picks it up from Downloads.</small>`
+    + field('App-specific password', `<span class="row"><button class="btn sm" data-url="https://account.apple.com/account/manage">Make one at Apple</button><small class="dim">then fill APPLE_ID and APPLE_PASSWORD below</small></span>`)
+    + field('App Store Connect API key', `<span class="row"><button class="btn sm" data-url="https://appstoreconnect.apple.com/access/integrations/api">Make one at Apple</button><button class="btn sm" onclick="devP8()">Load .p8 from Downloads</button></span>`),
+  ssh: () => field('Deploy key', `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button><small class="dim">copies the public key</small></span>`)
+    + field('Install on the server', `<span class="row"><input id="dkPw" type="password" placeholder="Server password, used once" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`)};
 // in a step: pick a saved account of this kind for the open project, or add one (saved, then used right away)
 const devFor = (el, kind) => menuAt(el, [...(S.devs || []).filter(d => d.kind === kind).map(d => ({label: d.name, icon: DEVK[kind].ic, run: () => devUseIn(cur, d.id)})),
   ...((S.devs || []).some(d => d.kind === kind) ? ['-'] : []), {label: `New ${DEVK[kind].name} login…`, icon: 'plus', run: () => devDlg(kind, '', cur)}]);
+// the open project's saved account of this kind as a dropdown: pick another, or set up a new one
+const devSel = kind => { const d = (S.devs || []).find(x => x.kind === kind && (P(cur)?.devs || []).includes(x.id));
+  return `<button class="selbtn" onclick="devFor(this, '${kind}')">${d ? esc(d.name) : `Pick ${DEVK[kind].name} account…`}</button>`; };
 async function devUseIn(pid, id) {
   const p = P(pid), d = S.devs.find(x => x.id === id), k = DEVK[d.kind];
   try { const n = await call('dev_use', {pid, id});
@@ -517,18 +530,18 @@ function devCard(d) {
   const info = [have ? `${k.keys.filter(x => have.has(x)).length}/${k.keys.length} keys` : 'Loading…', `${n} project${n === 1 ? '' : 's'}`].map(t => `<small class="dim">${t}</small>`).join('');
   return `<details class="acct" data-dev="${e}"><summary>${icon(k.ic)}<span class="who"><small>${k.name}</small><b>${esc(d.name)}</b></span><span class="um">${info}</span></summary>
     <div><div class="grid2" style="grid-template-columns:auto 1fr">${k.keys.map(x => `<span class="mono">${x}</span><span>${have?.has(x) ? `<span class="pill dim">${icon('check')}Saved</span>` : '<span class="hint">Not set</span>'}</span>`).join('')}</div>
-      <div class="btns"><button class="btn" onclick="devDlg('${d.kind}', '${e}')">${icon('key')}Edit keys…</button><button class="btn" data-url="${k.url}">Open ${k.name}</button><span class="grow"></span><button class="btn ghost" onclick="devRm('${e}')">Remove</button></div></div></details>`;
+      <div class="btns"><button class="btn" onclick="devDlg('${d.kind}', '${e}')">${icon('key')}Edit keys…</button>${k.url ? `<button class="btn" data-url="${k.url}">Open ${k.name}</button>` : ''}<span class="grow"></span><button class="btn ghost" onclick="devRm('${e}')">Remove</button></div></div></details>`;
 }
 async function devDlg(kind, id = '', use = '') { // use = project id that takes the account right after Save
   const k = DEVK[kind], d = S.devs.find(x => x.id === id), vals = Object.fromEntries(id ? await call('dev_keys', {id}).catch(() => []) : []);
   const inp = x => devLong(x) ? `<textarea id="dk-${x}" class="mono" rows="2" style="width:100%">${esc(vals[x] || '')}</textarea>` : `<input id="dk-${x}" class="mono" type="password" value="${esc(vals[x] || '')}">`;
   const dl = $('dlg2');
   dl.innerHTML = `<div class="small-dlg"><h2>${d ? 'Edit' : 'Add'} ${k.name} account${infoI('Saved once on this computer. A project that picks this account in Settings › Projects › Accounts gets these keys in its .env.')}</h2>
-    ${field('Name', `<input id="dkName" value="${esc(d?.name || '')}" placeholder="e.g. My studio">`)}${k.keys.map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}
+    ${field('Name', `<input id="dkName" value="${esc(d?.name || '')}" placeholder="e.g. My studio">`)}${DEVSETUP[kind]?.() || ''}<p id="dkWait" class="dim" style="font-size:13px"></p>${k.keys.map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}
     <p id="dkMsg" class="err" style="font-size:13px"></p>
     <div class="btns">${S.projects.length ? `<button class="btn ghost" title="Fill the fields from a project's .env" onclick="devFrom(this, '${kind}')">${icon('copy')}From a project…</button>` : ''}<button class="btn ghost" title="Fill the fields from a .env file, like a login file another tool saved" onclick="devFile('${kind}')">${icon('folder')}From a file…</button><span class="grow"></span>
-      <button class="btn ghost" onclick="$('dlg2').close()">Cancel</button><button class="btn primary" onclick="devSave('${kind}', '${esc(id)}', '${esc(use)}')">Save</button></div></div>`;
-  dlgShell(dl.firstElementChild); dl.showModal(); $('dkName').focus();
+      <button class="btn ghost" onclick="$('dlg2').close()">Cancel</button><button class="btn primary" onclick="devSave('${kind}', $('dlg2').dataset.id, '${esc(use)}')">Save</button></div></div>`;
+  dl.dataset.id = id; dl.dataset.kind = kind; dlgShell(dl.firstElementChild); dl.showModal(); $('dkName').focus();
 }
 const devFrom = (el, kind) => menuAt(el, S.projects.map(p => ({label: p.name, run: async () => {
   const files = await call('env_list', {pid: p.id}).catch(e => ($('dkMsg').textContent = e, [])), kv = Object.fromEntries(files.flatMap(f => f.keys).filter(([, v]) => v));
@@ -543,9 +556,47 @@ async function devFile(kind) {
 }
 async function devSave(kind, id, use = '') {
   const name = $('dkName').value.trim(); if (!name) return $('dkMsg').textContent = 'Give it a name';
-  try { const d = await call('dev_save', {id, kind, name, keys: DEVK[kind].keys.map(x => [x, $('dk-' + x).value])}); delete DEVKEYS[id]; $('dlg2').close(); await refresh();
+  try { const d = await call('dev_save', {id, kind, name, keys: DEVK[kind].keys.map(x => [x, $('dk-' + x).value])}); delete DEVKEYS[d.id]; $('dlg2').close(); await devSpread(d.id); await refresh();
     if (use) devUseIn(use, d.id); else acctDraw(); }
   catch (e) { $('dkMsg').textContent = e; }
+}
+// projects using the account get its new keys too: set up once, every project follows
+const devSpread = id => Promise.all(S.projects.filter(p => (p.devs || []).includes(id)).map(p => call('dev_use', {pid: p.id, id}).catch(() => 0)));
+// setup buttons write into the saved account: save the fields first (a new account gets its id here)
+async function devEnsure() {
+  const dl = $('dlg2'), kind = dl.dataset.kind, name = $('dkName').value.trim() || DEVK[kind].name; $('dkName').value = name; $('dkMsg').textContent = '';
+  const d = await call('dev_save', {id: dl.dataset.id, kind, name, keys: DEVK[kind].keys.map(x => [x, $('dk-' + x).value])});
+  dl.dataset.id = d.id; return d.id;
+}
+// what a setup step wrote into the account, back into the fields (Save would otherwise clear it)
+async function devReload(id) { (await call('dev_keys', {id})).forEach(([k, v]) => $('dk-' + k) && ($('dk-' + k).value = v)); delete DEVKEYS[id]; await devSpread(id); }
+const devErr = e => $('dkMsg').textContent = e, devWait = t => $('dkWait').textContent = t;
+async function devCsr() {
+  try { const id = await devEnsure(), f = await call('apple_csr', {pid: '', dev: id}); T.opener.openUrl(APPLE_CERTS);
+    devWait(`${f} is ready. Watching Downloads for the certificate…`); const t0 = Date.now();
+    const t = setInterval(async () => { // stops on find, dialog closed or 20 min
+      if (!$('dlg2').open || $('dlg2').dataset.id !== id || Date.now() - t0 > 20 * 60e3) return clearInterval(t);
+      const c = await call('apple_cer_find', {pid: '', dev: id}).catch(() => null); if (c) { clearInterval(t); devCerLoad(id, c); } }, 3000); }
+  catch (e) { devErr(e); }
+}
+async function devCer() {
+  try { const id = await devEnsure(), c = await call('apple_cer_find', {pid: '', dev: id}).catch(() => null)
+      || await T.dialog.open({filters: [{name: 'Certificate', extensions: ['cer', 'pem', 'crt']}]});
+    if (c) devCerLoad(id, c); }
+  catch (e) { devErr(e); }
+}
+async function devCerLoad(id, cer) { try { const who = await call('apple_p12', {pid: '', cer, dev: id}); await devReload(id); devWait('Signing certificate loaded: ' + who); } catch (e) { devErr(e); } }
+async function devP8() {
+  const r = await call('apple_p8_find').catch(() => null); if (!r) return devErr('No AuthKey_….p8 in Downloads yet: make the key at Apple and download it');
+  $('dk-ASC_KEY_ID').value = r[0]; $('dk-ASC_PRIVATE_KEY').value = r[1]; devErr(''); devWait('API key loaded: fill ASC_ISSUER_ID (shown above the keys at Apple)'); $('dk-ASC_ISSUER_ID').focus();
+}
+async function devSshKey() {
+  try { const id = await devEnsure(), k = await call('dev_sshkey', {id}); await devReload(id); copy(k); devWait('Public key copied: add it in the hosting panel, or install it below with the server password'); }
+  catch (e) { devErr(e); }
+}
+async function devSshInstall() {
+  try { const id = await devEnsure(); await call('site_key_install', {pid: '', pw: $('dkPw').value, dev: id}); $('dkPw').value = ''; devWait('Deploy key installed on the server'); }
+  catch (e) { devErr(e); }
 }
 async function devRm(id) { if (await sure('Remove this developer account? Projects keep the keys already in their .env.', 'Remove', 'Cancel', undefined, true)) { await call('dev_remove', {id}); delete DEVKEYS[id]; await refresh(); acctDraw(); } }
 const otherAdd = el => menuAt(el, [{label: 'GitHub', run: () => S.gh ? addGh() : install('gh', el).then(ok => ok && acctDraw())},

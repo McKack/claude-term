@@ -637,6 +637,12 @@ pub(crate) fn dev_remove(st: St, id: String) {
     if let Some(p) = store::dev_file(&id) { let _ = std::fs::remove_file(p); }
 }
 
+/// Deploy key for a saved server login (ssh-keygen, kept in the account; again = the same key) → its public key.
+#[tauri::command(async)]
+pub(crate) fn dev_sshkey(id: String) -> R<String> {
+    store::deploy_key(&store::dev_file(&id).ok_or("bad account id")?, &format!("clauracle-{id}"))
+}
+
 /// Copy the account's keys into the project's .env (they win over what is there). Returns how many were written.
 #[tauri::command]
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {

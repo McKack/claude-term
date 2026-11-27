@@ -29,19 +29,14 @@ const SERVICES = {
   // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold); gh:'step' = Send button lives in a step
   macsign: {name: 'Mac signing', note: 'Developer ID: Mac builds open without the "unidentified developer" block', gh: 'step',
     keys: ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID', 'APPLE_ID', 'APPLE_PASSWORD'],
-    get steps() { return [{n: 'Signing request', t: 'Make the signing request: **devid.csr** lands in your **Downloads** and Apple\'s page opens', a: () => `<button class="btn sm primary" onclick="appleCsr()">Make signing request</button>`,
-        u: s => s.csr ? `<div class="under dim mono" title="Copy" style="cursor:pointer" onclick="copy(this.textContent)">${esc(s.csr)}</div>` : ''},
-      {n: 'Certificate', t: 'At Apple pick **Developer ID Application**, then **G2 Sub-CA** › **Continue**, choose **devid.csr** › **Continue** › **Download**', a: () => `<button class="btn sm" data-url="${APPLE_CERTS}">Certificates</button>`},
-      {n: 'Load the certificate', t: 'Clauracle picks the downloaded **.cer** up from **Downloads** by itself and fills the first four keys', a: () => `<button class="btn sm" onclick="appleCer()">Load .cer…</button><small class="dim" id="cerWait"></small>`},
-      {n: 'App-specific password', t: 'Make an **App-Specific Password** (under **Sign-In and Security**), then fill **APPLE_ID** (your Apple account email) and **APPLE_PASSWORD**',
-        a: () => `<button class="btn sm" data-url="https://account.apple.com/account/manage">App-specific password</button><button class="btn sm" onclick="fillKeys('macsign', ['APPLE_ID', 'APPLE_PASSWORD'])">${icon('key')}Fill in</button>`},
+    get steps() { return [{n: 'Apple Developer account', k: 'APPLE_CERTIFICATE', t: 'Pick the Apple Developer account. Its signing certificate and app-specific password are set up once in that account (Clauracle makes the signing request and picks the certificate up from **Downloads**), then every project reuses them', a: () => devSel('apple')},
       /* #267 CI off (default) → local/Network Mac builds sign from .env (relItems sign row): no secrets step */
       S.ci_builds ? {n: 'Send to GitHub', t: 'Send to GitHub: CI then signs and notarizes Mac builds', a: () => `<button class="btn sm" onclick="toSecrets('macsign', this)" title="Copies these keys from .env to the repo's Actions secrets">${icon('gh')}Send to GitHub secrets</button><small class="dim" id="sec-macsign"></small><p class="err" id="secErr-macsign" style="font-size:13px"></p>`}
         : 'Done|Local Mac builds sign and notarize with these keys from **.env** (CI builds are off, so nothing goes to GitHub)',
       {n: 'App ID', t: 'Optional: register the **App ID** only if the app uses capabilities like iCloud or push', u: () => bundleRow(true) + `<div class="btnrow"><button class="btn sm" data-url="https://developer.apple.com/account/resources/identifiers/add/bundleId">Register App ID</button></div>`}]; }}, /* getter ∵ S.ci_builds read at draw time (#267) */
   appstore: {name: 'App Store Connect', note: 'iOS / macOS releases', keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'],
-    steps: ['App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
-      'Profile|Profiles › + › App Store Connect: pick the App ID and certificate, download the profile', 'App record|Make the app record with the same Bundle ID', 'API key|Integrations: make an API key (for uploads from CI)'],
+    steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Clauracle reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
+      'Profile|Profiles › + › App Store Connect: pick the App ID and certificate, download the profile', 'App record|Make the app record with the same Bundle ID'],
     links: [['Register App ID', 'https://developer.apple.com/account/resources/identifiers/add/bundleId'], ['Certificates', 'https://developer.apple.com/account/resources/certificates/add'], ['Profiles', 'https://developer.apple.com/account/resources/profiles/add'],
       ['Apps', 'https://appstoreconnect.apple.com/apps'], ['API keys', 'https://appstoreconnect.apple.com/access/integrations/api']]},
   play: {name: 'Google Play', note: 'Android releases', keys: ['PLAY_SERVICE_ACCOUNT_JSON'],
@@ -63,11 +58,17 @@ const SERVICES = {
     steps: ['App|Pay the app fee and make the app in Steamworks', 'Web API key|Get a Web API key'], links: [['Steamworks', 'https://partner.steamgames.com/apps'], ['Web API key', 'https://steamcommunity.com/dev/apikey']]},
 };
 // #40 website hosts: fields (.env keys) + easiest setup path per kind. ponytail: static list, add one = an entry
-// #166 KEYSTEP = lib site_auto sshkey (ssh-keygen → SITE_SSH_PRIVATE/PUBLIC_KEY, rerun = copy pubkey again); keyInstall = password once → authorized_keys
+// server logins (host, user, deploy key) are saved accounts (DEVK ssh); keyInstall = password once → authorized_keys
 const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent('[{"key":"zone_dns","type":"edit"},{"key":"zone","type":"read"}]') + '&accountId=*&zoneId=all&name=Clauracle%20DNS';
 const SSHK = ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_PATH'], A_REC = 'an **A** record to the server\'s IP (shown in the panel)';
-const KEYSTEP = autoStep('sshkey', 'Clauracle makes a deploy key and copies its **public key** (click again to copy it again)', 'Make deploy key', 'SITE_SSH_PRIVATE_KEY');
-const SSHFILL = what => ({n: 'SSH login', t: `Fill host = your server name, user = ${what}, path = SITE_PATH`, k: 'SITE_SSH_HOST', a: () => `<button class="btn sm" onclick="fillKeys('website', ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_PATH'])">${icon('key')}Fill in</button>`});
+const SSHPICK = what => ({n: 'SSH login', k: 'SITE_SSH_PRIVATE_KEY', t: `Pick the server login (host, user = ${what}, deploy key). It is saved once in Settings › Accounts, where Clauracle makes the key`, a: () => devSel('ssh')});
+const SSHPUB = (n, t) => ({n, t, a: () => `<button class="btn sm" onclick="devPub()">${icon('copy')}Copy public key</button>`});
+const SSHPATH = {n: 'Site folder', k: 'SITE_PATH', t: 'Fill **SITE_PATH**: the folder on the server the site is served from', a: () => `<button class="btn sm" onclick="fillKeys('website', ['SITE_PATH'])">${icon('key')}Fill in</button>`};
+async function devPub() { // public key of the project's server login, for the hosting panel
+  const d = (S.devs || []).find(x => x.kind === 'ssh' && (P(cur).devs || []).includes(x.id)); if (!d) return toast('Pick the SSH login first', 'err');
+  const k = Object.fromEntries(await call('dev_keys', {id: d.id})).SITE_SSH_PUBLIC_KEY; if (!k) return toast(`${d.name} has no deploy key yet: make it in Settings › Accounts`, 'err');
+  copy(k); toast('Public key copied', 'ok');
+}
 function keyInstall() {
   dlg(`<h2>Install the deploy key${infoI('Logs in once with the server password to add the key. The password is not saved.')}</h2>
     ${field('Password', `<input id="kiPw" type="password" onkeydown="event.key=='Enter'&&keyInstallGo()">`)}<p id="kiMsg" class="err" style="font-size:13px"></p>
@@ -83,19 +84,19 @@ async function keyInstallGo() {
 const HOSTS = {
   cpanel: {name: 'cPanel', how: 'SSH (rsync/scp) into the subdomain\'s folder', keys: SSHK, dns: A_REC, links: [],
     steps: ['Subdomain|In cPanel: **Domains** › **Create a New Domain** with your subdomain; its document root is **SITE_PATH** (like public_html/app)',
-      KEYSTEP, 'Authorize the key|**SSH Access** › **Manage SSH Keys** › **Import Key**: paste the public key, then **Authorize** it', SSHFILL('cPanel username')]},
+      SSHPICK('cPanel username'), SSHPUB('Authorize the key', '**SSH Access** › **Manage SSH Keys** › **Import Key**: paste the public key, then **Authorize** it'), SSHPATH]},
   // the arctim.no way, hosting half: DirectAdmin API with a Login Key (no SSH). DNS is the DNS service (Cloudflare or by hand)
   directadmin: {name: 'DirectAdmin', how: `the DirectAdmin API: a deploy script that POSTs the files multipart to $DA_URL/CMD_API_FILE_MANAGER (action=upload, path=$SITE_PATH plus the sub folder, file1..fileN; basic auth DA_USER:DA_KEY; one call per folder; success = "error=0" in the reply; on Git Bash set MSYS_NO_PATHCONV=1)`,
     keys: ['DA_URL', 'DA_USER', 'DA_KEY', 'SITE_PATH'], dns: 'an **A** record to the server\'s IP (the host in the DirectAdmin address)', links: [],
     steps: [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'In DirectAdmin: **Login Keys** › **Create key**, allowing at least **CMD_API_SHOW_DOMAINS**, **CMD_API_SUBDOMAINS**, **CMD_API_SSL** and **CMD_API_FILE_MANAGER**. Then add it here once: every project can reuse it',
-        a: () => `<button class="btn sm" onclick="devFor(this, 'directadmin')">${icon('key')}Pick or add login</button>`},
+        a: () => devSel('directadmin')},
       autoStep('dasub', 'Clauracle makes the subdomain on the server and fills **SITE_PATH** (skipped when it exists)', 'Make subdomain', 'SITE_PATH'),
       autoStep('dassl', 'Clauracle turns on **HTTPS** (Let\'s Encrypt) once the address answers in DNS: until the DNS service has pointed it here it says so. A new name can take a few minutes', 'Turn on HTTPS')]},
   plesk: {name: 'Plesk', how: 'SSH (rsync/scp) into the subdomain\'s folder', keys: SSHK, dns: A_REC, links: [],
-    steps: ['Subdomain|**Websites & Domains** › **Add Subdomain**; its document root is **SITE_PATH**', 'SSH access|**Web Hosting Access**: set SSH access to /bin/bash', KEYSTEP, 'Add the key|**SSH Keys** › **Add**: paste the public key', SSHFILL('the subscription system user')]},
+    steps: ['Subdomain|**Websites & Domains** › **Add Subdomain**; its document root is **SITE_PATH**', 'SSH access|**Web Hosting Access**: set SSH access to /bin/bash', SSHPICK('the subscription system user'), SSHPUB('Add the key', '**SSH Keys** › **Add**: paste the public key'), SSHPATH]},
   ssh: {name: 'SSH / SFTP server (VPS)', how: 'rsync over SSH into SITE_PATH (served by the web server there)', keys: SSHK, dns: A_REC, links: [],
-    steps: ['Web root|Make a web root for the subdomain on the server (like /var/www/app) and a server block / vhost for it with HTTPS (Caddy does it by itself)', SSHFILL('your login on it'), KEYSTEP,
-      {n: 'Install the key', t: 'Clauracle installs the key with your server password (asked once, not saved)', h: 'keyinst', a: () => `<button class="btn sm primary" onclick="keyInstall()">${icon('key')}Install key</button>`}]},
+    steps: ['Web root|Make a web root for the subdomain on the server (like /var/www/app) and a server block / vhost for it with HTTPS (Caddy does it by itself)', SSHPICK('your login on it'),
+      {n: 'Install the key', t: 'Clauracle installs the key with your server password (asked once, not saved)', h: 'keyinst', a: () => `<button class="btn sm primary" onclick="keyInstall()">${icon('key')}Install key</button>`}, SSHPATH]},
   cfpages: {name: 'Cloudflare Pages', how: 'wrangler pages deploy', keys: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'], dns: 'add it under the Pages project › **Custom domains** (Cloudflare makes the CNAME)',
     steps: ['API token|**My Profile** › **API Tokens** › **Create Token** with **Cloudflare Pages: Edit**', fillStep('CLOUDFLARE_API_TOKEN'), autoStep('cfpages', 'Clauracle reads your **Account ID** with that token', 'Get Account ID', 'CLOUDFLARE_ACCOUNT_ID')],
     links: [['API tokens', 'https://dash.cloudflare.com/profile/api-tokens']]},
@@ -133,7 +134,7 @@ function dnsSteps() {
   if (s.dns === 'manual') return [`Add the record|At your DNS provider add ${d} → ${to}. Keep it DNS only (not proxied) if the host makes its own certificate`];
   if (s.dns !== 'cloudflare') return [];
   return [{n: 'Cloudflare token', k: 'CLOUDFLARE_API_TOKEN', t: 'The button opens Cloudflare with the token filled in (**DNS: Edit**, **Zone: Read**): press **Continue to summary** › **Create Token**, then add it here',
-      a: () => `<button class="btn sm" data-url="${CF_TOKEN_URL}">Make token</button><button class="btn sm" onclick="devFor(this, 'cloudflare')">${icon('key')}Pick or add token</button>`},
+      a: () => `<button class="btn sm" data-url="${CF_TOKEN_URL}">Make token</button>` + devSel('cloudflare')},
     autoStep('cfdns', `Clauracle adds the record for ${d} on Cloudflare (${s.target ? 'to ' + s.target : DNS_AUTO.includes(s.host) ? 'to the server' : 'type where it points below'}; DNS only, so the host can get its certificate)`, 'Add DNS record', undefined, 'dns')];
 }
 function dnsHtml() {
@@ -217,7 +218,6 @@ async function drawServices() {
   if ($('nextStep')) new IntersectionObserver(([e]) => { if (e.isIntersecting && $('newPill')) $('newPill').hidden = true; }).observe($('nextStep'));
   if (ids.includes('google')) drawCloud();
   ids.filter(id => SERVICES[id].gh).forEach(id => secCount(id));
-  if (ids.includes('macsign') && !envKeys.have.has('APPLE_CERTIFICATE') && !cerT) cerWatch();
   SVCDOT[cur] = ids.some(id => !svcDone(id)); tabDots();
   envJump(files);
 }
@@ -248,9 +248,9 @@ function stepAuto(id) {
     return st.flatMap((x, i) => x.k && h(x.k) ? [i] : []); // a step's own key set means that step is done
   }
   const sec = SECRETS[cur];
-  if (sec && SERVICES.macsign.keys.every(k => sec.includes(k))) return [0, 1, 2, 3, 4];
-  if (all && !S.ci_builds) return [0, 1, 2, 3, 4]; // CI off: step 5 is just "Done", nothing left to send
-  return [...(MAC4.every(h) ? [0, 1, 2] : []), ...(h('APPLE_ID') && h('APPLE_PASSWORD') ? [3] : [])];
+  if (sec && SERVICES.macsign.keys.every(k => sec.includes(k))) return [0, 1];
+  if (all && !S.ci_builds) return [0, 1]; // CI off: step 2 is just "Done", nothing left to send
+  return MAC4.every(h) && h('APPLE_ID') && h('APPLE_PASSWORD') ? [0] : [];
 }
 function stepSync(id) { // → true if new steps got ticked (persisted)
   const s = stepOf(id), n = stepAuto(id).filter(i => !(s.a || []).includes(i));
@@ -303,17 +303,6 @@ async function bundleSave() {
   catch (e) { $('bidMsg').className = 'err'; $('bidMsg').textContent = e; }
 }
 const APPLE_CERTS = 'https://developer.apple.com/account/resources/certificates/add';
-let cerT = 0; // Downloads poll for Apple's .cer: 3s, stops on find / project switch / 20 min
-function cerWatch() {
-  clearInterval(cerT); const pid = cur, t0 = Date.now();
-  cerT = setInterval(async () => {
-    const stop = () => { clearInterval(cerT); cerT = 0; };
-    if (cur !== pid || Date.now() - t0 > 20 * 60e3) return stop();
-    const f = await call('apple_cer_find', {pid}).catch(() => null);
-    if (f && cerT) { stop(); appleLoad(f); }
-  }, 3000);
-  const el = $('cerWait'); if (el) el.textContent = ' Watching Downloads…';
-}
 // repo secret names cached per project ∵ gh round trip; refreshed after a send
 const SECRETS = {};
 async function secCount(id, fresh) {
@@ -327,18 +316,6 @@ async function toSecrets(id, btn) {
   try { await call('gh_secrets_set', {pid: cur, keys: SERVICES[id].keys}); await secCount(id, true); if (SERVICES[id].gh === 'step') stepSet(id, SERVICES[id].steps.findIndex(s => /secrets/.test(s.t))); }
   catch (e) { $('secErr-' + id).textContent = e; }
   btn.disabled = false;
-}
-async function appleCsr() {
-  try { const f = await call('apple_csr', {pid: cur}); T.opener.openUrl(APPLE_CERTS); stepSet('macsign', 0, true, {csr: f}); cerWatch(); }
-  catch (e) { say(e); }
-}
-async function appleCer() {
-  const cer = await call('apple_cer_find', {pid: cur}).catch(() => null)
-    || await T.dialog.open({filters: [{name: 'Certificate', extensions: ['cer', 'pem', 'crt']}]});
-  if (cer) appleLoad(cer);
-}
-async function appleLoad(cer) {
-  try { const who = await call('apple_p12', {pid: cur, cer}); addEntry(cur, {kind: 'note', text: 'Mac signing: ' + who}); stepSet('macsign', 2); } catch (e) { say(e); }
 }
 // every missing key of a service (or just `only`) in one dialog, written into the project's .env (values never go through Claude)
 function fillKeys(id, only) {
