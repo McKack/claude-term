@@ -505,6 +505,8 @@ const DEVSETUP = {
     + `<small class="dim" style="margin-top:-6px">Makes <span class="mono">devid.csr</span> in Downloads and opens Apple: pick Developer ID Application, G2 Sub-CA, upload it and download the certificate. Clauracle picks it up from Downloads.</small>`
     + field('App-specific password', `<span class="row"><button class="btn sm" data-url="https://account.apple.com/account/manage">Make one at Apple</button><small class="dim">then fill APPLE_ID and APPLE_PASSWORD below</small></span>`)
     + field('App Store Connect API key', `<span class="row"><button class="btn sm" data-url="https://appstoreconnect.apple.com/access/integrations/api">Make one at Apple</button><button class="btn sm" onclick="devP8()">Load .p8 from Downloads</button></span>`),
+  play: () => { setTimeout(devGcp); return field('Service account', `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`)
+    + `<small class="dim" style="margin-top:-6px">Clauracle makes it in the picked Google Cloud project with gcloud and saves its JSON key here. Then invite its email (copied) in Play Console › Users and permissions with release rights.</small>`; },
   ssh: () => field('Deploy key', `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button><small class="dim">copies the public key</small></span>`)
     + field('Install on the server', `<span class="row"><input id="dkPw" type="password" placeholder="Server password, used once" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`)};
 // in a step: pick a saved account of this kind for the open project, or add one (saved, then used right away)
@@ -589,6 +591,28 @@ async function devCerLoad(id, cer) { try { const who = await call('apple_p12', {
 async function devP8() {
   const r = await call('apple_p8_find').catch(() => null); if (!r) return devErr('No AuthKey_….p8 in Downloads yet: make the key at Apple and download it');
   $('dk-ASC_KEY_ID').value = r[0]; $('dk-ASC_PRIVATE_KEY').value = r[1]; devErr(''); devWait('API key loaded: fill ASC_ISSUER_ID (shown above the keys at Apple)'); $('dk-ASC_ISSUER_ID').focus();
+}
+// Google accounts from gcloud, then that account's Cloud projects (the open project's own one picked first)
+async function devGcp() {
+  const a = await gAccts(); if (!$('dkGacc')) return;
+  if (a === false) return $('dkWait').innerHTML = `Google Play service accounts are made with Google's gcloud CLI. <button class="btn sm" onclick="install('gcloud', this).then(ok => ok && (GACC = null, devGcp()))">Install gcloud</button>`;
+  if (!a.length) return $('dkWait').innerHTML = `No Google account signed in to gcloud yet. <button class="btn sm" onclick="devGLogin(this)">Sign in to Google</button>`;
+  $('dkGacc').innerHTML = options(Object.fromEntries(a.map(x => [x, x])), a.includes(P(cur)?.gaccount) ? P(cur).gaccount : a[0]); devWait(''); devGcpList();
+}
+async function devGLogin(b) {
+  b.disabled = true; devWait('Finish signing in in your browser…');
+  try { await call('gcloud_login'); GACC = null; devGcp(); } catch (e) { devWait(''); devErr(e); }
+}
+async function devGcpList() {
+  $('dkGcp').innerHTML = '<option value="">Loading projects…</option>';
+  const r = await call('gcloud_projects', {account: $('dkGacc').value}).catch(e => (devErr(e), []));
+  $('dkGcp').innerHTML = options({'': 'Cloud project…', ...Object.fromEntries((Array.isArray(r) ? r : []).map(x => [x.projectId, `${x.name} (${x.projectId})`]))}, P(cur)?.gcp || '');
+}
+async function devPlay() {
+  if (!$('dkGcp').value) return devErr('Pick the Google Cloud project first');
+  try { devWait('Making the service account…'); const id = await devEnsure(), email = await call('play_sa', {id, account: $('dkGacc').value, gcp: $('dkGcp').value});
+    await devReload(id); copy(email); devErr(''); devWait(`${email} copied: invite it in Play Console › Users and permissions, with release rights`); }
+  catch (e) { devWait(''); devErr(e); }
 }
 async function devSshKey() {
   try { const id = await devEnsure(), k = await call('dev_sshkey', {id}); await devReload(id); copy(k); devWait('Public key copied: add it in the hosting panel, or install it below with the server password'); }

@@ -40,9 +40,8 @@ const SERVICES = {
     links: [['Register App ID', 'https://developer.apple.com/account/resources/identifiers/add/bundleId'], ['Certificates', 'https://developer.apple.com/account/resources/certificates/add'], ['Profiles', 'https://developer.apple.com/account/resources/profiles/add'],
       ['Apps', 'https://appstoreconnect.apple.com/apps'], ['API keys', 'https://appstoreconnect.apple.com/access/integrations/api']]},
   play: {name: 'Google Play', note: 'Android releases', keys: ['PLAY_SERVICE_ACCOUNT_JSON'],
-    steps: ['App|Make the app', 'Google project|Pick the Google account and Cloud project under the **Google** service',
-      autoStep('play', 'Clauracle makes a service account in that project and fills its JSON key', 'Make service account', 'PLAY_SERVICE_ACCOUNT_JSON', 'play'),
-      'Invite the service account|Play Console › **Users and permissions** › **Invite new users**: paste the service account email (copied), give it release rights'],
+    steps: ['App|Make the app', {n: 'Google Play account', k: 'PLAY_SERVICE_ACCOUNT_JSON', t: 'Pick the Google Play account. Its service account is made once in that account (Clauracle runs gcloud and saves the JSON key), then every project reuses it', a: () => devSel('play')},
+      'Invite the service account|Play Console › **Users and permissions** › **Invite new users**: paste the service account email (copied when it was made), give it release rights'],
     links: [['Play Console', 'https://play.google.com/console']]},
   // #40: keys/steps/links follow the picked host (HOSTS) → getters; host/domain/pages live in p.site (siteHtml)
   website: {name: 'Website', note: 'Landing page, privacy policy and terms on your domain',

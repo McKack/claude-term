@@ -599,7 +599,6 @@ async function siteAuto(h, b, svc = 'website') {
   b.disabled = true; b.innerHTML = '<span class="spin"></span>' + b.textContent;
   try { const v = await call('site_auto', {pid: cur, host: h});
     if (h === 'sshkey') { copy(v); toast('Deploy key in .env, public key copied: paste it where the next step says', 'ok'); }
-    else if (h === 'play') { copy(v); toast('Key in .env, ' + v + ' copied: invite it in Play Console', 'ok'); }
     else toast(h === 'ghpages' ? 'GitHub Pages on' : 'Filled: ' + v, 'ok');
     stepSet(svc, SERVICES[svc].steps.findIndex(y => y.h === h)); drawRight(); }
   catch (e) { toast(String(e), 'err'); drawServices(); }

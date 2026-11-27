@@ -643,6 +643,32 @@ pub(crate) fn dev_sshkey(id: String) -> R<String> {
     store::deploy_key(&store::dev_file(&id).ok_or("bad account id")?, &format!("clauracle-{id}"))
 }
 
+/// Cloud projects one Google account can see (the Google Play account dialog picks one).
+#[tauri::command(async)]
+pub(crate) fn gcloud_projects(account: String) -> R<Value> {
+    store::gcloud(&["projects", "list"], &account, "")
+}
+
+/// Google Play service account for a saved Google Play account: made in the picked Cloud project (gcloud), its JSON key
+/// (compact, one line) saved in the account. Returns the email to invite in Play Console (no API for that).
+#[tauri::command(async)]
+pub(crate) fn play_sa(id: String, account: String, gcp: String) -> R<String> {
+    if gcp.is_empty() { return Err("pick the Google Cloud project first".into()); }
+    let file = store::dev_file(&id).ok_or("bad account id")?;
+    let _ = store::gcloud(&["services", "enable", "androidpublisher.googleapis.com"], &account, &gcp);
+    if let Err(e) = store::gcloud(&["iam", "service-accounts", "create", "clauracle-play", "--display-name=Google Play releases"], &account, &gcp) {
+        if !e.contains("already exists") { return Err(format!("gcloud: {e}")); }
+    }
+    let email = format!("clauracle-play@{gcp}.iam.gserviceaccount.com");
+    let tmp = std::env::temp_dir().join(format!("clauracle-play-{}.json", std::process::id()));
+    let r = store::gcloud(&["iam", "service-accounts", "keys", "create", &tmp.to_string_lossy(), &format!("--iam-account={email}")], &account, &gcp)
+        .and_then(|_| std::fs::read_to_string(&tmp).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&tmp); // private key: never leave it in temp
+    let key: Value = serde_json::from_str(&r.map_err(|e| format!("gcloud: {e}"))?).map_err(|e| e.to_string())?;
+    store::env_put(&file, &[("PLAY_SERVICE_ACCOUNT_JSON", Some(key.to_string().as_str()))])?;
+    Ok(email)
+}
+
 /// Copy the account's keys into the project's .env (they win over what is there). Returns how many were written.
 #[tauri::command]
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
