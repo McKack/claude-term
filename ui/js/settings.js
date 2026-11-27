@@ -499,16 +499,38 @@ const DEVK = {
   cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'},
   // a server reached over SSH (cPanel, Plesk, a VPS): Clauracle makes the deploy key and installs it with the password
   ssh: {name: 'SSH server', ic: 'term', svc: ['website'], url: '', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY'], hint: 'Web hosting over SSH'}};
-// setup done by Clauracle inside the account dialog (the CLI tools and Downloads do the work, the fields fill themselves)
-const DEVSETUP = {
-  apple: () => field('Signing certificate', `<span class="row"><button class="btn sm primary" onclick="devCsr()">Make signing request</button><button class="btn sm" onclick="devCer()">Load .cer…</button></span>`)
-    + `<small class="dim" style="margin-top:-6px">Makes <span class="mono">devid.csr</span> in Downloads and opens Apple: pick Developer ID Application, G2 Sub-CA, upload it and download the certificate. Clauracle picks it up from Downloads.</small>`
-    + field('App-specific password', `<span class="row"><button class="btn sm" data-url="https://account.apple.com/account/manage">Make one at Apple</button><small class="dim">then fill APPLE_ID and APPLE_PASSWORD below</small></span>`)
-    + field('App Store Connect API key', `<span class="row"><button class="btn sm" data-url="https://appstoreconnect.apple.com/access/integrations/api">Make one at Apple</button><button class="btn sm" onclick="devP8()">Load .p8 from Downloads</button></span>`),
-  play: () => { setTimeout(devGcp); return field('Service account', `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`)
-    + `<small class="dim" style="margin-top:-6px">Clauracle makes it in the picked Google Cloud project with gcloud and saves its JSON key here. Then invite its email (copied) in Play Console › Users and permissions with release rights.</small>`; },
-  ssh: () => field('Deploy key', `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button><small class="dim">copies the public key</small></span>`)
-    + field('Install on the server', `<span class="row"><input id="dkPw" type="password" placeholder="Server password, used once" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`)};
+/* The account dialog walks through these steps: t title, how = where to click and what to copy, url = the page to open,
+   keys = the fields this step fills, x = Clauracle's own setup buttons (the CLI tools and Downloads do the work), check = test the token (Rust dev_check). */
+const DEVGUIDE = {
+  apple: [{t: 'Find your Team ID', how: 'Sign in at Apple Developer and copy the <b>Team ID</b> from Membership details.', url: 'https://developer.apple.com/account#MembershipDetailsCard', keys: ['APPLE_TEAM_ID']},
+    {t: 'Signing certificate', how: 'Make signing request saves <span class="mono">devid.csr</span> in Downloads and opens Apple: pick <b>Developer ID Application</b>, G2 Sub-CA, upload the file and download the certificate. Clauracle picks it up from Downloads and fills the fields.',
+      x: () => `<span class="row"><button class="btn sm primary" onclick="devCsr()">Make signing request</button><button class="btn sm" onclick="devCer()">Load .cer…</button></span>`, keys: ['APPLE_SIGNING_IDENTITY', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD']},
+    {t: 'App-specific password', how: 'In Sign-In and Security › <b>App-Specific Passwords</b>, add one named Clauracle. Fill in your Apple ID email and paste the password.', url: 'https://account.apple.com/account/manage', keys: ['APPLE_ID', 'APPLE_PASSWORD']},
+    {t: 'App Store Connect API key', how: 'Integrations › Team Keys › <b>+</b>, access App Manager, then <b>Download</b> the .p8 (Apple offers it once). Load it here, then copy the <b>Issuer ID</b> shown above the keys.',
+      url: 'https://appstoreconnect.apple.com/access/integrations/api', x: () => `<span class="row"><button class="btn sm" onclick="devP8()">Load .p8 from Downloads</button></span>`, keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY']}],
+  play: [{t: 'Make the service account', how: 'Pick a Google account and its Cloud project: Clauracle makes the account with gcloud and saves its JSON key here.',
+      x: () => { setTimeout(devGcp); return `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`; }, keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
+    {t: 'Invite it in Play Console', how: 'Users and permissions › <b>Invite new users</b>: paste the email from step 1 (it is copied) and give it the release rights.', url: 'https://play.google.com/console/users-and-permissions'}],
+  steam: [{t: 'Make a Web API key', how: 'In Users &amp; Permissions › <b>Manage Groups</b>, open your group and click <b>Create WebAPI Key</b>, then copy it.', url: 'https://partner.steamgames.com/pub/groups/', keys: ['STEAM_WEB_API_KEY']}],
+  vercel: [{t: 'Make a token', how: 'Click <b>Create Token</b>, name it Clauracle, pick your team as scope and <b>No expiration</b>, then copy the token (shown once).', url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], check: 1}],
+  supabase: [{t: 'Sign in to Supabase', how: 'Sign in, or make a free account. Your projects are linked later, per project, with this token.', url: 'https://supabase.com/dashboard/sign-in'},
+    {t: 'Make an access token', how: 'Click <b>Generate new token</b>, name it Clauracle, then copy the token that starts with <span class="mono">sbp_</span> (shown once).', url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], check: 1}],
+  stripe: [{t: 'Open your API keys', how: 'Sign in to the Stripe dashboard. The <b>Test mode</b> switch at the top picks test or live keys.', url: 'https://dashboard.stripe.com/apikeys'},
+    {t: 'Copy both keys', how: 'Copy the <b>Publishable key</b> (<span class="mono">pk_</span>), then click Reveal on the <b>Secret key</b> (<span class="mono">sk_</span>) and copy it.', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], check: 1}],
+  directadmin: [{t: 'Your panel', how: 'The address you sign in to DirectAdmin at, with its port (e.g. <span class="mono">https://server.example.com:2222</span>), and your user name.', keys: ['DA_URL', 'DA_USER']},
+    {t: 'Make a Login Key', how: 'In the panel: Account Manager › <b>Login Keys</b> › Create, allow the <span class="mono">CMD_API_*</span> commands, then copy the key.', url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_KEY']}],
+  cloudflare: [{t: 'Make a DNS token', how: 'The page opens with DNS edit rights filled in: click <b>Continue to summary</b>, then <b>Create Token</b> and copy it (shown once).', url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], check: 1}],
+  ssh: [{t: 'Your server', how: 'The address and user name from your host\'s welcome email or control panel (cPanel: <b>SSH Access</b>).', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER']},
+    {t: 'Deploy key', how: 'Clauracle makes the key and copies the public part: add it in the hosting panel, or install it here with the server password (used once, not saved).',
+      x: () => `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button></span><span class="row" style="margin-top:6px"><input id="dkPw" type="password" placeholder="Server password" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`, keys: ['SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY']}]};
+// a step's number turns into a check once all its fields are filled
+const devTick = () => document.querySelectorAll('#dlg2 .stepper > li[data-keys]').forEach((li, i) => { const ks = li.dataset.keys.split(' ').filter(Boolean);
+  li.querySelector('.sn').innerHTML = ks.length && ks.every(x => $('dk-' + x)?.value.trim()) ? icon('check') : li.dataset.n; });
+async function devCheck(b) {
+  const kind = $('dlg2').dataset.kind; b.disabled = true; devWait('Checking…');
+  try { devWait(await call('dev_check', {kind, keys: DEVK[kind].keys.map(x => [x, $('dk-' + x).value])})); devErr(''); } catch (e) { devWait(''); devErr(e); }
+  b.disabled = false;
+}
 // in a step: pick a saved account of this kind for the open project, or add one (saved, then used right away)
 const devFor = (el, kind) => menuAt(el, [...(S.devs || []).filter(d => d.kind === kind).map(d => ({label: d.name, icon: DEVK[kind].ic, run: () => devUseIn(cur, d.id)})),
   ...((S.devs || []).some(d => d.kind === kind) ? ['-'] : []), {label: `New ${DEVK[kind].name} login…`, icon: 'plus', run: () => devDlg(kind, '', cur)}]);
@@ -537,23 +559,28 @@ function devCard(d) {
 async function devDlg(kind, id = '', use = '') { // use = project id that takes the account right after Save
   const k = DEVK[kind], d = S.devs.find(x => x.id === id), vals = Object.fromEntries(id ? await call('dev_keys', {id}).catch(() => []) : []);
   const inp = x => devLong(x) ? `<textarea id="dk-${x}" class="mono" rows="2" style="width:100%">${esc(vals[x] || '')}</textarea>` : `<input id="dk-${x}" class="mono" type="password" value="${esc(vals[x] || '')}">`;
-  const dl = $('dlg2');
+  const dl = $('dlg2'), g = DEVGUIDE[kind] || [], rest = k.keys.filter(x => !g.some(s => s.keys?.includes(x)));
+  const steps = [...g, ...(rest.length ? [{t: g.length ? 'Other keys' : 'Keys', keys: rest}] : [])];
   dl.innerHTML = `<div class="small-dlg"><h2>${d ? 'Edit' : 'Add'} ${k.name} account${infoI('Saved once on this computer. A project that picks this account in Settings › Projects › Accounts gets these keys in its .env.')}</h2>
-    ${field('Name', `<input id="dkName" value="${esc(d?.name || '')}" placeholder="e.g. My studio">`)}${DEVSETUP[kind]?.() || ''}<p id="dkWait" class="dim" style="font-size:13px"></p>${k.keys.map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}
-    <p id="dkMsg" class="err" style="font-size:13px"></p>
+    ${field('Name', `<input id="dkName" value="${esc(d?.name || '')}" placeholder="e.g. My studio">`)}
+    <ol class="stepper" style="margin-top:14px" oninput="devTick()">${steps.map((s, i) => `<li data-n="${i + 1}" data-keys="${(s.keys || []).join(' ')}"><span class="sn">${i + 1}</span><b>${s.t}</b>
+      ${s.how ? `<div class="under">${s.how}</div>` : ''}${s.url ? `<div class="btnrow"><button class="btn sm" data-url="${esc(s.url)}">${icon('globe')}Open ${esc(new URL(s.url).host.replace(/^www\./, ''))}</button></div>` : ''}
+      ${s.x ? `<div class="btnrow">${s.x()}</div>` : ''}${(s.keys || []).map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}
+      ${s.check ? `<div class="btnrow"><button class="btn sm" onclick="devCheck(this)">${icon('check')}Check it works</button></div>` : ''}</li>`).join('')}</ol>
+    <p id="dkWait" class="dim" style="font-size:13px"></p><p id="dkMsg" class="err" style="font-size:13px"></p>
     <div class="btns">${S.projects.length ? `<button class="btn ghost" title="Fill the fields from a project's .env" onclick="devFrom(this, '${kind}')">${icon('copy')}From a project…</button>` : ''}<button class="btn ghost" title="Fill the fields from a .env file, like a login file another tool saved" onclick="devFile('${kind}')">${icon('folder')}From a file…</button><span class="grow"></span>
       <button class="btn ghost" onclick="$('dlg2').close()">Cancel</button><button class="btn primary" onclick="devSave('${kind}', $('dlg2').dataset.id, '${esc(use)}')">Save</button></div></div>`;
-  dl.dataset.id = id; dl.dataset.kind = kind; dlgShell(dl.firstElementChild); dl.showModal(); $('dkName').focus();
+  dl.dataset.id = id; dl.dataset.kind = kind; dlgShell(dl.firstElementChild); devTick(); dl.showModal(); $('dkName').focus();
 }
 const devFrom = (el, kind) => menuAt(el, S.projects.map(p => ({label: p.name, run: async () => {
   const files = await call('env_list', {pid: p.id}).catch(e => ($('dkMsg').textContent = e, [])), kv = Object.fromEntries(files.flatMap(f => f.keys).filter(([, v]) => v));
   const got = DEVK[kind].keys.filter(x => kv[x] && $('dk-' + x)).map(x => $('dk-' + x).value = kv[x]);
-  $('dkMsg').textContent = got.length ? '' : `${p.name} has none of these keys in its .env`; }})));
+  devTick(); $('dkMsg').textContent = got.length ? '' : `${p.name} has none of these keys in its .env`; }})));
 async function devFile(kind) {
   const f = await T.dialog.open({title: 'File with the keys (.env style: KEY=value)'}); if (!f) return;
   try { const kv = Object.fromEntries((await call('env_read', {path: f})).filter(([, v]) => v));
     const got = DEVK[kind].keys.filter(x => kv[x] && $('dk-' + x)).map(x => $('dk-' + x).value = kv[x]);
-    $('dkMsg').textContent = got.length ? '' : `That file has none of ${DEVK[kind].keys.join(', ')}`; }
+    devTick(); $('dkMsg').textContent = got.length ? '' : `That file has none of ${DEVK[kind].keys.join(', ')}`; }
   catch (e) { $('dkMsg').textContent = e; }
 }
 async function devSave(kind, id, use = '') {
@@ -571,7 +598,7 @@ async function devEnsure() {
   dl.dataset.id = d.id; return d.id;
 }
 // what a setup step wrote into the account, back into the fields (Save would otherwise clear it)
-async function devReload(id) { (await call('dev_keys', {id})).forEach(([k, v]) => $('dk-' + k) && ($('dk-' + k).value = v)); delete DEVKEYS[id]; await devSpread(id); }
+async function devReload(id) { (await call('dev_keys', {id})).forEach(([k, v]) => $('dk-' + k) && ($('dk-' + k).value = v)); delete DEVKEYS[id]; devTick(); await devSpread(id); }
 const devErr = e => $('dkMsg').textContent = e, devWait = t => $('dkWait').textContent = t;
 async function devCsr() {
   try { const id = await devEnsure(), f = await call('apple_csr', {pid: '', dev: id}); T.opener.openUrl(APPLE_CERTS);
@@ -590,7 +617,7 @@ async function devCer() {
 async function devCerLoad(id, cer) { try { const who = await call('apple_p12', {pid: '', cer, dev: id}); await devReload(id); devWait('Signing certificate loaded: ' + who); } catch (e) { devErr(e); } }
 async function devP8() {
   const r = await call('apple_p8_find').catch(() => null); if (!r) return devErr('No AuthKey_….p8 in Downloads yet: make the key at Apple and download it');
-  $('dk-ASC_KEY_ID').value = r[0]; $('dk-ASC_PRIVATE_KEY').value = r[1]; devErr(''); devWait('API key loaded: fill ASC_ISSUER_ID (shown above the keys at Apple)'); $('dk-ASC_ISSUER_ID').focus();
+  $('dk-ASC_KEY_ID').value = r[0]; $('dk-ASC_PRIVATE_KEY').value = r[1]; devTick(); devErr(''); devWait('API key loaded: fill ASC_ISSUER_ID (shown above the keys at Apple)'); $('dk-ASC_ISSUER_ID').focus();
 }
 // Google accounts from gcloud, then that account's Cloud projects (the open project's own one picked first)
 async function devGcp() {

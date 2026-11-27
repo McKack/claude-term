@@ -637,6 +637,26 @@ pub(crate) fn dev_remove(st: St, id: String) {
     if let Some(p) = store::dev_file(&id) { let _ = std::fs::remove_file(p); }
 }
 
+/// Tries the token typed in the account dialog against the service's API → what it can see, or why it was refused.
+#[tauri::command(async)]
+pub(crate) fn dev_check(kind: String, keys: Vec<(String, String)>) -> R<String> {
+    let get = |k: &str| keys.iter().find(|(x, _)| x == k).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty()).ok_or(format!("fill {k} first"));
+    let api = |url: &str, key: &str| -> R<Value> {
+        ureq::get(url).set("Authorization", &format!("Bearer {}", get(key)?)).call()
+            .map_err(|e| match e { ureq::Error::Status(401 | 403, _) => "the service refused this key: copy it again".to_string(), ureq::Error::Status(c, _) => format!("the service answered {c}"), e => e.to_string() })?
+            .into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+    };
+    match kind.as_str() {
+        "supabase" => { let v = api("https://api.supabase.com/v1/projects", "SUPABASE_ACCESS_TOKEN")?;
+            let n: Vec<&str> = v.as_array().map(|a| a.iter().filter_map(|p| p["name"].as_str()).collect()).unwrap_or_default();
+            Ok(if n.is_empty() { "Works. No projects yet: make one at supabase.com/dashboard".into() } else { format!("Works. Projects: {}", n.join(", ")) }) }
+        "vercel" => { let v = api("https://api.vercel.com/v2/user", "VERCEL_TOKEN")?; Ok(format!("Works. Signed in as {}", v["user"]["username"].as_str().unwrap_or("?"))) }
+        "stripe" => { let v = api("https://api.stripe.com/v1/balance", "STRIPE_SECRET_KEY")?; Ok(format!("Works, {} mode", if v["livemode"] == true { "live" } else { "test" })) }
+        "cloudflare" => { let v = api("https://api.cloudflare.com/client/v4/user/tokens/verify", "CLOUDFLARE_API_TOKEN")?; Ok(format!("Works. Token is {}", v["result"]["status"].as_str().unwrap_or("?"))) }
+        _ => Err("no check for this account".into()),
+    }
+}
+
 /// Deploy key for a saved server login (ssh-keygen, kept in the account; again = the same key) → its public key.
 #[tauri::command(async)]
 pub(crate) fn dev_sshkey(id: String) -> R<String> {
