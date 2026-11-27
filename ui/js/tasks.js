@@ -594,6 +594,8 @@ const APIS = {'run.googleapis.com': 'Cloud Run', 'cloudbuild.googleapis.com': 'C
 // #161 host steps code does: fillStep = key dialog, autoStep = store-side action (lib site_auto) → ticks the step; above SERVICES ∵ TDZ
 // #164 same for services: svc = SERVICES id the step lives in (supabase/firebase → site_auto arms too)
 const fillStep = (k, svc = 'website') => ({n: k, t: `Fill **${k}**`, k, a: () => `<button class="btn sm" onclick="fillKeys('${svc}', ['${k}'])">${icon('key')}Fill in</button>`});
+// a saved account (Settings › Accounts) picked from a dropdown instead of keys filled per project
+const devStep = (kind, k, name, what) => ({n: name + ' account', k, t: `Pick the ${name} account: its ${what} is saved once in Settings › Accounts, then every project reuses it`, a: () => devSel(kind)});
 const autoStep = (h, t, b, k, svc = 'website') => ({n: b, t, h, k, a: () => `<button class="btn sm primary" onclick="siteAuto('${h}', this, '${svc}')">${icon('sparkle')}${b}</button>`});
 async function siteAuto(h, b, svc = 'website') {
   b.disabled = true; b.innerHTML = '<span class="spin"></span>' + b.textContent;

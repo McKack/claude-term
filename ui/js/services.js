@@ -14,14 +14,14 @@ const SERVICES = {
   auth0: {name: 'Auth0', note: 'Hosted sign-in', keys: ['AUTH0_DOMAIN', 'AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET'], links: [['Dashboard', 'https://manage.auth0.com/']]},
   clerk: {name: 'Clerk', note: 'Hosted sign-in', keys: ['CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY'], links: [['Dashboard', 'https://dashboard.clerk.com/']]},
   supabase: {name: 'Supabase', note: 'Database, auth, storage', keys: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'],
-    steps: ['Project|Make a project (pick the one to use by filling **SUPABASE_URL** if you have several)', 'Access token|**Account** › **Access Tokens** › **Generate new token**', fillStep('SUPABASE_ACCESS_TOKEN', 'supabase'),
+    steps: ['Project|Make a project (pick the one to use by filling **SUPABASE_URL** if you have several)', devStep('supabase', 'SUPABASE_ACCESS_TOKEN', 'Supabase', 'access token'),
       autoStep('supabase', 'Clauracle reads the URL and keys with that token', 'Fill URL & keys', 'SUPABASE_SERVICE_ROLE_KEY', 'supabase')],
     links: [['Projects', 'https://supabase.com/dashboard/projects'], ['Access tokens', 'https://supabase.com/dashboard/account/tokens']]},
   firebase: {name: 'Firebase', note: 'Auth, Firestore, hosting', keys: ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID'],
     steps: ['Google project|Pick the Google account and Cloud project under the **Google** service', autoStep('firebase', 'Clauracle adds Firebase and a web app to that project and fills its config', 'Fill config', 'FIREBASE_APP_ID', 'firebase')],
     links: [['Console', 'https://console.firebase.google.com/']]},
   stripe: {name: 'Stripe', note: 'Payments', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
-    steps: ['API keys|Copy the API keys (test mode first)', fillStep('STRIPE_SECRET_KEY', 'stripe'),
+    steps: [devStep('stripe', 'STRIPE_SECRET_KEY', 'Stripe', 'API key pair'),
       autoStep('stripe', 'Clauracle adds a webhook endpoint at **your website address**/api/stripe/webhook and fills its signing secret', 'Make webhook', 'STRIPE_WEBHOOK_SECRET', 'stripe')], links: [['API keys', 'https://dashboard.stripe.com/apikeys'], ['Webhooks', 'https://dashboard.stripe.com/webhooks']]},
   resend: {name: 'Resend', note: 'Email', keys: ['RESEND_API_KEY'], steps: ['Domain|Verify your domain', 'API key|Make an API key'], links: [['Domains', 'https://resend.com/domains'], ['API keys', 'https://resend.com/api-keys']]},
   sentry: {name: 'Sentry', note: 'Error tracking', keys: ['SENTRY_DSN'], links: [['Projects', 'https://sentry.io/organizations/']]},
@@ -54,7 +54,7 @@ const SERVICES = {
     get steps() { return dnsSteps(); },
     get links() { return siteOf().dns === 'cloudflare' ? [['Cloudflare DNS', 'https://dash.cloudflare.com/']] : []; }},
   steam: {name: 'Steam', note: 'Game releases', keys: ['STEAM_APP_ID', 'STEAM_WEB_API_KEY'],
-    steps: ['App|Pay the app fee and make the app in Steamworks', 'Web API key|Get a Web API key'], links: [['Steamworks', 'https://partner.steamgames.com/apps'], ['Web API key', 'https://steamcommunity.com/dev/apikey']]},
+    steps: ['App|Pay the app fee and make the app in Steamworks', devStep('steam', 'STEAM_WEB_API_KEY', 'Steam', 'Web API key')], links: [['Steamworks', 'https://partner.steamgames.com/apps'], ['Web API key', 'https://steamcommunity.com/dev/apikey']]},
 };
 // #40 website hosts: fields (.env keys) + easiest setup path per kind. ponytail: static list, add one = an entry
 // server logins (host, user, deploy key) are saved accounts (DEVK ssh); keyInstall = password once → authorized_keys
@@ -103,7 +103,7 @@ const HOSTS = {
     steps: ['Access token|**User settings** › **Applications** › **New access token**', fillStep('NETLIFY_AUTH_TOKEN'), autoStep('netlify', 'Clauracle makes the site and fills its **Site ID**', 'Make site', 'NETLIFY_SITE_ID')],
     links: [['Sites', 'https://app.netlify.com/'], ['Tokens', 'https://app.netlify.com/user/applications#personal-access-tokens']]},
   vercel: {name: 'Vercel', how: 'vercel deploy --prod', keys: ['VERCEL_TOKEN'], dns: 'a **CNAME** to cname.vercel-dns.com (Project › Domains)',
-    steps: ['Token|**Account Settings** › **Tokens** › **Create**', 'Key|Fill the key'], links: [['Tokens', 'https://vercel.com/account/tokens']]},
+    steps: [devStep('vercel', 'VERCEL_TOKEN', 'Vercel', 'token')], links: [['Tokens', 'https://vercel.com/account/tokens']]},
   ghpages: {name: 'GitHub Pages', how: 'a GitHub Actions Pages workflow with a CNAME file', keys: [], dns: 'a **CNAME** to <owner>.github.io',
     steps: [autoStep('ghpages', 'Turn on **Pages** with source **GitHub Actions** (repo must be on GitHub)', 'Turn on Pages'), 'HTTPS|Optional: tick **Enforce HTTPS** once the domain check passes'], links: [['Pages docs', 'https://docs.github.com/pages']]},
 };
