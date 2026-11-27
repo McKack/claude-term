@@ -99,13 +99,20 @@ pub fn wsl_ok() -> bool {
 
 /// #131 bash for a Linux build in WSL: copy the project (no node_modules/target/.git) to ~/.clauracle-build/<pid>, build there
 /// (Windows node_modules hold win32 binaries; sharing target/ would thrash), copy .AppImage/.deb/.rpm back to the same paths.
-/// ponytail: tar copy never deletes files removed in the project; non-target/release/bundle outputs aren't copied back
+/// Files removed or moved in the project are cleared from the copy first (a stale src/x.rs beside src/x/mod.rs breaks
+/// the build); node_modules and target stay as caches. ponytail: non-target/release/bundle outputs aren't copied back
 pub fn wsl_script(pid: &str, cmd: &str) -> String {
     let pid: String = pid.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
-    format!("set -e; s=\"$PWD\"; d=\"$HOME/.clauracle-build/{pid}\"; mkdir -p \"$d\"; \
+    format!("set -e; s=\"$PWD\"; d=\"$HOME/.clauracle-build/{pid}\"; mkdir -p \"$d\"; {}; \
         tar -C \"$s\" --exclude=./node_modules --exclude=./target --exclude=./src-tauri/target --exclude=./.git -cf - . | tar -C \"$d\" -xf -; cd \"$d\"; \
         if [ -f package.json ]; then npm install --no-audit --no-fund; fi; {cmd}; \
-        find . -path '*/target/release/bundle/*' -type f \\( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \\) -not -path './node_modules/*' -exec cp --parents {{}} \"$s/\" \\;")
+        find . -path '*/target/release/bundle/*' -type f \\( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \\) -not -path './node_modules/*' -exec cp --parents {{}} \"$s/\" \\;",
+        stale_clear("\"$d\""))
+}
+
+/// Shell that deletes every file of a build copy except inside node_modules/target (kept as caches); also used for the Mac copy.
+pub fn stale_clear(d: &str) -> String {
+    format!("find {d} -mindepth 1 \\( -name node_modules -o -name target \\) -prune -o -type f -exec rm -f {{}} +")
 }
 
 pub fn command(program: &Path) -> Command {

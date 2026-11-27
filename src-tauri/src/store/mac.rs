@@ -155,14 +155,14 @@ pub(crate) fn pipe(mut a: Command, mut b: Command) -> Result<(), String> {
 }
 
 /// #149 working tree → Mac (like the WSL copy: uncommitted edits included). Never .env/.git/node_modules/target
-/// (.env = secrets: they travel only as env in mac_script, #150). ponytail: never deletes files removed locally.
+/// (.env = secrets: they travel only as env in mac_script, #150). Files removed locally are cleared from the copy first.
 pub fn mac_sync(m: &NetMac, pid: &str, dir: &str) -> Result<(), String> {
     let mut t = Command::new("tar");
     t.current_dir(dir).args(["--exclude=node_modules", "--exclude=target", "--exclude=.git", "--exclude=.env", "--exclude=.env.*", "-cf", "-", "."]);
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; t.creation_flags(NO_WINDOW); }
     let d = mac_dir(m, pid);
-    pipe(t, mac_ssh(m, &format!("mkdir -p {d} && tar -C {d} -xf -")))
+    pipe(t, mac_ssh(m, &format!("mkdir -p {d} && {} && tar -C {d} -xf -", stale_clear(&d))))
 }
 
 /// #149 Mac bundles (dmg, updater .app.tar.gz + .sig) → same paths in the local project ∴ builds()/Release see them.

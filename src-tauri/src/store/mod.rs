@@ -878,6 +878,7 @@ mod tests {
     fn wsl_script_shape() {
         let s = wsl_script("a$b;c-1", "npx tauri build");
         assert!(s.contains(".clauracle-build/abc-1\"") && s.contains("; npx tauri build; ") && s.contains("cp --parents {} \"$s/\" \\;"));
+        assert!(s.contains("mkdir -p \"$d\"; find \"$d\" -mindepth 1 \\( -name node_modules -o -name target \\) -prune -o -type f -exec rm -f {} +; tar"), "stale files cleared before the copy");
     }
 
     /// #79: janitor beyond versions: idle project's ignored cache cleaned, busy one untouched; transcripts only when low + not kept + old.
