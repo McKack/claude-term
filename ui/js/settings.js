@@ -280,10 +280,16 @@ function agentsPage() {
 /* #407 Claude Code's own agents (built-ins, ~/.claude/agents, plugins): CCAG ← "commands" event (CLI initialize `agents`);
    off = global cfg.off "agent:<name>" → Rust denies Agent(name)/Task(name); session reconnects (set_off) */
 const AGHIDE = /^(statusline-setup|output-style-setup)$/; // Claude Code's set-up agents (status line, output style): never listed
-let CCAG; try { CCAG = JSON.parse(localStorage.ccag || 'null')?.filter(a => !AGHIDE.test(a.name)); } catch {}
+// one list per project: a project's own .claude/agents must not show up in the others
+let CCAGS = {}; try { CCAGS = JSON.parse(localStorage.ccags || '{}'); } catch {}
+// not connected yet (or no project open): only the agents every known project has, i.e. built-ins and ~/.claude/agents
+Object.defineProperty(globalThis, 'CCAG', {get: () => { const ls = Object.values(CCAGS);
+  return (CCAGS[cur] || (ls.length ? ls.reduce((a, b) => a.filter(x => b.some(y => y.name === x.name))) : undefined))?.filter(a => !AGHIDE.test(a.name)); }});
 function ccAgents() {
   const own = new Set(AGENTS.map(a => a.name.trim())), off = SET.off.filter(i => i.startsWith('agent:')).map(i => i.slice(6));
-  const xs = [...(CCAG || []).filter(a => !own.has(a.name)), ...off.filter(n => !AGHIDE.test(n) && !(CCAG || []).some(a => a.name === n)).map(name => ({name}))];
+  // a switched-off name some project reports but this list lacks is that project's own agent: listed on its page only
+  const known = new Set(Object.values(CCAGS).flat().map(a => a.name));
+  const xs = [...(CCAG || []).filter(a => !own.has(a.name)), ...off.filter(n => !AGHIDE.test(n) && !known.has(n) && !(CCAG || []).some(a => a.name === n)).map(name => ({name}))];
   return sec('Clauracle agents' + infoI('The fixed agents your AI provider brings (built-in, its agents folder, plugins). These are the defaults a new project starts with; each project keeps its own in Settings > Projects > Agents. Switched off = Clauracle can\'t start it.'),
     optRow('Auto-deploy agents' + infoI('While Clauracle works on its task, later tasks that touch other files go to the agent that fits them, up to two at a time.'), '', sw(S.agents_auto, "call('set_agents', {agents: AGENTS, auto: this.checked}).then(() => openSettings())"))
     + optRow(`<span class="row" style="gap:8px">${face('The Manager', 24)}<b>The Manager</b></span>`, QUOTE['The Manager'],
