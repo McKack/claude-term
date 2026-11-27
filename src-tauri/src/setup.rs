@@ -120,7 +120,7 @@ pub(crate) fn update_account(st: St, id: String, changes: Value) {
     if let Some(a) = cfg.accounts.iter_mut().find(|a| a.id == id) {
         let mut v = json!(a);
         for (k, val) in changes.as_object().cloned().unwrap_or_default() {
-            if ["nick", "limits", "relay", "model"].contains(&k.as_str()) {
+            if ["nick", "limits", "relay", "model", "effort"].contains(&k.as_str()) {
                 v[k] = val;
             }
         }
@@ -129,8 +129,8 @@ pub(crate) fn update_account(st: St, id: String, changes: Value) {
         }
     }
     store::save(&cfg);
-    // a new model only reaches running sessions through their env, so restart those on this account
-    if changes.get("model").is_some() {
+    // a new model or effort only reaches running sessions on (re)connect, so restart those on this account
+    if changes.get("model").is_some() || changes.get("effort").is_some() {
         let pids: Vec<String> = cfg.projects.iter().filter(|p| p.account == id).map(|p| p.id.clone()).collect();
         for (pid, l) in st.live.lock().unwrap().iter() { if pids.contains(pid) { l.inbox.front(vec![claude::Input::Reconnect]); } }
     }
@@ -169,9 +169,6 @@ pub(crate) fn claude_add_token(st: St, nick: String, token: String, base_url: Op
         // local servers (Ollama, LM Studio…) take any key
         if !base.trim().starts_with("http") || token.trim().is_empty() && !base.contains("://localhost") && !base.contains("://127.0.0.1") {
             return Err("Needs an http(s) base URL and an API key.".into());
-        }
-        if api == "openai" && model.trim().is_empty() {
-            return Err("OpenAI-format endpoints need a model name.".into());
         }
     } else if !store::token_ok(&token) && !store::api_key_ok(&token) {
         return Err("That doesn't look like a token from `claude setup-token` (sk-ant-oat…) or a Claude Console API key (sk-ant-api…).".into());

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Notify};
 mod backend;
-mod opencode;
+pub(crate) mod opencode;
 mod mcpserve;
 mod delegate;
 pub(crate) use backend::Backend;

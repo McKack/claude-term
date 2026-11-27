@@ -434,7 +434,8 @@ function aiPage() {
         <span></span><small class="dim" style="margin-top:-6px">Auto mode switches account or pauses here; held questions show then.</small>
         <span>Relay</span><span class="row"><input class="grow" value="${esc(a.relay)}" placeholder="None (type a new relay name)" onchange="acct('${esc(a.id)}', {relay:this.value.trim()})">
           ${RLS.length ? `<button class="ib" title="Pick a relay" onclick="relayMenu(this, '${esc(a.id)}')">${icon('chev')}</button>` : ''}</span>
-        ${a.provider && a.provider !== 'claude' && !prov(a).local ? `<span>Model</span><span><input class="mono" style="width:100%" data-list="am-${esc(a.id.replace(/\W/g, '_'))}" autocomplete="off" value="${esc(a.model || '')}" placeholder="Empty = the provider maps Claude's models" onfocus="acctModels(this, '${esc(a.provider)}')" onchange="acctModel('${esc(a.id)}', '${esc(a.provider)}', this.value.trim())"><datalist id="am-${esc(a.id.replace(/\W/g, '_'))}"></datalist></span>` : ''}
+        ${a.provider === 'opencode' ? `<span>Model</span><span><button class="selbtn" onclick="ocCard(this, '${esc(a.id)}')">${esc(ownModel({account: a.id}))}</button></span>`
+          : a.provider && a.provider !== 'claude' && !prov(a).local ? `<span>Model</span><span><input class="mono" style="width:100%" data-list="am-${esc(a.id.replace(/\W/g, '_'))}" autocomplete="off" value="${esc(a.model || '')}" placeholder="Empty = the provider maps Claude's models" onfocus="acctModels(this, '${esc(a.provider)}')" onchange="acctModel('${esc(a.id)}', '${esc(a.provider)}', this.value.trim())"><datalist id="am-${esc(a.id.replace(/\W/g, '_'))}"></datalist></span>` : ''}
       </div>
       ${cxGroup('a-cx', 'Connections &amp; Skills for new projects', a.id, a)}${cxFold('a-plugin', 'Plugins & mods for new projects', 'plugin', a.id, a)}
       <div class="btns"><button class="btn" onclick="csAcct('${esc(a.id)}')">${icon('sliders')}Advanced AI settings</button><span class="grow"></span>${n || a.id === S.default_account ? '' : `<button class="btn" onclick="call('set_default_account', {id:'${esc(a.id)}'}).then(() => openSettings())">Make default</button>`}
@@ -871,19 +872,18 @@ async function csRaw() {
 }
 // Add account: a small window over Settings; one grouped picker (category → provider), the body shows only that method
 function addAcctDlg() {
-  const d = $('dlg2'), opt = ([k, x]) => `<option value="${k}"${x.tag ? ` data-tag="${x.tag}"` : ''}>${esc(x.l)}</option>`, keyed = Object.entries(PROVS).filter(([, x]) => !x.local && !x.oc && x !== PROVS.claude);
+  const d = $('dlg2'), opt = ([k, x]) => `<option value="${k}"${x.tag ? ` data-tag="${x.tag}"` : ''}>${esc(x.l)}</option>`, cloud = Object.entries(PROVS).filter(([, x]) => !x.local && x !== PROVS.claude);
   d.innerHTML = `<div class="small-dlg"><h2>Add an AI account</h2>
     <select id="pvSel" style="width:100%" onchange="provPick(this.value)">
-      <optgroup label="Free, no key"><option value="opencode">OpenCode (free model)</option></optgroup>
-      <optgroup label="Subscription (OAuth)"><option value="claude">Claude: sign in</option><option value="ctoken">Claude: paste a setup-token</option></optgroup>
-      <optgroup label="API key"><option value="ckey">Claude (Anthropic Console)</option>${keyed.map(opt).join('')}</optgroup>
+      <optgroup label="Claude"><option value="claude">Sign in (subscription)</option><option value="ctoken">Paste a setup-token</option><option value="ckey">API key (Claude Console)</option></optgroup>
+      <optgroup label="Cloud">${cloud.map(opt).join('')}</optgroup>
       <optgroup label="Local model">${Object.entries(PROVS).filter(([, x]) => x.local).map(opt).join('')}</optgroup></select>
     <input id="nick" style="width:100%;margin-top:10px" placeholder="Name (optional), e.g. Work">
     <div id="pvBox" style="margin-top:10px"></div>
     <p id="loginMsg" class="hint"></p><div class="btns"><button class="btn ghost" onclick="$('dlg2').close()">Cancel</button></div></div>`;
   dlgShell(d.firstElementChild); provPick('claude'); d.showModal(); $('nick').focus(); // opened after Settings → the topmost modal, so it's the active one
 }
-async function addOpenCode() { try { await call('claude_add_token', {nick: $('nick').value, token: $('ocKey').value, provider: 'opencode', model: $('ocModel').value.trim()}); $('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; } }
+async function addOpenCode() { try { await call('claude_add_token', {nick: $('nick').value, token: '', provider: 'opencode'}); $('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; } }
 let PV = '', ORFREE = null; // picked provider; OpenRouter's models with tool use, fetched once per run
 function provPick(k) { PV = k; $('loginMsg').textContent = '';
   const b = $('pvBox'), full = 'style="width:100%;justify-content:center"';
@@ -893,18 +893,13 @@ function provPick(k) { PV = k; $('loginMsg').textContent = '';
   if (k === 'ckey') return b.innerHTML = `<p class="hint">Pay as you go with a key from the Claude Console; billed per token, not from a subscription. <a href="#" data-url="https://platform.claude.com/settings/keys">Get an API key</a></p>
     <div class="row"><input id="token" type="password" class="grow mono" placeholder="sk-ant-api03-…"><button class="btn primary" onclick="pasteClaude()">Add</button></div>`;
   const x = PROVS[k];
-  if (x.oc) return b.innerHTML = `<p class="hint">${esc(x.h)}</p>
-    <input id="ocModel" class="mono" style="width:100%" placeholder="Your own model: provider/model, e.g. openrouter/deepseek-v4 (empty = free model)">
-    <input id="ocKey" type="password" class="mono" style="width:100%;margin-top:6px" placeholder="API key of that provider (empty = free model)">
-    <button class="btn primary" ${full} style="margin-top:6px;width:100%;justify-content:center" onclick="addOpenCode()">Add OpenCode</button>`;
+  if (x.oc) return b.innerHTML = `<p class="hint">${esc(x.h)}</p><button class="btn primary" ${full} onclick="addOpenCode()">Add OpenCode</button>`;
   b.innerHTML = `<p class="hint">${esc(x.h)}${x.key ? ` <a href="#" data-url="${x.key}">${x.free ? 'Get a free API key' : 'Get an API key'}</a>` : ''}</p>` + (x.local ? '<div id="pvLocal"></div>' : `
     ${k === 'custom' ? '<select id="pvApi" style="width:100%;margin-bottom:6px"><option value="">Speaks the Anthropic API (/v1/messages)</option><option value="openai">Speaks the OpenAI API (/chat/completions)</option></select>' : ''}
     <input id="baseUrl" class="mono" style="width:100%"${x.url ? ' hidden' : ''} placeholder="Base URL, e.g. https://gateway.example.com or http://localhost:1234/v1">
-    <input id="pvModel" class="mono" style="width:100%;margin-top:6px" data-list="pvModels" autocomplete="off" placeholder="Model (empty = the endpoint maps Claude's models)"><datalist id="pvModels"></datalist>
     <div class="row" style="margin-top:6px"><input id="apiKey" type="password" class="grow mono" placeholder="${x.nokey ? 'API key (not needed)' : 'API key'}"><button class="btn primary" onclick="pasteClaude(1)">Add</button></div>`);
   if (x.local) return localList();
-  $('baseUrl').value = x.url || ''; $('pvModel').value = x.m || ''; $('apiKey').focus();
-  modelsFor(k).then(ms => { if (PV !== k) return; $('pvModels').innerHTML = modelOpts(ms); if (!$('pvModel').value && ms[0] && k !== 'ollama') $('pvModel').value = ms[0].v; }); }
+  $('baseUrl').value = x.url || ''; $('apiKey').focus(); }
 // Size in billions of parameters = the largest "<n>b" in the name ("550b-a55b" = 550); 0 = unknown.
 const sizeB = n => Math.max(0, ...[...n.matchAll(/(?<![a-z\d.])(\d+(?:\.\d+)?)b(?![a-z\d])/gi)].map(m => +m[1]));
 /* [pattern on the model id, maker, coding/agent score 0-100]; first match wins. Small sizes are capped (a 9B "qwen3.5" is not a 400B one).
@@ -925,6 +920,7 @@ function mscore(id) { const n = id.toLowerCase(), r = MSCORE.find(([p]) => p.tes
 /* Models a provider offers, for the model combo boxes: [{v, l, g maker, s score, free, hide}]. Ollama: pulled ones (always listed) + its cloud catalog;
    OpenRouter: every tool model, free/paid; others: OpenRouter's list under their vendor prefix. Cloud models at or below MINSCORE are hidden from browsing, not from search. */
 function modelsFor(k) { const x = PROVS[k] || {};
+  if (k === 'opencode') return ocModels().then(ms => ms.map(m => ({v: m.v, l: m.free ? 'free' : m.v.split('/')[0], g: m.v.split('/')[0], s: 100})));
   if (k === 'ollama') return call('ollama_models').then(ms => ms.map(([n, c]) => { const m = mscore(n); return {v: n, l: c ? 'cloud' : 'local', s: m.s, g: c ? m.g : 'Local', hide: c && m.s <= MINSCORE}; }));
   if (!x.or) return Promise.resolve([]);
   // ':batch', image and audio variants aren't for coding chat
@@ -937,6 +933,19 @@ const modelOpts = ms => ms.map(m => `<option value="${esc(m.v)}"${m.l ? ` label=
 const ollamaReady = (k, m) => k === 'ollama' && /[:-]cloud$/.test(m) ? call('ollama_pull', {model: m}) : Promise.resolve();
 // account card Model box: list filled on first focus, then opened if still focused
 function acctModels(i, k) { const dl = $(i.dataset.list); if (dl.options.length) return; modelsFor(k).then(ms => { dl.innerHTML = modelOpts(ms); if (document.activeElement === i) listMenu(i); }); }
+/* OpenCode accounts: model and effort from OpenCode's own list (a model's variants are its effort levels), kept on the account.
+   Returns the Model › and Effort › menu items; done() redraws whatever showed them. */
+let OCM = null;
+// OpenCode's own (free) models first, then the providers it is signed in to
+const ocModels = () => OCM ||= call('opencode_models').then(ms => ms.sort((a, b) => b.v.startsWith('opencode/') - a.v.startsWith('opencode/'))).catch(() => (OCM = null, []));
+async function ocItems(id, done, hot) { const a = S.accounts.find(x => x.id === id), ms = await ocModels(), m = a.model || OCDEF, ef = a.effort || '';
+  const set = ch => call('update_account', {id, changes: ch}).then(refresh).then(done), lv = ms.find(x => x.v === m)?.e || [];
+  return [{icon: 'sparkle', label: 'Model', hint: ms.find(x => x.v === m)?.l || m.split('/').pop(), hot, items: ms.length ? ms.map(x => ({check: x.v === m, label: x.l, hint: x.free ? 'free' : x.v.split('/')[0],
+      run: () => set({model: x.v === OCDEF ? '' : x.v, ...(ef && !x.e.includes(ef) ? {effort: ''} : {})})})) : [{title: 'OpenCode did not list its models'}]},
+    {icon: 'brain', label: 'Effort', hint: ef ? effName(ef) : 'Default', hot, items: lv.length ? ['', ...lv].map(k => ({check: ef === k, label: k ? effName(k) : 'Default', run: () => set({effort: k})}))
+      : [{title: 'This model has one effort level'}]}];
+}
+const ocCard = async (b, id) => menuAt(b, await ocItems(id, () => openSettings()));
 const acctModel = (id, k, m) => ollamaReady(k, m).then(() => acct(id, {model: m}), e => sure(String(e), 'OK', ''));
 // Built-in local models: the ones this computer runs first, highest score first, too-big ones dimmed below;
 // suggested = highest score that fits the GPU (fast), else RAM
@@ -962,7 +971,7 @@ async function addClaude() {
   try { await call('claude_login', {nick: $('nick').value}); $('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; }
 }
 async function pasteClaude(custom) {
-  try { if (custom) await ollamaReady(PV, $('pvModel').value.trim()); await call('claude_add_token', custom ? {nick: $('nick').value, token: $('apiKey').value, baseUrl: $('baseUrl').value.trim(), provider: PV === 'custom' ? 'claude' : PV, model: $('pvModel').value.trim(), api: PROVS[PV]?.oai ? 'openai' : $('pvApi')?.value || ''} : {nick: $('nick').value, token: $('token').value});$('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; }
+  try { await call('claude_add_token', custom ? {nick: $('nick').value, token: $('apiKey').value, baseUrl: $('baseUrl').value.trim(), provider: PV === 'custom' ? 'claude' : PV, model: PROVS[PV]?.m || '', api: PROVS[PV]?.oai ? 'openai' : $('pvApi')?.value || ''} : {nick: $('nick').value, token: $('token').value});$('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; }
 }
 async function askNewAccount() {
   const known = S.accounts.map(a => a.id);

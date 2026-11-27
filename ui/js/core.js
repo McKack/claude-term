@@ -31,7 +31,7 @@ const MODES = {off: ['Just chat', 'No task list: tasks run only when you ask'], 
 /* AI providers Claude Code can run on: each serves an Anthropic-compatible endpoint (url). key = where to get an API key,
    m = model every Claude Code role uses ('' = the provider maps Claude's names itself). Account.provider holds the key. */
 const PROVS = {claude: {l: 'Claude', i: 'claude'},
-  opencode: {l: 'OpenCode (free)', i: 'cloud', oc: 1, free: 1, tag: 'free, no key', h: 'Runs on OpenCode with its free model: no account and no key. Add your own provider keys or a local model later.'},
+  opencode: {l: 'OpenCode', i: 'cloud', oc: 1, free: 1, tag: 'free models, no key', h: 'OpenCode’s free models (Big Pickle by default): no account and no key. Pick the model and effort on the account once it is added.'},
   openrouter: {l: 'OpenRouter', i: 'cloud', url: 'https://openrouter.ai/api', key: 'https://openrouter.ai/settings/keys', free: 1, tag: 'free models', or: ':free', h: 'Free models (ending in :free) with a free account; also GPT, Gemini, Llama and more, pay as you go.'},
   deepseek: {l: 'DeepSeek', i: 'cloud', url: 'https://api.deepseek.com/anthropic', key: 'https://platform.deepseek.com/api_keys', h: 'Low-cost pay as you go; DeepSeek picks its model for each Claude role.'},
   zai: {l: 'GLM (Z.ai)', i: 'cloud', url: 'https://api.z.ai/api/anthropic', key: 'https://z.ai/manage-apikey/apikey-list', m: 'glm-5.3', h: 'GLM Coding Plan subscription or pay as you go.'},
@@ -60,7 +60,9 @@ const mName = k => mList().find(x => x[0] === (k || ''))?.[1] || MODELS[k] || k;
 // the model an account pins (local, OpenRouter…: model/effort picks don't apply there), short name; else null
 // OpenCode accounts: tokens used instead of limit windows (Rust usage: day_k, week_k)
 const localUse = u => u.day_k == null ? '' : `${u.day_k}k tokens in 24 h | ${u.week_k}k in 7 days`;
-const ownModel = p => S.accounts.find(a => a.id === p.account)?.model?.split('/').pop() || null;
+const OCDEF = 'opencode/big-pickle', effName = k => EFFORTS[k] || k.replace(/^./, c => c.toUpperCase());
+const ownModel = p => { const a = S.accounts.find(a => a.id === p.account), m = a?.model || (a?.provider === 'opencode' ? OCDEF : '');
+  return m ? m.split('/').pop() + (a.effort ? ' | ' + effName(a.effort) : '') : null; };
 const effOf = k => ['', ...(mList().find(x => x[0] === (k || ''))?.[3] || Object.keys(EFFORTS).filter(Boolean))];
 // short forms for the status row; full names in the menus. PERMS order = level 1..4 (least → most freedom)
 const EFF_S = {low: 'L', medium: 'M', high: 'H', xhigh: 'XH', max: 'Max'};

@@ -51,6 +51,7 @@ pub struct Account {
     pub base_url: String, // "" = Anthropic login (setup-token); else custom endpoint, keychain holds its API key
     pub model: String,    // "" = the endpoint maps Claude's model names itself; else every Claude Code model role uses it
     pub api: String,      // "" = Anthropic Messages API; "openai" = OpenAI chat completions, reached through oai.rs
+    pub effort: String,   // OpenCode accounts: the model's variant (reasoning effort); "" = the model's default
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

@@ -35,8 +35,26 @@ pub fn provider_for(a: &crate::store::Account, key: &str, local: Option<(&str, u
     } else if a.provider != "opencode" {
         let (m, e) = account_entry(a, key)?;
         Ok((format!("clauracle/{m}"), Some(("clauracle", e))))
-    } else { Ok((a.model.clone(), None)) }
+    } else {
+        let m = if a.model.is_empty() { "opencode/big-pickle" } else { &a.model };
+        Ok((if a.effort.is_empty() { m.to_string() } else { format!("{m}#{}", a.effort) }, None))
+    }
 }
+
+/// OpenCode's own model list (free ones and any provider it is signed in to), each with its effort levels (variants).
+pub fn models() -> Result<Vec<Value>, String> {
+    let s = Server::spawn(&std::env::temp_dir().to_string_lossy(), &Value::Null)?;
+    let r = s.call("GET", "/api/model", None);
+    s.stop();
+    Ok(r?["data"].as_array().into_iter().flatten().filter(|m| m["type"] == "chat" && m["enabled"] != false && m["status"] != "deprecated").map(|m| json!({
+        "v": format!("{}/{}", m["providerID"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or("")), "l": m["name"],
+        "e": m["variants"].as_array().into_iter().flatten().filter_map(|v| v["id"].as_str()).collect::<Vec<_>>(),
+        "free": m["cost"].as_array().is_some_and(|c| c.iter().all(|c| c["input"] == 0 && c["output"] == 0)) && m["providerID"] == "opencode",
+    })).collect())
+}
+
+#[tauri::command(async)]
+pub fn opencode_models() -> Result<Vec<Value>, String> { models() }
 
 /// The built-in llama-server as an OpenAI-compatible provider; `ctx` = the window it really has (OpenCode compacts by it).
 pub fn local_entry(url: &str, model: &str, ctx: u64) -> Value {
@@ -82,8 +100,30 @@ impl Server {
     /// `ask`: tool actions that must come back as permission requests (e.g. "*").
     #[cfg(test)]
     pub fn start(dir: &str, ask: &[&str]) -> Result<Server, String> { Self::start_with(dir, ask, "", "", "", &Value::Null, "") }
-    /// `model` = "provider/model" ("" = OpenCode's default free one); `key` (with `label`) is stored as that provider's credential.
+    /// `model` = "provider/model" or "provider/model#effort" ("" = OpenCode's default free one); `key` (with `label`) is stored as that provider's credential.
     pub fn start_with(dir: &str, ask: &[&str], model: &str, key: &str, label: &str, cfg: &Value, resume: &str) -> Result<Server, String> {
+        let mut s = Self::spawn(dir, cfg)?;
+        // "!edit" = deny that action (a read-only helper), plain = ask
+        let rules: Vec<Value> = ask.iter().map(|a| match a.strip_prefix('!') { Some(d) => json!({"action": d, "resource": "*", "effect": "deny"}), None => json!({"action": a, "resource": "*", "effect": "ask"}) }).collect();
+        // a session of an earlier server (they persist on disk, with their permission rules) continues; unknown id → a new one
+        if !resume.is_empty() && s.call("GET", &format!("/api/session/{resume}"), None).is_ok_and(|r| r["data"]["id"] == resume) {
+            s.session = resume.to_string();
+            s.resumed = true;
+        } else {
+            let r = s.call("POST", "/api/session", Some(json!({"permissions": rules})))?;
+            s.session = r["data"]["id"].as_str().ok_or("no session id")?.to_string();
+        }
+        let (model, variant) = model.split_once('#').unwrap_or((model, ""));
+        if let Some((prov, id)) = model.split_once('/') {
+            if !key.is_empty() { s.set_key(prov, key, label)?; }
+            let mut m = json!({"id": id, "providerID": prov});
+            if !variant.is_empty() { m["variant"] = json!(variant); }
+            s.call("POST", &format!("/api/session/{}/model", s.session), Some(json!({"model": m})))?;
+        }
+        Ok(s)
+    }
+    /// `opencode serve` in `dir`, no session yet.
+    fn spawn(dir: &str, cfg: &Value) -> Result<Server, String> {
         let mut cmd = if cfg!(windows) { let mut c = Command::new("cmd"); c.args(["/c", "opencode"]); c } else { Command::new("opencode") };
         if !cfg.is_null() { cmd.env("OPENCODE_CONFIG_CONTENT", cfg.to_string()); }
         let mut child = cmd.args(["serve", "--hostname", "127.0.0.1", "--port", "0"]).current_dir(dir)
@@ -96,22 +136,7 @@ impl Server {
             if !base.is_empty() && !pw.is_empty() { break }
         }
         if base.is_empty() { let _ = child.kill(); return Err("opencode serve did not report its address".into()) }
-        let mut s = Server { base, auth: format!("Basic {}", b64(&format!("opencode:{pw}"))), session: String::new(), resumed: false, child: std::sync::Mutex::new(child) };
-        // "!edit" = deny that action (a read-only helper), plain = ask
-        let rules: Vec<Value> = ask.iter().map(|a| match a.strip_prefix('!') { Some(d) => json!({"action": d, "resource": "*", "effect": "deny"}), None => json!({"action": a, "resource": "*", "effect": "ask"}) }).collect();
-        // a session of an earlier server (they persist on disk, with their permission rules) continues; unknown id → a new one
-        if !resume.is_empty() && s.call("GET", &format!("/api/session/{resume}"), None).is_ok_and(|r| r["data"]["id"] == resume) {
-            s.session = resume.to_string();
-            s.resumed = true;
-        } else {
-            let r = s.call("POST", "/api/session", Some(json!({"permissions": rules})))?;
-            s.session = r["data"]["id"].as_str().ok_or("no session id")?.to_string();
-        }
-        if let Some((prov, id)) = model.split_once('/') {
-            if !key.is_empty() { s.set_key(prov, key, label)?; }
-            s.call("POST", &format!("/api/session/{}/model", s.session), Some(json!({"model": {"id": id, "providerID": prov}})))?;
-        }
-        Ok(s)
+        Ok(Server { base, auth: format!("Basic {}", b64(&format!("opencode:{pw}"))), session: String::new(), resumed: false, child: std::sync::Mutex::new(child) })
     }
     /// The provider's API key as a credential, replacing the one this account made before.
     fn set_key(&self, prov: &str, key: &str, label: &str) -> Result<(), String> {
@@ -354,6 +379,16 @@ return 1"}}}), "s", &mut n);
         let (_, e) = account_entry(&a("ollama", "http://localhost:11434/v1", "openai", "llama3"), "").unwrap();
         assert_eq!((e["options"]["baseURL"].as_str(), e["options"]["apiKey"].as_str()), (Some("http://localhost:11434/v1"), Some("none")));
         assert!(account_entry(&a("openrouter", "https://openrouter.ai/api", "", ""), "k").is_err(), "no model, no default");
+        let oc = |m: &str, e: &str| provider_for(&crate::store::Account { provider: "opencode".into(), model: m.into(), effort: e.into(), ..Default::default() }, "", None).unwrap().0;
+        assert_eq!((oc("", ""), oc("opencode/beam-free", "high")), ("opencode/big-pickle".to_string(), "opencode/beam-free#high".to_string()), "Big Pickle by default, effort as the variant");
+    }
+    /// OpenCode's model list with effort levels: `cargo test opencode_models_live -- --ignored --nocapture`.
+    #[test] #[ignore] fn opencode_models_live() {
+        let ms = models().unwrap();
+        assert!(ms.iter().any(|m| m["v"] == "opencode/big-pickle" && m["free"] == true), "{ms:?}");
+        let m = ms.iter().find(|m| m["e"].as_array().is_some_and(|e| !e.is_empty())).expect("some model has effort levels");
+        let dir = std::env::temp_dir().to_string_lossy().to_string();
+        Server::start_with(&dir, &["*"], &format!("{}#{}", m["v"].as_str().unwrap(), m["e"][0].as_str().unwrap()), "", "", &Value::Null, "").expect("the session takes the effort").stop();
     }
     /// A picked model + key reach the server: `cargo test opencode_model_live -- --ignored`.
     #[test] #[ignore] fn opencode_model_live() {
