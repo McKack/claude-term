@@ -40,7 +40,7 @@ const rMin = () => 240 + RAIL, lMin = () => 180 + RAIL; // #421 widths include t
 let UI = {lw: 252, rw: 380, lc: false, rc: true, st: 'projects'};
 try { Object.assign(UI, JSON.parse(localStorage.ui || '{}')); } catch {}
 UI.ew ??= true; // #386 Edit view word wrap on by default
-if (UI.tab) tab = {tasks: 'gh', env: 'svc'}[UI.tab] || UI.tab; // old Plan tab → GitHub, old .env tab → Services
+if (UI.tab) tab = {tasks: 'gh', env: 'gh', svc: 'gh'}[UI.tab] || UI.tab; // old Plan, .env and Services tabs → GitHub
 applyLook();
 let KEEP = 'r'; // #387 panel the user opened last: the other one rails first
 function layout(keep) {

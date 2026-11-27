@@ -519,7 +519,7 @@ async function devUseIn(pid, id) {
   const p = P(pid), d = S.devs.find(x => x.id === id), k = DEVK[d.kind];
   try { const n = await call('dev_use', {pid, id});
     await call('update_project', {pid, changes: {devs: [...(p.devs || []).filter(x => S.devs.find(y => y.id === x)?.kind !== d.kind), id], services: [...new Set([...svcOf(p), ...k.svc])]}});
-    await refresh(); toast(`${d.name}: ${n} key${n === 1 ? '' : 's'} copied to ${p.name}'s .env`, 'ok'); if (pid === cur) drawRight(); }
+    await refresh(); toast(`${d.name}: ${n} key${n === 1 ? '' : 's'} copied to ${p.name}'s .env`, 'ok'); if (pid === cur) { if ($('svcBox')) openSettings(); drawRight(); } }
   catch (e) { toast(String(e), 'err'); }
 }
 const DEVKEYS = {}; // id → Set of filled key names, read once per run (values never kept in the page)
@@ -750,7 +750,7 @@ const ONB_HAB = () => `<h1>How do you work?</h1><p class="dim">Plain answers, no
 const ONB_NEED = () => { const n = habNeeds(), h = hab(), web = (h.makes || []).includes('websites');
   const card = ([k, why]) => { const have = k === 'gh' ? [...new Set(ghUsers || [])].map(ghCard) : odemo() ? [acard(DEVK[k]?.ic || 'gh', DEVK[k]?.name || 'GitHub', 'Example')] : (S.devs || []).filter(d => d.kind === k).map(devCard);
     return `<h3>${esc(k === 'gh' ? 'GitHub' : DEVK[k].name)} <span class="pill dim">${esc(why)}</span></h3><div class="idcards">${have.join('')}<button class="btn" onclick="${odemo() ? 'onbDemo()' : k === 'gh' ? 'otherAdd(this)' : `devDlg('${k}')`}">${icon('plus')}${have.length ? 'Add another' : 'Add'}</button></div>`; };
-  const ssh = web && ['cpanel', 'ssh', 'netlify'].includes(h.web) ? `<p class="hint">${h.web === 'netlify' ? 'Netlify takes a token per project: the project\'s Services tab walks you through it.' : 'A server login uses an SSH key made per project: the project\'s Services tab walks you through it.'}</p>` : '';
+  const ssh = web && ['cpanel', 'ssh', 'netlify'].includes(h.web) ? `<p class="hint">${h.web === 'netlify' ? 'Netlify takes a token per project: its Services in Settings > Projects walk you through it.' : 'A server login uses an SSH key made per project: its Services in Settings > Projects walk you through it.'}</p>` : '';
   return `<h1>Accounts you need</h1><p class="dim">Only what your answers call for. Skip anything for now: Settings > Accounts adds them later.</p>`
     + (n.length ? n.map(card).join('') : '<div class="box"><p class="dim">Nothing more to add. Add your answers on the previous page and the matching accounts show up here.</p></div>') + ssh; };
 const ONBS = [

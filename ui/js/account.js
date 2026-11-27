@@ -114,7 +114,7 @@ function smFind(q) {
   S.projects.filter(p => has(p.name)).forEach(p => row('folder', p.name, 'Project', '', '', `document.querySelector('.smenu')?.hidePopover(); openProject('${p.id}')`));
   if (pid) {
     teamTasks(pid).filter(x => x.number && (has(x.title) || has('#' + x.number))).slice(0, 15).forEach(x => row('check2', '#' + x.number + ' ' + x.title, 'Task', '', '', `document.querySelector('.smenu')?.hidePopover(); editIssue(${x.number})`));
-    (SMENV[pid]?.keys || []).filter(([n]) => has(n)).forEach(([n, f]) => row('key', n, 'Secret | ' + f, '', '', `document.querySelector('.smenu')?.hidePopover(); envAt = ${JSON.stringify(f)}; expandRight('svc')`));
+    (SMENV[pid]?.keys || []).filter(([n]) => has(n)).forEach(([n, f]) => row('key', n, 'Secret | ' + f, '', '', `document.querySelector('.smenu')?.hidePopover(); envAt = ${JSON.stringify(f)}; svcOpen('svc-secrets')`));
     (HEAT[pid]?.d.files || []).filter(f => has(f[0])).slice(0, 40).forEach(f => row('file', f[0].split('/').pop(), f[0].split('/').slice(0, -1).join('/'), mb(f[1]), f[4] ? day(f[4]) : '', `document.querySelector('.smenu')?.hidePopover(); previewFile(${JSON.stringify(f[0])})`));
   }
   return out.slice(0, 60).join('') || '<p class="dim" style="padding:8px">Nothing found.</p>';

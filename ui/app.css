@@ -537,7 +537,7 @@ pre.diff .ctx { color:var(--faint); }
 .ghsteps { margin-top:10px; } .ghsteps .sn { cursor:default; } .ghsteps .sn:hover { outline:0; }
 .ghsteps button.sn { cursor:pointer; } /* Build & Release: a done step's check opens it again */
 .btn.due { animation:due 1.4s ease-in-out infinite alternate; } @keyframes due { to { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); border-color:var(--accent); } } /* gentle "waiting to be built" */ .qbox { max-height:320px; overflow-y:auto; margin:4px 0 8px; }
-.tsteps li { padding:0 0 16px; } #atp .stepper .sh { margin-inline:0; } :is(#atp, #rbody) .tsteps li > .sh { min-height:24px; margin:0 0 6px 32px; } /* #445 GitHub tab steps = fold layout: title beside the number, body full width like "Waiting on you" */
+.tsteps li { padding:0 0 16px; } #atp .stepper .sh { margin-inline:0; } :is(#atp, #rbody, #svcBox) .tsteps li > .sh { min-height:24px; margin:0 0 6px 32px; } /* #445 GitHub tab steps = fold layout: title beside the number, body full width like "Waiting on you" */
 .tgtrow > span.dim:first-child { width:24px; display:inline-flex; justify-content:center; flex:none; } /* Build & Release: row icons sit in the step-number column */
 .stepper b { color:var(--text); font-weight:600; } .stepper .btnrow { margin-top:8px; align-items:center; } .stepper .keys { margin-top:8px; }
 /* stepper buttons never squeeze: nowrap + wrap row; a button alone on its line grows full width; non-buttons go below */

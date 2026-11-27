@@ -13,6 +13,10 @@ function dlgShell(w) { if (!w?.classList.contains('small-dlg')) return; const k 
 function dlg(html, cls = 'small-dlg') { const d = $('dlg'); d.className = 'glass'; if (cls !== 'viewer') d.style.cssText = ''; /* #239 viewer's pinned spot */ d.innerHTML = `<div class="${cls}">${html}</div>`; dlgShell(d.firstElementChild); if (!d.open) d.showModal();
   if (!document.activeElement?.matches('input, textarea, select, [autofocus]')) document.activeElement?.blur(); } // #248 showModal focused the first button → ring on a random one
 const closeDlg = () => $('dlg').close();
+// a small window over Settings when it is open (project services live there), else the main dialog
+const topDlg = () => $('dlg2').open ? $('dlg2') : $('dlg');
+const closeTop = () => topDlg().close();
+function dlgTop(html) { if (!$('dlg').open) return dlg(html); const d = $('dlg2'); d.innerHTML = `<div class="small-dlg">${html}</div>`; dlgShell(d.firstElementChild); d.showModal(); }
 const sw = (on, change, dis = false) => `<label class="sw"><input type="checkbox" ${on ? 'checked' : ''}${dis ? ' disabled' : ''} onchange="${change}"><i></i></label>`;
 const optRow = (title, hint, control) => `<div class="opt-row"><div class="grow"><div>${title}</div>${hint ? `<small class="dim">${hint}</small>` : ''}</div>${control}</div>`;
 // collapsible section: open state remembered per key (only when clicked); never clicked → open when it has something.
@@ -96,7 +100,7 @@ function projectsPage() {
   if (!mp) return root + empty('No projects yet', startProj);
   const p = P(mp);
   const items = kind => cxList(kind, 'project:' + p.id, p);
-  setTimeout(placeFill); setTimeout(availFill);
+  setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
   return root + `<div class="split"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
     <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:17px;font-weight:600" class="grow"></div>
     <small class="dim sel mono">${esc(p.path)}</small><div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"></div>
@@ -104,6 +108,9 @@ function projectsPage() {
     ${fold('p-acct', 'Accounts' + infoI('This project picks its own accounts: click a card to assign it. Click a GitHub, Google or developer card again to unassign it; the AI account is always one of the AI cards.'), projAccts(p),
       [p.gh ? '@' + p.gh : 'no GitHub', (a => a && (a.relay || a.nick))(S.accounts.find(a => a.id === p.account)), p.gaccount].filter(Boolean).join(' | '),
       `<button class="ib" title="Set up accounts" onclick="event.preventDefault(); openSettings('gh')">${icon('plus')}</button>`, !p.gh)}
+    ${mp === cur ? fold('p-svc', 'Services' + infoI('Websites, sign-in, payments and app stores this project uses, each with its setup steps. Their keys go in its .env (Secrets below).'),
+      `<div id="svcBox">${skel(60, 'b100')}</div>`, svcOf(p).length, `<button class="ib" title="Add a service" onclick="svcMenu(this)">${icon('plus')}</button>`, true) + '<div id="envBox"></div>'
+      : fold('p-svc', 'Services', empty('Services and secrets are set up while the project is open', `<button class="btn sm" onclick="openProject('${esc(p.id)}').then(() => openManager('${esc(p.id)}'))">Open ${esc(p.name)}</button>`), 0, '', false)}
     ${fold('p-sess', 'Session', `<div class="grid2" style="margin-top:0">
       <span>Model</span><select onchange="setM({model:this.value})">${options(MODELS, p.model)}</select>
       <span>Permissions</span><select onchange="setM({mode:this.value})">${options(PERMS, p.mode)}</select>

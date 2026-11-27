@@ -1,7 +1,7 @@
-// ---- right panel: GitHub | Build | .env | Code | Browser ----
+// ---- right panel: GitHub | Build | Agents | Code | Browser ----
 function toggleRight() { UI.rc = !UI.rc; layout('r'); drawRight(); }
 /* #30 tab dots (tabs + collapsed rail, by data-t): gh = a turn is working (issue/task in progress); build = a build
-   finished OK and Build & Release not opened since (BUILT); svc = a service step/key still open (SVCDOT, from env_list once) */
+   finished OK and Build & Release not opened since (BUILT). SVCDOT = a service step/key still open (from env_list once), for the next-step button */
 const BUILT = {}, SVCDOT = {};
 function tabDots() {
   const p = cur && P(); if (!p) return;
@@ -9,14 +9,14 @@ function tabDots() {
   if (SVCDOT[cur] === undefined && svcOf(p).length) { SVCDOT[cur] = false; const pid = cur;
     call('env_list', {pid}).then(files => { if (pid !== cur) return delete SVCDOT[pid];
       envKeys = {files, have: new Set(files.flatMap(f => f.keys.filter(([, v]) => v).map(([k]) => k)))}; SVCDOT[pid] = svcOf(p).some(id => !svcDone(id)); tabDots(); }).catch(() => {}); }
-  const dot = {gh: busy[cur] && 'var(--accent)', build: builds[cur]?.busy ? 'var(--accent)' : BUILT[cur] && 'var(--ok)', svc: SVCDOT[cur] && 'var(--err)'};
+  const dot = {gh: busy[cur] && 'var(--accent)', build: builds[cur]?.busy ? 'var(--accent)' : BUILT[cur] && 'var(--ok)'};
   document.querySelectorAll('#rtabs button[data-t]').forEach(b => { const c = dot[b.dataset.t];
     if (c) { b.dataset.dot = b.dataset.t === 'build' && builds[cur]?.busy ? 'pulse' : ''; b.style.setProperty('--dotc', c); } else delete b.dataset.dot; });
 }
 function rightTab(t) { tab = UI.tab = t; try { localStorage.ui = JSON.stringify(UI); } catch {} drawRight(); } // restored at start (UI.tab)
 /* #114 tab right-click: Refresh = drop that tab's caches + redraw (opens the tab), Settings… = related page if any */
 const TABREF = {gh: () => { ghiStale(cur); delete COLLAB[cur]; delete IMETA[cur]; }, build: () => { delete RELC[cur]; delete SECRETS[cur]; ghiStale(cur); },
-  svc: () => { delete SECRETS[cur]; delete BUNDLE[cur]; }, web: () => { BROWSERS = null; HOMEPG = undefined; }, code: () => {}, agents: () => { AGENTS = null; }};
+  web: () => { BROWSERS = null; HOMEPG = undefined; }, code: () => {}, agents: () => { AGENTS = null; }};
 const LICS = {MIT: 'MIT', 'Apache-2.0': 'Apache 2.0', 'GPL-3.0': 'GPL 3.0', 'LGPL-3.0': 'LGPL 3.0', 'AGPL-3.0': 'AGPL 3.0', 'MPL-2.0': 'Mozilla 2.0', 'BSD-3-Clause': 'BSD 3-Clause', ISC: 'ISC', Unlicense: 'Unlicense (public domain)', Proprietary: 'All rights reserved'};
 // #348 license info under the picker: [openness level, pros/cons + use case]
 const LICINFO = {MIT: ['Permissive: very open', 'Anyone may use, change and sell it, even in closed products; they only keep your copyright notice. Simplest and most common. Con: others can close-source their copies. Good for most libraries, tools and apps.'],
@@ -68,7 +68,7 @@ function licHelp(k = 'open') {
 }
 const licPick = () => openManager(cur).then(() => jumpTo('[data-f=p-lic]')); // #264
 const buildSet = () => openManager(cur).then(() => jumpTo('[data-f=p-build]'));
-const TABSET = {gh: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet}; // svc: no settings of its own
+const TABSET = {gh: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet};
 const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])]; // #404 tab btn + empty tab body
 $('rtabs').oncontextmenu = e => { const b = e.target.closest('button[data-t]'); if (!b || !cur) return; e.preventDefault(); menuAt(b, tabItems(b.dataset.t)); };
 // #586 no build steps yet: the AI reads the project's files (buildAi, settings.js), or the user types them in; no guessing
@@ -126,7 +126,7 @@ function relItems(c, p) {
     // #40 stores (Play/App Store) want privacy + terms URLs: RC up, mobile targets only; c.site = HTTP statuses (relWizard)
     ...((p.targets || []).some(x => x === 'ios' || x === 'android') ? [{s: 2, id: 'site_legal', t: 'Privacy policy and terms online',
       ok: !!c.site && c.site.every(x => x >= 200 && x < 400), d: siteOf(p).domain ? ['privacy', 'terms'].map((k, i) => `${SITEPG[k][1]} ${c.site?.[i] || 'unreachable'}`).join(' | ') : 'no website yet',
-      ...(siteReady() ? {} : {go: `svcAdd('website').then(() => rightTab('svc'))`, gl: 'Set up'})}] : []),
+      ...(siteReady() ? {} : {go: `svcJump('website')`, gl: 'Set up'})}] : []),
     {s: 2, id: 'review', t: 'Release review by AI', ai: true},
     {s: 3, id: 'store', t: 'Store and compliance check', ai: true},
     ...((un => un.length ? [{s: 0, id: 'targets', t: 'Every picked platform can be built', ok: false, d: un.map(x => `${tgtName(x)}: ${tgtWhy(p, x)[0]}`).join(' | '), go: tgtWhy(p, un[0])[1]}] : [])((p.targets || []).filter(x => !(S.ci_builds && miss.includes(x)) && !tgtReady(p, x)))),
@@ -172,7 +172,7 @@ function tabHead(el, name, more, add) {
   const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button>`;
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
-const TABADD = {gh: ['New issue', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"], svc: ['Add a service', 'svcMenu(this)'],
+const TABADD = {gh: ['New issue', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
   agents: ['Add custom agents', "openSettings('cx').then(() => jumpTo('[data-f=g-own]'))"]};
 async function relWizard(p, force, cached) { // cached → draw RELC as is (caller ensures it exists)
   const pid = cur, k = p.stage ? SK.indexOf(p.stage) : -1, to = RELTO[pid] ?? Math.max(k, 0);
@@ -351,9 +351,9 @@ async function jumpTo(sel) {
     el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.classList.remove('jumphl'); void el.offsetWidth; el.classList.add('jumphl'); return;
   }
 }
-// service card in the Services tab = n-th section (drawServices renders svcOf order); `.keys` inside ∵ old tab's sections linger till its async render
-const svcJump = s => (svcOf(P()).includes(s) ? Promise.resolve() : svcAdd(s)).then(() => { rightTab('svc');
-  jumpTo(() => { const el = $('rbody').querySelectorAll(':scope > section.sec')[svcOf(P()).indexOf(s)]; return el?.querySelector('.keys') && el; }); });
+// service card in Settings > Projects = n-th section of #svcBox (drawServices renders svcOf order); `.keys` inside = rendered
+const svcJump = s => (svcOf(P()).includes(s) ? Promise.resolve() : svcAdd(s)).then(() => openManager(cur)).then(() =>
+  jumpTo(() => { const el = $('svcBox')?.querySelectorAll(':scope > section.sec')[svcOf(P()).indexOf(s)]; return el?.querySelector('.keys') && el; }));
 const tgtReady = (p, id) => !tgtWhy(p, id);
 const tgtHtml = p => { const t = p.targets || [];
   return stHead('Target platforms', t.length ? `<span class="pill dim">${t.filter(id => tgtReady(p, id)).length}/${t.length}</span>` : '') + ((t.length ? '' : '<p class="hint">Not picked yet: tap what this project ships to.</p>')
@@ -442,13 +442,12 @@ async function drawRight(force) {
   document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); // #421 collapsed → no active icon
   if (RC()) return tabDots();
   tabDots();
-  tabHead($('rhead'), document.querySelector(`#rtabs [data-t="${tab}"] span`).textContent, `menuAt(this, ${tab === 'svc' ? 'svcItems()' : 'tabItems(tab)'})`, TABADD[tab]);
+  tabHead($('rhead'), document.querySelector(`#rtabs [data-t="${tab}"] span`).textContent, 'menuAt(this, tabItems(tab))', TABADD[tab]);
   const box = $('rbody'), p = P();
-  if (box.dataset.t !== tab + cur) { box.dataset.t = tab + cur; if (['code', 'web', 'svc'].includes(tab)) box.innerHTML = sec('', skel(60, 'b100', 90, 75, 'b100')); } // #105: async tabs paint a skeleton on switch
+  if (box.dataset.t !== tab + cur) { box.dataset.t = tab + cur; if (['code', 'web'].includes(tab)) box.innerHTML = sec('', skel(60, 'b100', 90, 75, 'b100')); } // #105: async tabs paint a skeleton on switch
   if (tab === 'agents') { box.innerHTML = '<div id="atp"></div>'; return drawAtp(); }
   if (tab === 'code') return drawCode();
   if (tab === 'web') return drawWeb();
-  if (tab === 'svc') return drawServices();
   if (tab === 'build') {
     /* 2 passes like GHI: cached-only render at once (stale ok, missing → "Checking…"), then fetch what's stale
        (ships_mac/release_check 60s/gh_info 30s) + re-render, keeping inputs the user changed meanwhile */

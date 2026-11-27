@@ -64,7 +64,7 @@ const askNext = i => sendNow(cur, {text: NEXT_IDEAS[i][2], atts: []});
 /* #37 done bar's first button = the next dev→release step, from cached state only (no calls): open services →
    Services; no build command → set it up; release checks open → Build & Release; else build */
 function nextStep(p) {
-  if (SVCDOT[cur]) return ['Finish services', 'layers', `rightTab('svc')`];
+  if (SVCDOT[cur]) return ['Finish services', 'layers', 'svcOpen()'];
   if (!p.build?.build) return ['Set up build', 'hammer', `rightTab('build')`];
   const c = RELC[cur]?.c, left = c && !c.err ? relItems(c, p).filter(x => x.s <= Math.max(SK.indexOf(p.stage), RELTO[cur] ?? 0) && !x.ai && !x.ok && x.id !== 'build').length : 0;
   if (left) return [`Release checks (${left})`, 'rocket', `rightTab('build')`];
@@ -129,7 +129,7 @@ function ghSteps(iq, qRows, t, open, fin, dn) {
   const nw = teamTasks(cur).filter(isWait).length, ns = teamTasks(cur).filter(isIdea).length;
   return stepBox('st-gh', iq.length ? `${iq.length} task${iq.length > 1 ? 's' : ''} queued` : 'No tasks queued', false, `<ol class="stepper ghsteps tsteps">
     <li><span class="sn">1</span>${stHead('Tasks', (iq.length ? `<span class="pill dim">${iq.length}</span>` : '') + (iq.length > 1 ? `<button class="ib" title="Clean up: Clauracle merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''))}
-      ${iq.length || busy[cur] ? `<div class="qbox">${qRows}</div>` : `<div class="nextstep" style="margin:4px 0 8px"><p><span class="nw">No tasks! Set up Services?</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="rightTab('svc')"><span class="nw">Next step:&nbsp;</span>Services ${icon('go')}</button></div>`}${x.add}</li>
+      ${iq.length || busy[cur] ? `<div class="qbox">${qRows}</div>` : `<div class="nextstep" style="margin:4px 0 8px"><p><span class="nw">No tasks! Set up Services?</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="svcOpen()"><span class="nw">Next step:&nbsp;</span>Services ${icon('go')}</button></div>`}${x.add}</li>
     ${iq.length || busy[cur] ? `<li><span class="sn">2</span>${stHead('Run the task list')}${runStep(p, n)}</li>
     <li><span class="sn">3</span>${thenRow(p)}</li>` : ''}</ol>`)
     + (nw ? fold('w-wait', `Waiting on you${infoI(WAIT_TIP)}`, L(x.wait), nw) : '')
@@ -316,7 +316,7 @@ let envAt = null;
 function previewFile(rel, side) { // side: Ctrl+click in Edit view → Code tab as split view (#369)
   if (/\.pdf$/i.test(rel)) return openPdf(P().path.replace(/[\\/]+$/, '') + '/' + rel); // #247 File viewer
   if (view === 'edit') { if (!side) return evOpen(rel); } // #285/#376 Edit view: plain click = editor tab (.env too), Ctrl = Code tab
-  else if (/^\.env(\.|$)/.test(rel.split('/').pop())) { envAt = rel; expandRight('svc'); return; } // outside Edit: secrets panel
+  else if (/^\.env(\.|$)/.test(rel.split('/').pop())) { envAt = rel; svcOpen('svc-secrets'); return; } // outside Edit: the project's Secrets
   codeAt[cur] = {file: rel}; expandRight('code'); drawFiles();
 }
 /* #248 syntax colour, regex per line (no parser, no dep): block comments carry across lines; # comments only in hash langs.

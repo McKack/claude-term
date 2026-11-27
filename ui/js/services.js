@@ -63,14 +63,14 @@ async function devPub() { // public key of the project's server login, for the h
   copy(k); toast('Public key copied', 'ok');
 }
 function keyInstall() {
-  dlg(`<h2>Install the deploy key${infoI('Logs in once with the server password to add the key. The password is not saved.')}</h2>
+  dlgTop(`<h2>Install the deploy key${infoI('Logs in once with the server password to add the key. The password is not saved.')}</h2>
     ${field('Password', `<input id="kiPw" type="password" onkeydown="event.key=='Enter'&&keyInstallGo()">`)}<p id="kiMsg" class="err" style="font-size:13px"></p>
-    <div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button id="kiBtn" class="btn primary" onclick="keyInstallGo()">Install</button></div>`);
+    <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button id="kiBtn" class="btn primary" onclick="keyInstallGo()">Install</button></div>`);
   $('kiPw').focus();
 }
 async function keyInstallGo() {
   const b = $('kiBtn'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Installing…';
-  try { await call('site_key_install', {pid: cur, pw: $('kiPw').value}); closeDlg(); toast('Deploy key installed', 'ok');
+  try { await call('site_key_install', {pid: cur, pw: $('kiPw').value}); closeTop(); toast('Deploy key installed', 'ok');
     stepSet('website', SERVICES.website.steps.findIndex(y => y.h === 'keyinst')); }
   catch (e) { $('kiMsg').textContent = e; b.disabled = false; b.textContent = 'Install'; }
 }
@@ -151,9 +151,12 @@ const appleOf = (p = P()) => (S.devs || []).find(d => d.kind === 'apple' && (p?.
 // signed = the Apple card, or signing keys already in .env / on GitHub (set up before the card existed)
 const macSigned = (p = P()) => !!appleOf(p) || (RELC[p.id]?.c?.sign || []).includes('APPLE_SIGNING_IDENTITY') || !!SECRETS[p.id]?.includes('APPLE_CERTIFICATE');
 const macPick = () => { openManager(cur); jumpTo('[data-f=p-acct]'); };
+// services live in Settings > Projects for the open project; the Build tab reads them too
+const svcOpen = (f = 'p-svc') => openManager(cur).then(() => jumpTo(`[data-f=${f}]`));
+const svcRedraw = () => { if ($('svcBox')) drawServices(); drawRight(); };
 const svcOf = p => [...new Set([...(p.gcp ? ['google'] : []), ...(p.services || [])])].filter(id => SERVICES[id]);
-async function svcAdd(id) { await setP({services: [...svcOf(P()), ...(id === 'firebase' ? ['google'] : []), id]}); /* firebase needs the Google card's account+project */ await refresh(); drawRight(); }
-async function svcRemove(id) { if (!await sure(`Remove ${SERVICES[id].name} from this project?\n\nIts keys in .env stay; you can add the service again.`, 'Remove', 'Cancel', undefined, true)) return; await setP({services: svcOf(P()).filter(x => x !== id)}); await refresh(); drawRight(); }
+async function svcAdd(id) { await setP({services: [...svcOf(P()), ...(id === 'firebase' ? ['google'] : []), id]}); /* firebase needs the Google card's account+project */ await refresh(); if ($('svcBox')) openSettings(); drawRight(); }
+async function svcRemove(id) { if (!await sure(`Remove ${SERVICES[id].name} from this project?\n\nIts keys in .env stay; you can add the service again.`, 'Remove', 'Cancel', undefined, true)) return; await setP({services: svcOf(P()).filter(x => x !== id)}); await refresh(); if ($('svcBox')) openSettings(); drawRight(); }
 // #162 type › provider › service; an id may sit in several types; provider '' = no caption; unlisted ids → Other
 const SVCTYPE = {'Sign-in': {Google: ['google', 'firebase'], Apple: ['apple'], GitHub: ['github'], Microsoft: ['microsoft'], Discord: ['discord'], Auth0: ['auth0'], Clerk: ['clerk'], Supabase: ['supabase']},
   Database: {Supabase: ['supabase'], Google: ['firebase']}, Payments: {Stripe: ['stripe']}, Email: {Resend: ['resend']},
@@ -166,10 +169,9 @@ const svcUnwired = p => svcFeats(svcOf(p)).filter(id => !(p.wired || []).include
 async function svcWire() {
   const p = P(), ids = svcUnwired(p), n = ids.map(id => SERVICES[id].name); if (!n.length) return;
   if (!await sure(`Integrate ${n.join(', ')} into the app?\n\nClaude checks the code for each one (a sign-in screen or button, a checkout, sent emails…) and adds a task to wire in each one the app doesn't use yet. They show on the GitHub tab.\n${estTok()}`)) return;
-  await setP({wired: [...new Set([...(p.wired || []), ...ids])]}); rightTab('gh');
+  await setP({wired: [...new Set([...(p.wired || []), ...ids])]}); closeDlg(); rightTab('gh');
   sendNow(cur, {text: `These services were added to the project but may not be integrated into the app yet: ${n.join(', ')}. For each, check whether the app's code already uses it where users see it (e.g. Sign in with Apple → a login screen/button that calls it; Stripe → a checkout; Resend → emails sent; Sentry → SDK init). Don't change code now. For each one not wired in and no open issue covers: \`gh issue create --label clauracle --label feature\`, title "Integrate <service> into the app", body = what's missing + the plan (where it shows, the flow; keys are already in .env). Then reply with one line per service: used (where) or filed #N.`, atts: []});
 }
-const svcItems = () => [{icon: 'key', label: 'Secrets (.env)', run: () => jumpTo('[data-f=svc-secrets]')}, '-', ...tabItems('svc')];
 function svcMenu(el) {
   const left = id => SERVICES[id] && !svcOf(P()).includes(id), it = id => ({label: SERVICES[id].name, hint: SERVICES[id].note, run: () => svcAdd(id)});
   const seen = new Set(Object.values(SVCTYPE).flatMap(t => Object.values(t).flat()));
@@ -186,13 +188,14 @@ function svcMenu(el) {
 let envKeys = {files: [], have: new Set()};
 const BUNDLE = {}; // pid → bundle ID, cached per app run ∵ file reads; restart after editing the config
 async function drawServices() {
-  const box = $('rbody'), p = P(), ids = svcOf(p);
+  const p = P(), ids = svcOf(p);
   const files = await call('env_list', {pid: cur}).catch(() => []);
   envKeys = {files, have: new Set(files.flatMap(f => f.keys.filter(([, v]) => v).map(([k]) => k)))};
   if ((ids.includes('appstore') || ids.includes('website')) && !(cur in BUNDLE)) BUNDLE[cur] = await call('bundle_id', {pid: cur}).catch(() => null);
-  if (tab !== 'svc') return;
+  const box = $('svcBox'); if (!box) return;
+  $('envBox').innerHTML = secretsFold(files);
   if (!ids.length) {
-    box.innerHTML = sec('Your services' + infoI('Services this project signs in with, takes payments through or ships to.'), empty('No services yet', `<button class="ib" title="Add a service" onclick="svcMenu(this)">${icon('plus')}</button>`)) + secretsFold(files); // the header Add is the one action
+    box.innerHTML = empty('No services yet', `<button class="btn sm" onclick="svcMenu(this)">${icon('plus')}Add a service</button>`);
     SVCDOT[cur] = false; tabDots();
     return envJump(files);
   }
@@ -207,12 +210,9 @@ async function drawServices() {
       (id === 'website' && !siteReady() || id === 'dns' && !siteOf().dns ? '<span class="pill dim">set up</span>'
         : `<span class="pill${miss.length ? ' dim' : ''}">${miss.length ? `${x.keys.length - miss.length}/${x.keys.length}` : 'ready'}</span>`)
       + `<button class="ib" title="Remove from this project" onclick="svcRemove('${id}')">${icon('trash')}</button>`); }).join('')
-    + secretsFold(files)
-    // level up: every service set → Next step to Build & Release; pill floats at the bottom till the card is seen
-    + (ids.every(svcDone) ? `<div class="nextstep" id="nextStep"><p><span class="nw">All services and secrets set up.</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="rightTab('build')"><span class="nw">Next step:&nbsp;</span>Build &amp; Release ${icon('go')}</button>
-      ${(u => u.length ? `<button class="btn sm block" onclick="svcWire()" title="${esc(u.map(id => SERVICES[id].name).join(', '))}: Claude checks the code and adds a task on the GitHub tab to wire in each one the app doesn't use yet">${icon('back')}Go back: Integrate ${u.length} service${u.length > 1 ? 's' : ''}</button>` : '')(svcUnwired(p))}</div>
-      <button class="newpill" id="newPill" onclick="$('nextStep').scrollIntoView({behavior: 'smooth', block: 'end'})">${icon('down')}New!</button>` : '');
-  if ($('nextStep')) new IntersectionObserver(([e]) => { if (e.isIntersecting && $('newPill')) $('newPill').hidden = true; }).observe($('nextStep'));
+    // level up: every service set → next step is Build & Release
+    + (ids.every(svcDone) ? `<div class="nextstep"><p><span class="nw">All services and secrets set up.</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="closeDlg(); rightTab('build')"><span class="nw">Next step:&nbsp;</span>Build &amp; Release ${icon('go')}</button>
+      ${(u => u.length ? `<button class="btn sm block" onclick="svcWire()" title="${esc(u.map(id => SERVICES[id].name).join(', '))}: Claude checks the code and adds a task on the GitHub tab to wire in each one the app doesn't use yet">${icon('back')}Go back: Integrate ${u.length} service${u.length > 1 ? 's' : ''}</button>` : '')(svcUnwired(p))}</div>` : '');
   if (ids.includes('google')) drawCloud();
   SVCDOT[cur] = ids.some(id => !svcDone(id)); tabDots();
   envJump(files);
@@ -220,7 +220,7 @@ async function drawServices() {
 // opened from a .env file in the tree (previewFile): open Secrets, scroll to + mark that file
 function envJump(files) {
   if (!envAt) return;
-  const i = files.findIndex(f => f.file === envAt), el = $('rbody').querySelectorAll('.envfile')[i];
+  const i = files.findIndex(f => f.file === envAt), el = document.querySelectorAll('#envBox .envfile')[i];
   if (el) { el.closest('details').open = true; el.scrollIntoView({block: 'start'}); el.style.borderColor = 'var(--accent)'; } envAt = null;
 }
 // step wizards: progress per project+service in localStorage `steps` {pid: {svc: {d: [done idx], csr}}} ∵ UI-only state, survives restarts
@@ -230,7 +230,7 @@ function stepSet(id, i, on, extra) {
   const s = Object.assign(stepOf(id), extra); s.d = s.d.filter(x => x !== i);
   if (on ?? true) s.d.push(i);
   try { localStorage.steps = JSON.stringify(STEPS); } catch {}
-  if (tab === 'svc') drawServices();
+  if ($('svcBox')) drawServices();
 }
 const stepTog = (id, i) => stepSet(id, i, !stepOf(id).d.includes(i));
 function stepReset(id) { delete (STEPS[cur] || {})[id]; try { localStorage.steps = JSON.stringify(STEPS); } catch {} drawServices(); }
@@ -274,11 +274,11 @@ function bundleRow(stack) {
 const BID_OK = s => /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(s);
 function bundleEdit() {
   const b = BUNDLE[cur] || {}, v = b.id || b.suggest || '';
-  dlg(`<h2>Bundle ID${infoI("Your app's ID at Apple. Changing it after the first release makes it a different app.")}</h2>
+  dlgTop(`<h2>Bundle ID${infoI("Your app's ID at Apple. Changing it after the first release makes it a different app.")}</h2>
     ${field('ID', `<input id="bidIn" class="mono" value="${esc(v)}" oninput="bidPrev()">`)}
     ${b.suggest && b.suggest !== v ? `<div class="btnrow"><button class="btn sm ghost" onclick="$('bidIn').value='${esc(b.suggest)}';bidPrev()">Use ${esc(b.suggest)}</button></div>` : ''}
     <p id="bidMsg" class="dim" style="font-size:13px"></p>
-    <div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" id="bidSave" onclick="bundleSave()">Save</button></div>`);
+    <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" id="bidSave" onclick="bundleSave()">Save</button></div>`);
   bidPrev(); $('bidIn').focus();
 }
 function bidPrev() {
@@ -288,7 +288,7 @@ function bidPrev() {
   $('bidSave').disabled = !ok || !b.file;
 }
 async function bundleSave() {
-  try { await call('bundle_id_set', {pid: cur, id: $('bidIn').value.trim()}); delete BUNDLE[cur]; closeDlg(); drawServices(); }
+  try { await call('bundle_id_set', {pid: cur, id: $('bidIn').value.trim()}); delete BUNDLE[cur]; closeTop(); drawServices(); }
   catch (e) { $('bidMsg').className = 'err'; $('bidMsg').textContent = e; }
 }
 const APPLE_CERTS = 'https://developer.apple.com/account/resources/certificates/add';
@@ -304,19 +304,19 @@ async function macSecrets() {
 function fillKeys(id, only) {
   const x = SERVICES[id], miss = (only || x.keys).filter(k => !envKeys.have.has(k)), files = envKeys.files.map(f => f.file);
   if (!miss.length) return toast('Already set');
-  dlg(`<h2>${esc(x.name)} keys${infoI("Saved in the project's .env file, hidden from Clauracle. Leave a field empty to skip it.")}</h2>
+  dlgTop(`<h2>${esc(x.name)} keys${infoI("Saved in the project's .env file, hidden from Clauracle. Leave a field empty to skip it.")}</h2>
     <div class="sc" style="border:0;padding:0;background:none">${miss.map(k => field(`<span class="mono">${k}</span>`, /KEY$|JSON/.test(k) && /PRIVATE|JSON/.test(k)
       ? `<textarea data-k="${k}" rows="3" class="mono"></textarea>` : `<input data-k="${k}" class="mono">`)).join('')}
     ${field('File', `<select id="fkFile">${options(Object.fromEntries((files.length ? files : ['.env']).map(f => [f, f])), files[0] || '.env')}</select>`)}</div>
     <p id="fkMsg" class="err" style="font-size:13px"></p>
-    <div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" onclick="saveKeys()">Save</button></div>`);
-  $('dlg').querySelector('[data-k]')?.focus();
+    <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" onclick="saveKeys()">Save</button></div>`);
+  topDlg().querySelector('[data-k]')?.focus();
 }
 async function saveKeys() {
   const file = $('fkFile').value;
-  try { for (const el of $('dlg').querySelectorAll('[data-k]')) if (el.value.trim()) await call('env_set', {pid: cur, file, key: el.dataset.k, value: el.value.trim()}); }
+  try { for (const el of topDlg().querySelectorAll('[data-k]')) if (el.value.trim()) await call('env_set', {pid: cur, file, key: el.dataset.k, value: el.value.trim()}); }
   catch (e) { $('fkMsg').textContent = e; return; }
-  closeDlg(); drawRight();
+  closeTop(); svcRedraw();
 }
 async function drawCloud() {
   const box = $('gcloud'), p = P();
@@ -334,7 +334,7 @@ async function drawCloud() {
   const con = path => `https://console.cloud.google.com/${path}?project=${encodeURIComponent(p.gcp)}`;
   box.innerHTML = field('Google account', `<div class="row"><select class="grow" onchange="setP({gaccount:this.value}).then(drawCloud)">${options({'': 'gcloud default', ...Object.fromEntries(accts.map(a => [a, a]))}, p.gaccount)}</select>
       <button class="ib" title="Add a Google account" onclick="gLogin(this)">${icon('plus')}</button></div>`)
-    + field('Cloud project', `<select onchange="setP({gcp:this.value}).then(refresh).then(drawRight)">${options({'': 'None', ...Object.fromEntries(projs.map(x => [x.projectId, `${x.name} (${x.projectId})`]))}, p.gcp)}</select>`)
+    + field('Cloud project', `<select onchange="setP({gcp:this.value}).then(refresh).then(svcRedraw)">${options({'': 'None', ...Object.fromEntries(projs.map(x => [x.projectId, `${x.name} (${x.projectId})`]))}, p.gcp)}</select>`)
     + `<div class="row"><input id="gNew" class="grow mono" value="${esc(id)}" title="6-30 characters: lowercase letters, digits, hyphens"><button class="btn" onclick="gDo('create', $('gNew').value.trim())">Create</button></div>`
     + (p.gcp ? field('Billing', `<select onchange="gDo('billing', this.value)">${options({'': g.linked?.billingEnabled ? 'Linked' : 'Not linked',
       ...Object.fromEntries(list(g.billing).filter(b => b.open).map(b => [b.name.split('/').pop(), b.displayName]))}, (g.linked?.billingAccountName || '').split('/').pop())}</select>`)
@@ -347,7 +347,7 @@ async function drawCloud() {
 async function gDo(action, arg, on, el) {
   if (!arg) return;
   $('gMsg').className = 'hint'; $('gMsg').textContent = 'Working…';
-  try { await call('gcloud_do', {pid: cur, action, arg, on}); if (action === 'create') { await setP({gcp: arg}); await refresh(); return drawRight(); } drawCloud(); }
+  try { await call('gcloud_do', {pid: cur, action, arg, on}); if (action === 'create') { await setP({gcp: arg}); await refresh(); return svcRedraw(); } drawCloud(); }
   catch (e) { $('gMsg').className = 'err'; $('gMsg').textContent = e; if (el) el.checked = !on; }
 }
 async function gLogin(btn) {
@@ -363,7 +363,7 @@ const PRESETS = {
   'Database': ['DATABASE_URL'],
 };
 const shown = {};
-// #31: .env lives in Services as the "Secrets" fold (closed by default); redraw = the whole Services tab
+// .env lives beside the project's services as the "Secrets" fold (closed by default); redraw = both
 const drawEnv = () => drawServices();
 const secretsFold = files => fold('svc-secrets', 'Secrets' + infoI('.env files. Values stay hidden until you show them.'), envHtml(files), 0,
   `<span class="pill dim">${files.length} file${files.length === 1 ? '' : 's'}</span>`);
@@ -380,13 +380,13 @@ function envHtml(files) {
 }
 async function setKey(file, key, value) {
   try { await call('env_set', {pid: cur, file, key, value}); } catch (e) { say(e); }
-  drawRight();
+  svcRedraw();
 }
 async function keyDel(file, key) { if (await sure(`Delete ${key} from ${file}?\n\nThe value is removed from the file and can't be restored.`, 'Delete', 'Cancel', undefined, true)) setKey(file, key, null); }
 function editKey(file, key) {
   if (!key) return;
-  dlg(`<h2 class="mono">${esc(key)} <small class="dim">${esc(file)}</small></h2><textarea id="ev" rows="4" style="width:100%" class="mono" placeholder="Value (paste multi-line keys as they are)"></textarea>
-    <div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" onclick="setKey('${esc(file)}', '${esc(key)}', $('ev').value); closeDlg()">Save</button></div>`);
+  dlgTop(`<h2 class="mono">${esc(key)} <small class="dim">${esc(file)}</small></h2><textarea id="ev" rows="4" style="width:100%" class="mono" placeholder="Value (paste multi-line keys as they are)"></textarea>
+    <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" onclick="setKey('${esc(file)}', '${esc(key)}', $('ev').value); closeTop()">Save</button></div>`);
 }
 async function preset(file, name) {
   if (!name) return;
