@@ -87,6 +87,11 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
     let mut err = String::new(); // "new": Sonnet failure → 3rd line of the reply → UI toast
     let chat = action == "ask"; // #336 "ask" = chat message → triaged first, then filed as "new"
     let action = if chat { "new".to_string() } else { action };
+    // Tasks kept locally: a new task goes into PLAN.md's Queue, never to GitHub, whichever path asked for it.
+    if action == "new" && !claude::issue_mode(&p) {
+        claude::queue_add(&p.path, &arg)?;
+        return Ok(format!("\n{}", arg.lines().next().unwrap_or("").trim()));
+    }
     let imgs = images.unwrap_or_default();
     let mut saved: Vec<String> = vec![];
     let mut ask_path: Option<String> = None;

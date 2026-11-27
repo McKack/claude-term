@@ -138,7 +138,7 @@ async function sugGo(el) {
   const box = el.closest('.sugs'), k = box.dataset.k, s = SUGS[k], done = {}, pid = cur; // pid fixed ∵ switching mid-loop filed into the other project
   el.disabled = true;
   for (const [i, t] of s.t.entries()) if (s.p[i] === 'a') { const n = (s.n[i] || '').trim();
-    try { done[i] = +(String(await call('task_do', {pid, action: 'new', arg: t + (n ? `\n\nNote: ${n}` : '')})).match(/\/issues\/(\d+)/)?.[1] || 0) || '?'; }
+    try { done[i] = +(String(await call('task_do', {pid, action: 'new', arg: t + (n ? `\n\nNote: ${n}` : '')})).match(/\/issues\/(\d+)/)?.[1] || 0) || (issueOn(pid) ? '?' : 'queued'); }
     catch (e) { toast(`Couldn't file "${t}": ${e}`, 'warn'); } }
   s.done = done; saveSugs(); box.innerHTML = sugBox(k); pollTeam();
 }

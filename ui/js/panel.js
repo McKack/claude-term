@@ -483,14 +483,15 @@ const ghiSet = (pid, g) => { GHI[pid] = {g, t: Date.now()}; try { localStorage.g
 // form state in the panel: id → value, unnamed checkboxes keyed by their value
 const formVals = box => Object.fromEntries([...box.querySelectorAll('input, select, textarea')].map(e => [e.id || 'v:' + e.value, e.type === 'checkbox' ? e.checked : e.value]));
 const formEl = (box, k) => k.startsWith('v:') ? [...box.querySelectorAll('input[type=checkbox]')].find(e => !e.id && e.value === k.slice(2)) : box.querySelector('#' + CSS.escape(k));
+// where the open project keeps its tasks: PLAN.md (import issues one by one) or GitHub issues (every ask filed)
+const taskModeMenu = el => menuAt(el, [{label: 'Local', hint: 'PLAN.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
 function drawGh(g, busy) {
   if (qDragging) return; // #193 a rebuild mid-drag orphans Sortable's row/clone
   $('rhead').lastChild?.classList.toggle('upd', !!busy); // the tab menu (Refresh) pulses while fetching
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
     <div class="row dim" style="font-size:12px"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
-  box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>
-      <label class="chk" title="Off: Clauracle keeps the tasks locally (PLAN.md) and you import the issues you want"><input type="checkbox" id="ghIssues" ${issueOn(cur) ? 'checked' : ''} onchange="setP({issues: this.checked})"> Tasks as GitHub issues</label>`
+  box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><span class="grow">Tasks</span><button class="selbtn" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'Local'}</button></div><div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
       : g.remote ? (p.gh ? `<p class="hint">Can't read the GitHub repo as @${esc(p.gh)}.</p><div class="btnrow"><button class="btn" onclick="openManager(cur)">${icon('gh')}Pick another account</button><button class="btn" onclick="TABREF.gh(); drawRight(true)">${icon('refresh')}Try again</button></div>` : `<p class="hint">This repo has no GitHub account picked yet.</p><button class="btn primary block" onclick="openManager(cur)">${icon('gh')}Pick a GitHub account</button>`)
       : g.err ? `<p class="err">${esc(g.err)}</p>` : `<div class="row"><a class="grow" title="Show in folder" style="color:var(--accent);cursor:pointer;overflow-wrap:anywhere" onclick="T.opener.revealItemInDir(P().path).catch(e => toast(String(e), 'err'))">${esc(p.path)}</a></div>` + fold('pub', 'Publish to GitHub', publishForm(p, g.users || [])))
     + '<div id="atp"></div>' // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills it
