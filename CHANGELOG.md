@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- The GitHub tab is now Plan & Develop (tasks icon). New projects keep their tasks locally; a project on GitHub has a "Tasks as GitHub issues" switch, and its issues show in a separate list where Import adds one as a local task. A local-only project shows its folder there, with Publish to GitHub folded below.
 - Settings > Agents: every agent has the model picker now, including custom agents and agents from other plugins or your agents folder.
 - Settings > Agents: each agent's model picker is now an AI card (icon, kind, name) like the project's AI cards.
 - The AI picker leaves out groups with nothing in them (e.g. Cloud and Local when all those accounts sit in relays) instead of showing them faded.

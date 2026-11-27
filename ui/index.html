@@ -133,7 +133,7 @@
     <button class="ib" title="Sidebar: projects and files" onclick="toggleLeft()"><svg class="i"><use href="#i-panelL"/></svg></button>
     <span class="title" id="pname"></span><span id="branch" hidden title="Branches: switch, new, push" onclick="branchMenu(this)"></span><span class="grow"></span>
     <span class="seg vsw"><button data-v="chat" onclick="setView('chat')" title="Chat view" aria-label="Chat view"><svg class="i"><use href="#i-chat"/></svg></button><button data-v="edit" onclick="setView('edit')" title="Editor view" aria-label="Editor view"><svg class="i"><use href="#i-pen"/></svg></button><button data-v="term" onclick="setView('term')" title="Terminal view" aria-label="Terminal view"><svg class="i"><use href="#i-term"/></svg></button></span>
-    <button class="ib" title="Side panel: GitHub, Build, .env, Code, Browser" onclick="toggleRight()"><svg class="i"><use href="#i-panel"/></svg></button>
+    <button class="ib" title="Side panel: Plan &amp; Develop, Build, .env, Code, Browser" onclick="toggleRight()"><svg class="i"><use href="#i-panel"/></svg></button>
   </div>
   <div id="edv"><div id="emenu"></div><div id="etabs"></div><div class="vctx" id="ectx"></div><div id="ebody"></div></div>
   <div id="ptabs"><div id="pgrip" title="Drag to resize, double-click to collapse"></div><button data-k="term" onclick="panelTab('term')"><svg class="i"><use href="#i-term"/></svg>Terminal</button><button data-k="shell" onclick="panelTab('shell')"><svg class="i"><use href="#i-code"/></svg>Shell</button><span class="grow"></span><button class="ib" id="pcol" title="Collapse / expand the panel" onclick="UI.pc = !UI.pc; applyView()"><svg class="i"><use href="#i-chev"/></svg></button></div>
@@ -164,7 +164,7 @@
 
 <aside id="right" hidden>
   <nav id="rbar" class="ibar"><div id="rtabs">
-    <button data-t="gh" onclick="barR('gh')" title="GitHub: plan, tasks, repo"><svg class="i"><use href="#i-gh"/></svg><span>GitHub</span></button>
+    <button data-t="gh" onclick="barR('gh')" title="Plan &amp; Develop: tasks, repository or folder"><svg class="i"><use href="#i-list"/></svg><span>Plan &amp; Develop</span></button>
     <button data-t="build" onclick="barR('build')" title="Build &amp; Release"><svg class="i"><use href="#i-hammer"/></svg><span>Build &amp; Release</span></button>
     <i class="rsep"></i><!-- workspace group (Agents, Code, Browser) always behind this line -->
     <button data-t="agents" onclick="barR('agents')" title="Agents"><svg class="i"><use href="#i-bot"/></svg><span>Agents</span></button>

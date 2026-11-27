@@ -146,6 +146,25 @@ pub fn wait_take(dir: &str, i: usize, accept: bool) -> Result<(), String> {
     std::fs::write(&path, lines.join(nl) + if text.ends_with('\n') { nl } else { "" }).map_err(|e| e.to_string())
 }
 
+/// Appends a task (one line) to the primary plan's Queue; with no Queue there, PLAN.md gets one (made if missing).
+pub fn queue_add(dir: &str, task: &str) -> Result<(), String> {
+    let task = task.split_whitespace().collect::<Vec<_>>().join(" ");
+    if task.is_empty() { return Err("empty task".into()); }
+    let (mut path, mut text, mut lines) = plan_lines(dir);
+    if sect(&lines, queue_head).is_none() {
+        path = std::path::Path::new(dir).join("PLAN.md");
+        text = std::fs::read_to_string(&path).unwrap_or_else(|_| "# Plan\n".into());
+        lines = text.lines().map(String::from).collect();
+        if sect(&lines, queue_head).is_none() { lines.extend(["".into(), "## Queue".into()]); }
+    }
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let (_, e, qs) = sect(&lines, queue_head).ok_or("no ## Queue section")?;
+    let num = regex::Regex::new(r"^(\d+)[.)]\s").unwrap();
+    let m = qs.last().and_then(|&l| num.captures(&lines[l]).and_then(|c| c[1].parse::<usize>().ok())).map_or("- ".into(), |n| format!("{}. ", n + 1));
+    lines.insert(e, format!("{m}{task}"));
+    std::fs::write(&path, lines.join(nl) + nl).map_err(|e| e.to_string())
+}
+
 /// Every plan file with open tasks, primary first: [{file, items}] (Tasks tab ⓘ, merge into PLAN.md).
 pub fn plans(dir: &str) -> Vec<Value> {
     let p = primary(dir);

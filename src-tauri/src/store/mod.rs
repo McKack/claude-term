@@ -132,6 +132,7 @@ pub struct Project {
     pub license: String,      // #264 SPDX id picked in Settings › Projects ("" = never picked; release row says Choose/Confirm)
     pub site: serde_json::Value, // #40 website: {host, domain, pages: [landing|privacy|terms]}; UI-owned shape, secrets stay in .env
     pub devs: Vec<String>,    // developer accounts (Config.devs ids) whose keys this project took into its .env
+    pub issues: Option<bool>, // tasks as GitHub issues; local PLAN.md otherwise. None = a project from before: on GitHub keeps issues
     // #586 agent settings per project (setup wizard): None = follows Settings > Agents (projects from before); copied from it at creation
     pub agent_models: Option<HashMap<String, String>>,
     pub agent_effort: Option<HashMap<String, String>>,
@@ -145,7 +146,7 @@ impl Default for Project {
             context_limit: 50.0, session: None, prev_session: None, ready: false, questions: vec![], answers: String::new(),
             build: Build::default(), hide_env: true,
             owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![],
-            agent_models: None, agent_effort: None, agents_off: None,
+            agent_models: None, agent_effort: None, agents_off: None, issues: None,
         }
     }
 }
@@ -492,6 +493,7 @@ pub fn new_project(cfg: &mut Config, path: &str, account: Option<&str>, gh: Opti
         // #586 build steps come from the setup wizard (AI reads the project: build_ai), not guessed here
         agent_models: Some(cfg.agent_models.clone()), agent_effort: Some(cfg.agent_effort.clone()),
         agents_off: Some(cfg.off.iter().filter_map(|i| i.strip_prefix("agent:")).map(String::from).collect()),
+        issues: Some(false), // tasks are local by default; GitHub issues can be imported one by one
         ..Default::default()
     };
     cfg.projects.push(p.clone());

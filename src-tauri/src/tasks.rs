@@ -234,6 +234,12 @@ pub(crate) fn plan_move(st: St, pid: String, from: usize, to: Option<usize>, tex
     claude::queue_move(&st.project(&pid).ok_or("no such project")?.path, from, to, text.as_deref())
 }
 
+/// A task added to the local plan's Queue (New task field, or a GitHub issue imported as a local task).
+#[tauri::command]
+pub(crate) fn plan_add(st: St, pid: String, text: String) -> R<()> {
+    claude::queue_add(&st.project(&pid).ok_or("no such project")?.path, &text)
+}
+
 /// Plan tab suggestion i: accept → moved to the Queue's end, else dismissed (claude::wait_take).
 #[tauri::command]
 pub(crate) fn plan_wait(st: St, pid: String, i: usize, accept: bool) -> R<()> {

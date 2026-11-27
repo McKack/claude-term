@@ -92,8 +92,8 @@ const ISSUE_RULES: &str = "
 - Questions for the user go through mcp__clauracle__ask (numbered, options with your recommendation marked). They
   are queued and answered later: carry on with whatever doesn't depend on them.";
 
-/// Tasks live in GitHub issues: the project is on GitHub and has a gh account to read them with.
-pub fn issue_mode(p: &Project) -> bool { !p.owner.is_empty() && !p.gh.is_empty() }
+/// Tasks live in GitHub issues: the project chose that (or predates the choice), is on GitHub and has a gh account to read them with.
+pub fn issue_mode(p: &Project) -> bool { p.issues.unwrap_or(true) && !p.owner.is_empty() && !p.gh.is_empty() }
 
 const AUTO_RULES: &str = "
 # Auto mode: the user is away
@@ -403,6 +403,20 @@ mod tests {
         assert_eq!(mobile_cmd("make", "ios"), None);
     }
 
+    #[test]
+    fn queue_add_makes_and_numbers() {
+        let d = std::env::temp_dir().join(format!("clauracle-qadd-test-{}", store::new_id()));
+        let _ = std::fs::create_dir_all(&d);
+        let dir = d.to_str().unwrap();
+        queue_add(dir, "Issue #5:  fix  it").unwrap(); // no plan yet: PLAN.md made
+        assert_eq!(std::fs::read_to_string(d.join("PLAN.md")).unwrap(), "# Plan\n\n## Queue\n- Issue #5: fix it\n");
+        std::fs::write(d.join("PLAN.md"), "# Plan\n\n## Queue\n1. A\n\n## Waiting\n- W\n").unwrap();
+        queue_add(dir, "B").unwrap();
+        assert_eq!(queue(dir), ["A", "B"]);
+        assert!(std::fs::read_to_string(d.join("PLAN.md")).unwrap().contains("1. A\n2. B\n\n## Waiting"));
+        assert!(queue_add(dir, "  ").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn queue_move_keeps_blocks_and_renumbers() {
         let d = std::env::temp_dir().join("clauracle-qmove-test");

@@ -72,7 +72,7 @@ function nextStep(p) {
 }
 // issue mode (project on GitHub + gh account = claude::issue_mode): Queue = open `task` issues minus suggestions and
 // others' (same rule as store::task_queue), in P.order (local; unlisted → after, by number). null → PLAN.md mode / not loaded
-const issueOn = pid => !!(P(pid)?.owner && P(pid)?.gh);
+const issueOn = pid => !!((P(pid)?.issues ?? true) && P(pid)?.owner && P(pid)?.gh); // issues null = a project from before the switch
 const isIdea = x => x.labels.some(l => l.name === 'suggestion');
 const WAIT_TIP = "Blocked on something only you can do (the issue says what). Do it, then click Done: back into Clauracle's queue."; // #209 (i) tip: hover title, tap → toast
 const isWait = x => x.labels.some(l => l.name === 'needs-user'); // blocked on the user: "Waiting on you", not Clauracle queue
@@ -153,20 +153,28 @@ const issuesRest = (then = '') => { const x = issueParts();
 const nextUp = pid => { const iq = issueQ(pid); if (iq) return iq.map(x => `#${x.number} ${x.title}`); const q = S.queues?.[pid] || []; return q.length ? q : teamTasks(pid).filter(x => !isDoing(x)).map(x => `#${x.number} ${x.title}`); };
 function tasksHtml() {
   const t = team[cur];
-  if (!t?.repo) return '';
-  const warns = (t.conflicts || []).map(c => `<div class="warn">@${esc(c.author)}'s PR <a data-url="${esc(c.url)}">#${c.number}</a> also changes ${c.files.map(f => `<code>${esc(f)}</code>`).join(', ')}</div>`).join('');
+  const warns = (t?.conflicts || []).map(c => `<div class="warn">@${esc(c.author)}'s PR <a data-url="${esc(c.url)}">#${c.number}</a> also changes ${c.files.map(f => `<code>${esc(f)}</code>`).join(', ')}</div>`).join('');
   if (issueOn(cur)) return warns; // issue mode: the Issues list (drawAtp) holds them all
-  const me = (t.me || '').toLowerCase();
-  // one row per task: title on the left, who / what you can do on the right
-  const row = x => { const who = x.assignees.map(a => a.login), mine = who.some(l => l.toLowerCase() === me);
-    return tli(`<a data-url="${esc(x.url)}">#${x.number}</a> ${esc(x.title)}`, {cls: isDoing(x) ? 'in_progress' : '', tip: `#${x.number} ${x.title}`, end:
-      mine ? `<button class="btn ghost sm" onclick="taskDo('release', ${x.number})">Release</button><button class="btn sm" onclick="taskDo('done', ${x.number})">Done</button>`
-        : isDoing(x) ? `<span class="pill">${esc(who.join(', ') || 'in progress')}</span>` : `<button class="btn sm" onclick="taskStart(${x.number})">Start</button>`}); };
-  const ts = teamTasks(cur), doing = ts.filter(isDoing).length;
-  return fold('tasks', 'Team tasks', warns
-    +(ts.length ? `<div class="tlist">${ts.map(row).join('')}</div>` : empty('No open tasks'))
-    + `<div class="row"><input id="newTask" class="grow" placeholder="New task for the team" onkeydown="if(event.key==='Enter')taskDo('new', this.value)"><button class="ib" title="Add task" onclick="taskDo('new', $('newTask').value)">${icon('plus')}</button></div>`,
-    ts.length ? `${doing}/${ts.length}` : (t.conflicts || []).length);
+  const add = `<div class="row"><input id="newTask" class="grow" placeholder="New task" onkeydown="if(event.key==='Enter')planAdd(this.value)"><button class="ib" title="Add task" onclick="planAdd($('newTask').value)">${icon('plus')}</button></div>`;
+  if (!t?.repo) return add;
+  // GitHub issues (Clauracle's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
+  const me = (t.me || '').toLowerCase(), seen = new Set(), all = [...teamTasks(cur), ...(GHI[cur]?.g?.issues || [])].filter(x => x.number && !seen.has(x.number) && seen.add(x.number));
+  const row = x => { const who = (x.assignees || []).map(a => a.login), other = who.length && !who.some(l => l.toLowerCase() === me);
+    return tli(`<a data-url="${esc(x.url)}">#${x.number}</a> ${esc(x.title)}`, {cls: x.labels && isDoing(x) ? 'in_progress' : '', tip: `#${x.number} ${x.title}`, end:
+      (other ? `<span class="pill dim">${esc(who.join(', '))}</span>` : '') + `<button class="btn sm" title="Add it to the local task list" onclick="issueImport(${x.number})">Import</button>`}); };
+  return add + warns + fold('tasks', 'GitHub issues', all.length ? `<div class="tlist">${all.map(row).join('')}</div>` : empty('No open issues'), all.length);
+}
+// local task list (PLAN.md Queue): a typed task, or a GitHub issue imported as one
+async function planAdd(text) {
+  if (!String(text).trim()) return;
+  try { await call('plan_add', {pid: cur, text: String(text)}); } catch (e) { toast(String(e), 'err'); return false; }
+  if ($('newTask')) $('newTask').value = '';
+  refresh(); return true;
+}
+async function issueImport(n) {
+  const x = [...teamTasks(cur), ...(GHI[cur]?.g?.issues || [])].find(y => y.number === n);
+  if ((S.queues?.[cur] || []).some(q => q.startsWith(`GitHub issue #${n}:`))) return toast(`#${n} is already in the task list`, 'info');
+  if (await planAdd(`GitHub issue #${n}: ${x?.title || ''} (read it with gh issue view ${n}; close it when done)`)) toast(`#${n} imported as a local task`, 'ok');
 }
 // #112 edit modal: title/body/labels/assignees → task_do edit (gh issue edit, diff only). IMETA = repo labels + assignable
 // people per pid, 10 min ∵ rarely change; issue itself re-fetched per open (edit must start from fresh text)

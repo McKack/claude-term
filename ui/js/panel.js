@@ -172,7 +172,7 @@ function tabHead(el, name, more, add) {
   const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button>`;
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
-const TABADD = {gh: ['New issue', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
+const TABADD = {gh: ['New task', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
   agents: ['Add custom agents', "openSettings('cx').then(() => jumpTo('[data-f=g-own]'))"]};
 async function relWizard(p, force, cached) { // cached → draw RELC as is (caller ensures it exists)
   const pid = cur, k = p.stage ? SK.indexOf(p.stage) : -1, to = RELTO[pid] ?? Math.max(k, 0);
@@ -489,14 +489,15 @@ function drawGh(g, busy) {
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
     <div class="row dim" style="font-size:12px"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
-  box.innerHTML = sec('Repository', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
+  box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>
+      <label class="chk" title="Off: Clauracle keeps the tasks locally (PLAN.md) and you import the issues you want"><input type="checkbox" id="ghIssues" ${issueOn(cur) ? 'checked' : ''} onchange="setP({issues: this.checked})"> Tasks as GitHub issues</label>`
       : g.remote ? (p.gh ? `<p class="hint">Can't read the GitHub repo as @${esc(p.gh)}.</p><div class="btnrow"><button class="btn" onclick="openManager(cur)">${icon('gh')}Pick another account</button><button class="btn" onclick="TABREF.gh(); drawRight(true)">${icon('refresh')}Try again</button></div>` : `<p class="hint">This repo has no GitHub account picked yet.</p><button class="btn primary block" onclick="openManager(cur)">${icon('gh')}Pick a GitHub account</button>`)
-      : g.err ? `<p class="err">${esc(g.err)}</p>` : publishForm(p, g.users || []))
+      : g.err ? `<p class="err">${esc(g.err)}</p>` : `<div class="row"><a class="grow" title="Show in folder" style="color:var(--accent);cursor:pointer;overflow-wrap:anywhere" onclick="T.opener.revealItemInDir(P().path).catch(e => toast(String(e), 'err'))">${esc(p.path)}</a></div>` + fold('pub', 'Publish to GitHub', publishForm(p, g.users || [])))
     + '<div id="atp"></div>' // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills it
     + `<div id="tasksBox">${tasksHtml()}</div>`
     + (g.repo ? fold('collab', 'Collaborators', `<div id="collabBox">${collabHtml(cur)}</div>`, COLLAB[cur]?.people?.length || 0) : '')
     + (g.remote ? changesSec(g.git || {}) : '')
-    + fold('prs', 'Pull requests', list(g.prs, 'pr'), g.prs?.length || 0) + (g.issues?.length ? fold('issues', 'Other issues', list(g.issues, 'issue'), g.issues.length) : ''); // non-clauracle only (gh_info)
+    + fold('prs', 'Pull requests', list(g.prs, 'pr'), g.prs?.length || 0) + (issueOn(cur) && g.issues?.length ? fold('issues', 'Other issues', list(g.issues, 'issue'), g.issues.length) : ''); // non-clauracle only (gh_info); local tasks: in the GitHub issues list
   drawAtp();
   if (g.repo) collabLoad();
 }
