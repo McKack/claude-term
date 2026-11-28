@@ -369,8 +369,9 @@ function put(box, e) {
   }
   if (e.kind === 'err' && view === 'chat') { // #107: red dot + bold "what → tool failed" (most recent tool call), else "Error"
     const g = box.lastElementChild?.classList.contains('tools') && box.lastElementChild, t = g && g._tabs.get(g._last);
-    el.innerHTML = `<span class="et"><span class="edot"></span>${t ? esc(t.title) + ' → ' + esc(toolName(t.es.at(-1))) + ' failed' : 'Error'}</span>`;
-    el.append(e.text); el._err = e.text;
+    el.innerHTML = `<span class="et"${t ? ` title="${esc(t.title)}"` : ''}><span class="edot"></span>${t ? esc(toolName(t.es.at(-1))) + ' failed' : 'Error'}</span><span class="eo"></span>`;
+    el.lastChild.append(e.text); el._err = e.text;
+    if (t) { el.classList.add('efold'); el.firstChild.onclick = () => el.classList.toggle('open'); } // a failed tool starts collapsed to its title
   }
   if (e.kind === 'claude' && view === 'chat') { const pv = box.querySelector('.qpin')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
   if (e.kind === 'claude' && box._shots?.length) { // images Claude read since its last message → thumbs on this one
@@ -531,12 +532,14 @@ function runLine(es) {
   return `${TICON[n] ? icon(TICON[n]) : icon('term')} <span class="sh-c">${esc(n)}</span>${fpath(ds[0])} <span class="sh-m">${gist}</span> <small class="sh-m">×${es.length}</small>`;
 }
 function drawAct(g) {
-  const on = g._tabs.get(g._on), last = on.es.at(-1), runs = [];
+  const on = g._tabs.get(g._on), last = on.es.at(-1), runs = [], n = [...g._tabs.values()].reduce((s, t) => s + t.es.length, 0); // n: entries in the whole card, shown as +N while collapsed
   on.es.forEach(e => { const r = runs.at(-1); g._on !== 'sh' && r && toolName(r[0]) === toolName(e) ? r.push(e) : runs.push([e]); });
   g.innerHTML = `<div class="tbar"><i></i><i></i><i></i><span class="ttabs">${[...g._tabs].map(([k, t]) =>
       `<button data-k="${esc(k)}" class="${k === g._on ? 'on' : ''}" title="${esc(t.title)}">${esc(t.label)}${t.es.length > 1 ? `<small>×${t.es.length}</small>` : ''}</button>`).join('')}</span>
-    ${g._on === 'sh' ? '<button class="cp" title="Copy the last command">Copy</button>' : ''}</div>
-    <div class="tl">${runs.map((es, i) => `<div data-i="${i}" title="${esc(es[0].detail?.description || 'Details')}">${runLine(es)}</div>`).join('')}</div>`;
+    ${g._on === 'sh' ? '<button class="cp" title="Copy the last command">Copy</button>' : ''}<button class="tx" title="${g._open ? 'Collapse' : 'Show all lines'}">${icon('chev')}</button></div>
+    <div class="tl">${runs.map((es, i) => `<div data-i="${i}" title="${esc(es[0].detail?.description || 'Details')}"><span class="lt">${runLine(es)}</span>${i === runs.length - 1 && n > 1 ? `<small class="more">+${n}</small>` : ''}</div>`).join('')}</div>`;
+  g.classList.toggle('open', !!g._open);
+  g.querySelector('.tbar').onclick = e => { if (!e.target.closest('.ttabs button, .cp')) { g._open = !g._open; drawAct(g); } };
   g.querySelectorAll('.ttabs button').forEach(b => b.onclick = () => { g._on = b.dataset.k; g._pin = true; drawAct(g); });
   g.querySelectorAll('.tl > div').forEach(r => { r._es = runs[+r.dataset.i]; r.onclick = () => toolDlg(r._es, on.title); }); // _es: right-click menu
   if (busy[cur]) workTick(); // rebuilt rows → running ones get their shimmer back now, not on the next tick

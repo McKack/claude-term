@@ -241,6 +241,11 @@ code.hl { color:var(--accent); background:var(--soft); padding:0 4px; border-rad
 .termcard .tl > div.run::before { opacity:1; animation:shimmer 1.8s linear infinite; } .termcard .tl > div.run::after { opacity:1; }
 .termcard:has(.tl > div.run) { border-color:color-mix(in srgb, var(--accent) 45%, #2e2c2a); }
 .termcard .tl .i { width:12px; height:12px; vertical-align:-2px; color:var(--tc-dim); }
+/* collapsed card: only the newest line, "+N" (entries in the card) before the timer; the bar or chevron expands it */
+.termcard .tl > div { display:flex; gap:6px; } .termcard .tl .lt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; } .termcard .tl .more { flex:none; color:var(--tc-dim); }
+.termcard:not(.open) .tl > div:not(:last-child) { display:none; } .termcard.open .tl .more { display:none; } .termcard .tbar { cursor:pointer; }
+.termcard .tx { flex:none; display:flex; border:0; background:none; color:var(--tc-dim); padding:2px; border-radius:var(--r-sm); cursor:pointer; } .termcard .tx:hover { color:#d8d4cb; background:var(--tc-hv); }
+.termcard .tx .i { width:14px; height:14px; transition:rotate .15s; } .termcard.open .tx .i { rotate:90deg; }
 .termcard pre { margin:0; padding:9px 12px; color:#d8d4cb; font:12px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; cursor:pointer; }
 .sh-p { color:#8c877e; } .sh-c { color:#f0c674; font-weight:600; } .sh-s { color:#a8d982; } .sh-v { color:#8fb8ff; } .sh-f { color:#c49cf0; } .sh-o { color:#f28b82; } .sh-m { color:#7a756c; font-style:italic; }
 pre.termout { background:var(--term); color:#d8d4cb; padding:8px 12px; white-space:pre-wrap; overflow-wrap:anywhere; } pre.errout { color:var(--err); }
@@ -274,6 +279,7 @@ pre.diff .ctx { color:var(--faint); }
 .msg.err { color:var(--err); font:12px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; align-self:stretch;
   background:color-mix(in srgb, var(--err) 9%, transparent); border:1px solid color-mix(in srgb, var(--err) 35%, transparent); border-radius:var(--r-lg); padding:8px 12px; }
 .msg.err .et { display:block; font:700 12px system-ui,sans-serif; margin-bottom:4px; opacity:.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.msg.err.efold .et { cursor:pointer; } .msg.err.efold:not(.open) .et { margin-bottom:0; } .msg.err.efold:not(.open) .eo { display:none; }
 #log.term .msg.err { border:0; background:none; padding:0; }
 /* #107/#108: solid red dot before error + permission titles */
 .edot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--err); margin-right:7px; vertical-align:0; }
