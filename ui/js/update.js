@@ -186,11 +186,13 @@ async function acctMenu(b, p = P(), set = setP, hot) { const a = S.accounts.find
     {icon: 'sparkle', label: 'Model', hint: mName(m), hot, items: mList().map(([k, l, d]) => ({check: m === k, label: l, hint: d, run: () => used({model: k})}))},
     {icon: 'brain', label: 'Effort', hint: EFFORTS[ef] || ef, hot, items: effOf(m).map(k => ({check: ef === k, label: EFFORTS[k] || k, run: () => used({effort: k})}))}]
     : a?.provider === 'opencode' ? ['-', ...await ocItems(a.id, () => {}, hot)] : [];
-  aiMenu(b, a?.relay ? 'relay:' + a.relay : 'acct:' + p.account, (v, r) => { const [k, id] = v.split(/:(.*)/), [ai, mo] = id.split('#');
+  // only the AIs switched on for this project; the project's AI cards switch more on
+  const only = aiSet(p);
+  aiMenu(b, a?.relay && !only.length ? 'relay:' + a.relay : 'acct:' + p.account, (v, r) => { const [k, id] = v.split(/:(.*)/), [ai, mo] = id.split('#');
     if (k === 'relay') return set({account: S.accounts.find(x => x.relay === id).id});
     if (r?.m != null) return set({account: ai, model: r.m, effort: r.e || ''});
     const at = anchorOf(b), go = () => set({account: ai}).then(refresh).then(() => (pin(ai) || S.accounts.find(x => x.id === ai)?.provider === 'opencode') && acctMenu(at, P(p.id), set, true)); mo ? ollamaReady(S.accounts.find(x => x.id === ai).provider, mo).then(() => call('update_account', {id: ai, changes: {model: mo, ...(S.accounts.find(x => x.id === ai).provider === 'opencode' ? {effort: ''} : {})}})).then(go, e => sure(String(e), 'OK', '')) : go(); },
-    {solo: true, mx: v => pin(v.slice(5)) ? {m, e: ef} : undefined, tail: [...tail, '-', {icon: 'gear', label: 'Manage accounts…', run: () => openSettings('ai')}]}); }
+    {solo: true, only: only.length ? only : undefined, mx: v => pin(v.slice(5)) ? {m, e: ef} : undefined, tail: [...tail, '-', {icon: 'gear', label: 'Choose this project\'s AIs…', run: () => { openManager(p.id); jumpTo('[data-f=p-acct]'); }}]}); }
 const permItems = () => [{title: 'Permissions (level)'}, ...Object.entries(PERMS).map(([k, l], i) => ({check: P().mode === k, label: `${i + 1}  ${l}`, run: () => setP({mode: k})}))];
 const usageText = id => { const u = S.usage[id] || {}; return localUse(u) || [u.five_hour != null && `5h ${u.five_hour}%`, u.seven_day != null && `week ${u.seven_day}%`].filter(Boolean).join(' | ') || 'usage not seen yet'; };
 

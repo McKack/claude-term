@@ -340,7 +340,7 @@ function agModelMenu(b, n, hot, pid = '') { const v = agM(pid)[n] || '', ef = ag
     ...(n === 'manager' ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}])]); }
 /* One account/model picker: search, Recent (last 3 picks), then Accounts › (tiers on the session's own account first), Relays ›,
    Cloud › provider › its accounts + models scoring MINPICK or more, Local ›. Values: tier | acct:<id> | acct:<id>#<model> | relay:<name>.
-   Anything in a relay carries the relay's name as a faded hint. o: tiers (top of Accounts), solo (relay members only under Relays), tail (items at the bottom). */
+   Anything in a relay carries the relay's name as a faded hint. o: tiers (top of Accounts), solo (relay members only under Relays), only (just these account ids, no groups or downloads), tail (items at the bottom). */
 const MINPICK = 65, isLocal = a => !!prov(a).local || a.provider === 'ollama' && !/[:-]cloud$/.test(a.model || '');
 // Recent rows: {v, m, e} (m/e = model and effort used with a Claude account); older entries were plain values
 const aiRecent = () => { try { return JSON.parse(localStorage.aiRecent || '[]').map(r => typeof r === 'string' ? {v: r} : r); } catch { return []; } };
@@ -348,7 +348,7 @@ const aiUsed = (v, x = {}) => { try { localStorage.aiRecent = JSON.stringify([{v
 // local_models scans disks and the GPU: once per run; localList refreshes it after a download
 let LOCALC = null;
 const localModels = () => LOCALC ??= call('local_models').catch(() => (LOCALC = null, {models: []}));
-async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase(); const tiers = o.tiers || [], mine = a => !o.solo || !a.relay;
+async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase(); const tiers = o.tiers || [], mine = a => o.only ? o.only.includes(a.id) : !o.solo || !a.relay;
   // a downloaded local model is added as an account when picked (instant: the file is there)
   const go = (v, r) => v.startsWith('local:') ? call('local_add', {nick: v.split(':')[2], model: v.split(':')[1]}).then(a => refresh().then(() => go('acct:' + a.id)), e => sure(String(e), 'OK', ''))
     : (aiUsed(v, r || o.mx?.(v)), pick(v, r));
@@ -356,13 +356,13 @@ async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase()
   const acct = a => it({label: a.nick, v: 'acct:' + a.id, hint: [a.model?.split('/').pop(), a.relay].filter(Boolean).join(' | '), icon: prov(a).i});
   const claude = S.accounts.filter(a => prov(a) === PROVS.claude && mine(a)), local = S.accounts.filter(a => isLocal(a) && mine(a)), cloud = S.accounts.filter(a => prov(a) !== PROVS.claude && !isLocal(a) && mine(a));
   const ks = [...new Set(cloud.map(a => a.provider))], ms = await Promise.all(ks.map(k => modelsFor(k).catch(() => []))), lm = await localModels();
-  const dl = lm.models.filter(m => m.have && m.fits && !S.accounts.some(a => a.provider === 'local' && a.model === m.id))
+  const dl = o.only ? [] : lm.models.filter(m => m.have && m.fits && !S.accounts.some(a => a.provider === 'local' && a.model === m.id))
     .map(m => it({label: m.name, v: `local:${m.id}:${m.name}`, hint: 'downloaded', icon: 'monitor'}));
   const locals = [...local.map(acct), ...(local.length && dl.length ? ['-'] : []), ...dl];
   const provs = ks.map((k, i) => { const as = cloud.filter(a => a.provider === k), own = new Set(as.map(a => a.model));
     const more = ms[i].filter(m => m.s >= MINPICK && !m.hide && !own.has(m.v)).map(m => it({label: m.v.split('/').pop(), v: `acct:${as[0].id}#${m.v}`, hint: m.l, icon: 'cloud'}));
     return {label: PROVS[k]?.l || k, icon: 'cloud', items: [...as.map(acct), ...(more.length ? ['-', ...more] : [])]}; });
-  const relays = [...new Set(S.accounts.map(a => a.relay).filter(Boolean))].map(r => { const k = S.accounts.filter(a => a.relay === r).length; return it({label: r, v: 'relay:' + r, hint: `${k} model${k === 1 ? '' : 's'}`, icon: 'sparkle'}); });
+  const relays = o.only ? [] : [...new Set(S.accounts.map(a => a.relay).filter(Boolean))].map(r => { const k = S.accounts.filter(a => a.relay === r).length; return it({label: r, v: 'relay:' + r, hint: `${k} model${k === 1 ? '' : 's'}`, icon: 'sparkle'}); });
   const accts = [...tiers.map(it), ...(tiers.length && claude.length ? ['-'] : []), ...claude.map(acct)];
   const all = [...accts, ...relays, ...provs.flatMap(p => p.items), ...locals].filter(x => x !== '-');
   // an empty group is left out (e.g. every cloud account sits in a relay); Manage accounts at the bottom adds them
