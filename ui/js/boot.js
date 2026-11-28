@@ -201,6 +201,18 @@ async function agentsCc(on) {
 }
 const LAND = {}; // closed task → when its row started landing
 var PSUB = {}; // picked Plan | Tasks | Handover sub-tab per project (memory only)
+// A task gone from its sub-tab list stays under it struck out; newest 3 kept, the same rule as Done lately (CHANGES.md).
+// shortcut: a task Claude rewords counts as done; match CHANGES.md entries if that shows up.
+const PDONE = (() => { try { return JSON.parse(localStorage.pdone || '{}'); } catch { return {}; } })();
+function subDone(pid, subs, sub) {
+  if (!S.plans?.[pid]) return []; // not loaded yet: an empty list would mark everything done
+  const all = new Set(subs.flatMap(s => s.its)); let ch = 0;
+  for (const s of subs) { const o = PDONE[pid + '|' + s.n] ||= {seen: [], done: []};
+    if (o.seen.join('\n') === s.its.join('\n')) continue;
+    o.done = [...o.seen.filter(x => !all.has(x)).reverse(), ...o.done].filter(x => !all.has(x)).slice(0, 3); o.seen = s.its; ch = 1; }
+  if (ch) try { localStorage.pdone = JSON.stringify(PDONE); } catch {}
+  return PDONE[pid + '|' + sub.n].done;
+}
 function drawAtp() {
   const el = $('atp'); if (!el || !cur) return;
   const iq = issueQ(cur); // issue mode: Queue/suggestions = GitHub issues; PLAN.md items left = "not filed yet"
@@ -221,6 +233,8 @@ function drawAtp() {
   const subs = iq ? [] : [['Plan', ['PLAN.md']], ['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']]].map(([n, fs]) => {
     const prim = fs.includes(pl[0]?.file); return {n, fs, prim, its: prim ? q : pl.filter(o => fs.includes(o.file)).flatMap(o => o.items)}; });
   const full = subs.filter(s => s.its.length), sub = full.find(s => s.n === PSUB[cur]) || full.find(s => s.n === 'Tasks') || full.find(s => s.prim) || full[0] || subs[0];
+  const sd = iq ? [] : subDone(cur, subs, sub), tf = sub?.prim || sub?.n === 'Plan' ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
+  const addIn = iq ? '' : `<div class="row"><input id="newTask" class="grow" placeholder="${{Plan: 'New plan step', Tasks: 'New task', Handover: 'Task to do later'}[sub.n]}" onkeydown="if(event.key==='Enter')planAdd(this.value, ${esc(JSON.stringify(tf))})"><button class="ib" title="Add" onclick="planAdd($('newTask').value, ${esc(JSON.stringify(tf))})">${icon('plus')}</button></div>`;
   const wt = iq ? teamTasks(cur).filter(isIdea).map(x => `#${x.number} ${x.title}`) : S.waits?.[cur] || [];
   const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'PLAN.md › Waiting on the user'}: Clauracle noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
         end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: move to the Queue" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: ${iq ? 'close the issue' : 'remove from PLAN.md'}" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`}))) : '')
@@ -233,15 +247,20 @@ function drawAtp() {
         ${iq && pl.length > 1 ? `<button class="btn sm" title="Turn ${pl.slice(1).map(o => o.file).join(', ')} into task issues (removed from the files after)\n${estTok()}" onclick="plansToIssues()">${icon('gh')}File as issues</button>`
           : !iq && P().gh && q.length ? `<button class="ib" title="File the queue as GitHub issues (Team tasks)" onclick="queueToTeam(this)">${icon('gh')}</button>` : ''}</div>`
         + (iq || sub.prim ? qRows : L(sub.its.map(x => tli(esc(x), {tip: x}))))
+        + (sd.length ? L(sd.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : '') + addIn
         + (iq ? issuesRest(tab === 'gh' ? thenRow(P()) : '') : '')
         + (iq ? pl : []).slice(1).map(o => stHead(`${esc(o.file)}${iq ? ' | not issues yet' : ''}`) + L(o.items.map(x => tli(esc(x), {tip: x})))).join('') : '')
-    + (dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
-    || empty(`Clauracle's task list and ${iq ? 'open task issues' : "PLAN.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in PLAN.md: '}')">${icon('list')}Plan with Clauracle</button>`);
+    + (iq && dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
+    || empty(`Clauracle's task list and ${iq ? 'open task issues' : "PLAN.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in PLAN.md: '}')">${icon('list')}Plan with Clauracle</button>`)
+    + (iq || pl.some(o => o.items.length) ? '' : addIn);
   const agents = tab === 'agents' ? agentIdle(ag) : '';
   const h = (tab === 'agents' ? agents : iq && tab === 'gh' ? ghSteps(iq, qRows, t, open, fin, dn) : tasks);
   if (qDragging) return; // mid-drag: a rebuild would drop the row
   if (el._h === h) return; // drawChrome → drawRails → here on every keystroke: same HTML → keep DOM (open rows, animations)
+  const ni = $('newTask'), nv = ni?.value, nf = ni && document.activeElement === ni; // the New task field lives in here: keep what was typed
   el.innerHTML = el._h = h;
+  if (nv && $('newTask')) $('newTask').value = nv;
+  if (nf) $('newTask')?.focus();
   if ($('qlist')) qSortable($('qlist'));
   tickers(el);
 }

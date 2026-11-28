@@ -136,7 +136,7 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
     let action = if chat { "new".to_string() } else { action };
     // Tasks kept locally: a new task goes into PLAN.md's Queue, never to GitHub, whichever path asked for it.
     if action == "new" && !claude::issue_mode(&p) {
-        claude::queue_add(&p.path, &arg)?;
+        claude::queue_add(&p.path, None, &arg)?;
         return Ok(format!("\n{}", arg.lines().next().unwrap_or("").trim()));
     }
     let imgs = images.unwrap_or_default();
@@ -321,8 +321,8 @@ pub(crate) fn plan_move(st: St, pid: String, from: usize, to: Option<usize>, tex
 
 /// A task added to the local plan's Queue (New task field, or a GitHub issue imported as a local task).
 #[tauri::command]
-pub(crate) fn plan_add(st: St, pid: String, text: String) -> R<()> {
-    claude::queue_add(&st.project(&pid).ok_or("no such project")?.path, &text)
+pub(crate) fn plan_add(st: St, pid: String, text: String, file: Option<String>) -> R<()> {
+    claude::queue_add(&st.project(&pid).ok_or("no such project")?.path, file.as_deref(), &text)
 }
 
 /// Plan tab suggestion i: accept → moved to the Queue's end, else dismissed (claude::wait_take).

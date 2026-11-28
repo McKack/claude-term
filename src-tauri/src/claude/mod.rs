@@ -408,13 +408,23 @@ mod tests {
         let d = std::env::temp_dir().join(format!("clauracle-qadd-test-{}", store::new_id()));
         let _ = std::fs::create_dir_all(&d);
         let dir = d.to_str().unwrap();
-        queue_add(dir, "Issue #5:  fix  it").unwrap(); // no plan yet: PLAN.md made
+        queue_add(dir, None, "Issue #5:  fix  it").unwrap(); // no plan yet: PLAN.md made
         assert_eq!(std::fs::read_to_string(d.join("PLAN.md")).unwrap(), "# Plan\n\n## Queue\n- Issue #5: fix it\n");
         std::fs::write(d.join("PLAN.md"), "# Plan\n\n## Queue\n1. A\n\n## Waiting\n- W\n").unwrap();
-        queue_add(dir, "B").unwrap();
+        queue_add(dir, None, "B").unwrap();
         assert_eq!(queue(dir), ["A", "B"]);
         assert!(std::fs::read_to_string(d.join("PLAN.md")).unwrap().contains("1. A\n2. B\n\n## Waiting"));
-        assert!(queue_add(dir, "  ").is_err());
+        assert!(queue_add(dir, None, "  ").is_err());
+        // Tasks / Handover sub-tabs write to their own file
+        std::fs::write(d.join("TASKS.md"), "# Tasks\n\n1. T1\n\n").unwrap();
+        queue_add(dir, Some("TASKS.md"), "T2").unwrap();
+        assert_eq!(items(dir, "TASKS.md", true), ["T1", "T2"]);
+        std::fs::write(d.join("HANDOVER.md"), "# Handover\n\n## State\n- s\n").unwrap();
+        queue_add(dir, Some("HANDOVER.md"), "Later").unwrap();
+        queue_add(dir, Some("HANDOVER.md"), "Later 2").unwrap();
+        assert_eq!(items(dir, "HANDOVER.md", true), ["Later", "Later 2"]);
+        queue_add(dir, Some("../x.md"), "C").unwrap(); // unknown name → primary plan
+        assert_eq!(queue(dir), ["A", "B", "C"]);
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]

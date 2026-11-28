@@ -154,9 +154,7 @@ const nextUp = pid => { const iq = issueQ(pid); if (iq) return iq.map(x => `#${x
 function tasksHtml() {
   const t = team[cur];
   const warns = (t?.conflicts || []).map(c => `<div class="warn">@${esc(c.author)}'s PR <a data-url="${esc(c.url)}">#${c.number}</a> also changes ${c.files.map(f => `<code>${esc(f)}</code>`).join(', ')}</div>`).join('');
-  if (issueOn(cur)) return warns; // issue mode: the Issues list (drawAtp) holds them all
-  const add = `<div class="row"><input id="newTask" class="grow" placeholder="New task" onkeydown="if(event.key==='Enter')planAdd(this.value)"><button class="ib" title="Add task" onclick="planAdd($('newTask').value)">${icon('plus')}</button></div>`;
-  return add + warns;
+  return warns; // the New task field sits under each list (drawAtp)
 }
 const tasksRedraw = () => { if ($('tasksBox')) $('tasksBox').innerHTML = tasksHtml(); if ($('ghIss')) $('ghIss').innerHTML = ghIssHtml(); };
 // GitHub tab, local mode: GitHub issues (Clauracle's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
@@ -170,9 +168,9 @@ function ghIssHtml() {
   return fold('tasks', 'GitHub issues', all.length ? `<div class="tlist">${all.map(row).join('')}</div>` : empty('No open issues'), all.length);
 }
 // local task list (PLAN.md Queue): a typed task, or a GitHub issue imported as one
-async function planAdd(text) {
+async function planAdd(text, file = null) {
   if (!String(text).trim()) return;
-  try { await call('plan_add', {pid: cur, text: String(text)}); } catch (e) { toast(String(e), 'err'); return false; }
+  try { await call('plan_add', {pid: cur, text: String(text), file}); } catch (e) { toast(String(e), 'err'); return false; }
   if ($('newTask')) $('newTask').value = '';
   refresh(); return true;
 }

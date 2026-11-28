@@ -12,8 +12,7 @@ pub(crate) fn items(dir: &str, file: &str, wide: bool) -> Vec<String> {
     let item = regex::Regex::new(r"^(\s*)(?:\d+[.)]|[-*])\s+(?:\[ \]\s*)?(.+)").unwrap();
     // HANDOVER.md: its bullets = state, but open-work sections (#58: follow-ups that should be issues) count as tasks
     let ho = wide && file == "HANDOVER.md";
-    let open = regex::Regex::new(r"(?i)^(queue|to-?do|tasks?|next( steps)?|open( items| questions)?|follow.?ups?|waiting on the user|not (yet )?verified( live)?)\b").unwrap();
-    let is_q = |l: &str| { let h = l.trim_start_matches('#').trim(); if ho { open.is_match(h) } else { h.eq_ignore_ascii_case("queue") } };
+    let is_q = |l: &str| if ho { open_head(l) } else { queue_head(l) };
     let has_q = text.lines().any(|l| l.starts_with('#') && is_q(l));
     if !has_q && file == "HANDOVER.md" {
         return vec![];
@@ -109,6 +108,11 @@ pub(crate) fn sect(lines: &[String], head: fn(&str) -> bool) -> Option<(usize, u
     Some((s, e, (s..e).filter(|&i| item.is_match(&lines[i])).collect()))
 }
 pub(crate) fn wait_head(l: &str) -> bool { l.starts_with('#') && l.trim_start_matches('#').trim().to_ascii_lowercase().starts_with("waiting") }
+/// HANDOVER.md headings whose bullets are open work, not state.
+pub(crate) fn open_head(l: &str) -> bool {
+    let open = regex::Regex::new(r"(?i)^(queue|to-?do|tasks?|next( steps)?|open( items| questions)?|follow.?ups?|waiting on the user|not (yet )?verified( live)?)\b").unwrap();
+    l.starts_with('#') && open.is_match(l.trim_start_matches('#').trim())
+}
 pub(crate) fn queue_head(l: &str) -> bool { l.starts_with('#') && l.trim_start_matches('#').trim().eq_ignore_ascii_case("queue") }
 pub(crate) const MARK: &str = r"^(?:\d+[.)]|[-*])\s+(?:\[ \]\s*)?";
 pub(crate) fn plan_lines(dir: &str) -> (std::path::PathBuf, String, Vec<String>) {
@@ -147,20 +151,35 @@ pub fn wait_take(dir: &str, i: usize, accept: bool) -> Result<(), String> {
 }
 
 /// Appends a task (one line) to the primary plan's Queue; with no Queue there, PLAN.md gets one (made if missing).
-pub fn queue_add(dir: &str, task: &str) -> Result<(), String> {
+pub fn queue_add(dir: &str, file: Option<&str>, task: &str) -> Result<(), String> {
     let task = task.split_whitespace().collect::<Vec<_>>().join(" ");
     if task.is_empty() { return Err("empty task".into()); }
+    // another plan file (Tasks / Handover sub-tab): only the known names, never a path from the page
+    let file = file.filter(|f| PLAN_FILES.contains(f) && *f != primary(dir));
     let (mut path, mut text, mut lines) = plan_lines(dir);
-    if sect(&lines, queue_head).is_none() {
-        path = std::path::Path::new(dir).join("PLAN.md");
-        text = std::fs::read_to_string(&path).unwrap_or_else(|_| "# Plan\n".into());
+    if let Some(f) = file {
+        path = std::path::Path::new(dir).join(f);
+        text = std::fs::read_to_string(&path).unwrap_or_default();
         lines = text.lines().map(String::from).collect();
-        if sect(&lines, queue_head).is_none() { lines.extend(["".into(), "## Queue".into()]); }
+    }
+    let head: fn(&str) -> bool = if file == Some("HANDOVER.md") { open_head } else { queue_head };
+    if sect(&lines, head).is_none() {
+        match file {
+            None => {
+                path = std::path::Path::new(dir).join("PLAN.md");
+                text = std::fs::read_to_string(&path).unwrap_or_else(|_| "# Plan\n".into());
+                lines = text.lines().map(String::from).collect();
+                if sect(&lines, queue_head).is_none() { lines.extend(["".into(), "## Queue".into()]); }
+            }
+            Some("HANDOVER.md") => lines.extend(["".into(), "## Next steps".into()]),
+            // TASKS.md / TODO.md without a Queue: the whole file is its list, so the task goes at the end
+            Some(_) => { while lines.last().is_some_and(|l| l.trim().is_empty()) { lines.pop(); } }
+        }
     }
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let (_, e, qs) = sect(&lines, queue_head).ok_or("no ## Queue section")?;
+    let (e, qs) = match sect(&lines, head) { Some((_, e, qs)) => (e, qs), None => (lines.len(), (0..lines.len()).collect()) };
     let num = regex::Regex::new(r"^(\d+)[.)]\s").unwrap();
-    let m = qs.last().and_then(|&l| num.captures(&lines[l]).and_then(|c| c[1].parse::<usize>().ok())).map_or("- ".into(), |n| format!("{}. ", n + 1));
+    let m = qs.iter().rev().find(|&&l| num.is_match(&lines[l]) || lines[l].starts_with("- ")).copied().and_then(|l| num.captures(&lines[l]).and_then(|c| c[1].parse::<usize>().ok())).map_or("- ".into(), |n| format!("{}. ", n + 1));
     lines.insert(e, format!("{m}{task}"));
     crate::store::write_atomic(&path, (lines.join(nl) + nl).as_bytes()).map_err(|e| e.to_string())
 }
