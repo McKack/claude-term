@@ -231,8 +231,9 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
     let cfg = store::proj_cfg(&st.cfg.lock().unwrap(), &p);
     let mut agents: serde_json::Map<String, Value> = if !cfg.agents_on { Default::default() } else {
         cfg.agents.clone().unwrap_or_else(store::default_agents).iter().filter(|a| a.on && !a.name.trim().is_empty())
-            .map(|a| (a.name.trim().to_string(), json!({"description": a.description, "prompt": a.prompt,
-                "model": store::agent_pick(&cfg, a.name.trim()).unwrap_or_else(|| if a.model.is_empty() { "inherit".into() } else { a.model.clone() })})))
+            .map(|a| (a.name.trim().to_string(), cfg.agent_models.get(a.name.trim()).and_then(|v| store::relay_agent(v, &a.description, true))
+                .unwrap_or_else(|| json!({"description": a.description, "prompt": a.prompt,
+                "model": store::agent_pick(&cfg, a.name.trim()).unwrap_or_else(|| if a.model.is_empty() { "inherit".into() } else { a.model.clone() })}))))
             .collect() };
     for (n, e) in &cfg.agent_effort { if let Some(d) = agents.get_mut(n) { d["effort"] = json!(e); } }
     // any other agent of the CLI with a picked model: defined again for this session from its file, with that model
@@ -240,6 +241,9 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
     let more: std::collections::BTreeSet<&String> = cfg.agent_models.keys().chain(cfg.agent_effort.keys()).filter(|n| *n != "manager" && !agents.contains_key(*n) && !st.plugin_dir.join("agents").join(format!("{n}.md")).exists()).collect();
     for n in more {
         if let Some(mut d) = store::agent_def(std::path::Path::new(&p.path), n).or_else(|| store::builtin_agent(n)) {
+            // on another account: a relay, allowed to edit unless the agent itself is read-only
+            let write = d["tools"].as_array().map_or(true, |t| t.iter().any(|x| x == "Edit" || x == "Write"));
+            if let Some(r) = cfg.agent_models.get(n).and_then(|v| store::relay_agent(v, d["description"].as_str().unwrap_or(""), write)) { agents.insert(n.clone(), r); continue; }
             if let Some(m) = store::agent_pick(&cfg, n) { d["model"] = json!(m); }
             if let Some(e) = cfg.agent_effort.get(n) { d["effort"] = json!(e); }
             agents.insert(n.clone(), d);

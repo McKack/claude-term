@@ -257,8 +257,16 @@ pub struct Config {
 }
 
 /// Model an agent pick runs on: a tier alias (haiku, sonnet, opus) the plugin copy names; anything else keeps the agent's own.
-/// (Agents on another account's model are gone with #601: OpenCode accounts are their own sessions; see the delegate task #610.)
+/// An `acct:<id>` pick is not a model: the agent becomes a relay to that account (relay_agent).
 pub fn agent_model(pick: &str) -> Option<String> { matches!(pick, "haiku" | "sonnet" | "opus").then(|| pick.to_string()) }
+
+/// Agent picked to run on another account (`acct:<id>`, any provider): in a Claude session it is a Haiku relay that hands
+/// each task to that account through the `delegate` tool and returns the answer. None for any other pick.
+pub fn relay_agent(pick: &str, description: &str, write: bool) -> Option<serde_json::Value> {
+    let id = pick.strip_prefix("acct:")?.split('#').next().filter(|i| !i.is_empty())?; // shortcut: a `#model` suffix is dropped, the account's own model runs
+    Some(serde_json::json!({"description": description, "model": "haiku", "tools": ["mcp__clauracle__delegate"],
+        "prompt": format!("You only pass work on. Call mcp__clauracle__delegate once with account \"{id}\", write {write}, and as task the whole task you were given, word for word. Then reply with its answer unchanged and do nothing else. If it fails, reply with the error.")}))
+}
 
 /// Model a session gives agent `n`.
 pub fn agent_pick(cfg: &Config, n: &str) -> Option<String> { agent_model(cfg.agent_models.get(n)?) }
@@ -315,8 +323,9 @@ pub fn builtin_agent(n: &str) -> Option<serde_json::Value> {
 /// Plugin dir for a session: the bundled one, or a copy in ~/.clauracle/plugin with each picked agent's `model:` line swapped.
 pub fn plugin_for(cfg: &Config, account: &str, dir: &Path) -> PathBuf {
     let names: std::collections::BTreeSet<&String> = cfg.agent_models.keys().chain(cfg.agent_effort.keys()).collect();
-    let picks: Vec<(String, Option<String>, Option<&String>)> = names.into_iter().map(|n| (n.clone(), agent_pick(cfg, n), cfg.agent_effort.get(n)))
-        .filter(|(_, m, e)| m.is_some() || e.is_some()).collect();
+    let relay = |n: &str| cfg.agent_models.get(n).filter(|v| v.starts_with("acct:"));
+    let picks: Vec<(String, Option<String>, Option<&String>, Option<&String>)> = names.into_iter().map(|n| (n.clone(), agent_pick(cfg, n), cfg.agent_effort.get(n), relay(n)))
+        .filter(|(_, m, e, r)| m.is_some() || e.is_some() || r.is_some()).collect();
     if picks.is_empty() { return dir.to_path_buf(); }
     // one copy per account and pick set: projects with their own picks (#586) don't overwrite each other's
     let tag = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); format!("{picks:?}").hash(&mut h); h.finish() % 0xffff };
@@ -327,7 +336,20 @@ pub fn plugin_for(cfg: &Config, account: &str, dir: &Path) -> PathBuf {
             for e in std::fs::read_dir(dir.join(sub))? {
                 let e = e?;
                 let mut t = std::fs::read_to_string(e.path())?;
-                if let Some((_, m, ef)) = picks.iter().find(|(n, ..)| e.file_name().to_string_lossy() == format!("{n}.md")) {
+                if let Some((n, m, ef, r)) = picks.iter().find(|(n, ..)| e.file_name().to_string_lossy() == format!("{n}.md")) {
+                    let desc = Regex::new(r"(?m)^description:\s*(.*)$").unwrap().captures(&t).map(|c| c[1].to_string()).unwrap_or_default();
+                    if let Some(a) = r.and_then(|r| relay_agent(r, &desc, true)) {
+                        t = format!("---
+name: {n}
+description: {desc}
+model: haiku
+tools: mcp__clauracle__delegate
+---
+{}
+", a["prompt"].as_str().unwrap_or(""));
+                        std::fs::write(out.join(sub).join(e.file_name()), t)?;
+                        continue;
+                    }
                     if let Some(m) = m { t = Regex::new(r"(?m)^model:.*$").unwrap().replace(&t, format!("model: {m}").as_str()).into_owned(); }
                     if let Some(ef) = ef { t = Regex::new(r"(?m)^effort:.*
 ").unwrap().replace(&t, "").replacen("
@@ -1046,7 +1068,7 @@ mod tests {
     fn agent_pick_is_a_tier_alias() {
         let mut cfg = Config::default();
         assert_eq!(agent_model("opus").as_deref(), Some("opus"));
-        assert_eq!(agent_model("acct:o1"), None, "other accounts' models are not agent picks any more (#601)");
+        assert_eq!(agent_model("acct:o1"), None, "an account pick is a relay, not a model");
         cfg.agent_models.insert("a".into(), "haiku".into());
         cfg.agent_models.insert("b".into(), "relay:r".into());
         assert_eq!((agent_pick(&cfg, "a").as_deref(), agent_pick(&cfg, "b"), agent_pick(&cfg, "c")), (Some("haiku"), None, None));
@@ -1065,6 +1087,32 @@ mod tests {
         std::fs::remove_dir_all(&out).ok(); std::fs::remove_dir_all(&d).ok();
         assert_eq!(t, "---\nname: mentor\neffort: high\nmodel: sonnet\n---\nHi\n");
         assert_eq!(skill.as_deref(), Some("s"));
+    }
+    #[test]
+    fn plugin_copy_relays_an_account_pick() {
+        let d = std::env::temp_dir().join(format!("clauracle-plugr-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("agents")).unwrap(); std::fs::create_dir_all(d.join(".claude-plugin")).unwrap();
+        std::fs::write(d.join("agents/apprentice.md"), "---
+name: apprentice
+description: Cheap helper
+model: haiku
+---
+Do it.
+").unwrap();
+        let mut cfg = Config::default();
+        cfg.agent_models.insert("apprentice".into(), "acct:OC1".into());
+        let out = plugin_for(&cfg, "zztest", &d);
+        let t = std::fs::read_to_string(out.join("agents/apprentice.md")).unwrap();
+        std::fs::remove_dir_all(&out).ok(); std::fs::remove_dir_all(&d).ok();
+        assert!(t.starts_with("---
+name: apprentice
+description: Cheap helper
+model: haiku
+tools: mcp__clauracle__delegate
+---
+"), "{t}");
+        assert!(t.contains("account \"OC1\", write true"), "{t}");
+        assert!(relay_agent("haiku", "", true).is_none() && relay_agent("acct:", "", true).is_none());
     }
 
     #[test]

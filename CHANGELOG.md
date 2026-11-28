@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Settings > Agents: an agent can run on any of the project's AIs (a free OpenCode model, a Gemini key, a local model, another Claude account), not only a Claude tier; Claude hands its work to that AI and gets the answer back.
 - The AI picker in the status bar and project settings lists only the AIs switched on for the project; "Choose this project's AIs…" at its bottom opens where you switch more on.
 - Settings > Agents: The Manager (sorts chat messages and titles new tasks) can run on a model on this computer (a downloaded model or a local Ollama model); if it fails, Haiku takes the call.
 - The GitHub tab is now Plan & Develop (tasks icon). New projects keep their tasks locally; a project on GitHub has a "Tasks as GitHub issues" switch, and its issues show in a separate list where Import adds one as a local task. A local-only project shows its folder there, with Publish to GitHub folded below.

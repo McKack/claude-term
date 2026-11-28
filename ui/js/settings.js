@@ -308,8 +308,8 @@ function ccAgents() {
         agModelBtn(g) + sw(g.some(x => !off.includes(x.name)), `agentsSet(${names}, this.checked)`)); })
       || empty('Listed once a project\'s session has started', `<button class="btn sm" onclick="closeDlg()">Back to the project</button>`));
 }
-/* built-in agent model: its default or another Claude tier (haiku, sonnet, opus) plus effort. Agents on another account's model are gone
-   with #601 (accounts other than Claude run through OpenCode); an old acct:/relay: pick is ignored and shown as the default (#610 = delegate tool). */
+/* agent model: its default, another Claude tier (haiku, sonnet, opus) plus effort, or another of the project's AIs (acct:<id>, any provider):
+   then the session hands its work to that AI through the delegate tool (store::relay_agent). An old relay: pick is shown as the default. */
 const AGDEF = {apprentice: 'haiku', mentor: 'sonnet', master: 'opus', manager: 'haiku'}, TIER = {haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus'};
 const agPlug = g => g.map(x => x.name.match(/^clauracle:(\w+)$/)?.[1]).find(n => AGDEF[n]);
 // an agent's own model when nothing is picked: Clauracle's tiers, a custom agent's tier, else whatever its definition says
@@ -325,19 +325,20 @@ function agSave(pid, n, model, effort) {
   return call('update_project', {pid, changes: {agent_models: m, agent_effort: e}}).then(refresh).then(agRedraw); }
 function agPickCard(n, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n];
   const la = v.startsWith('acct:') && S.accounts.find(a => 'acct:' + a.id === v);
-  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : la ? [prov(la).i, 'Local', la.nick] : ['claude', 'Default', agDefL(n)];
+  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : la ? [prov(la).i, isLocal(la) ? 'Local' : prov(la).l, la.nick] : ['claude', 'Default', agDefL(n)];
   return acard(ic, esc(top), name + (ef ? ', ' + EFFORTS[ef] : ''),`onclick="agModelMenu(this, ${esc(JSON.stringify(n))}, false, '${pid}')"`).replace('class="idcard', 'class="idcard pick').replace(/<\/button>$/, icon('down') + '</button>'); }
 const agModelBtn = (g, pid) => agPickCard(agPlug(g) || g[0].name, pid);
 // the anchor's spot, kept: a re-render replaces the button, the menu reopens where it was
 const anchorOf = b => { const r = b.getBoundingClientRect(); return {getBoundingClientRect: () => r}; };
-/* Model (the agent's default or a Claude tier) and Effort, one menu. Pick = tier. */
+/* Model (the agent's default, a Claude tier or another AI of the project) and Effort, one menu. */
 function agModelMenu(b, n, hot, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n] || '', tier = TIER[v] ? v : '';
-  const save = (model, effort) => agSave(pid, n, model, effort);
-  menuAt(b, [{icon: 'sparkle', label: 'Model', hint: TIER[tier] || agDefL(n), items: [{label: agDefL(n) + ' (default)', check: !tier, run: () => save('')},
+  const save = (model, effort) => agSave(pid, n, model, effort), la = S.accounts.find(a => 'acct:' + a.id === v);
+  menuAt(b, [{icon: 'sparkle', label: 'Model', hint: TIER[tier] || la?.nick || agDefL(n), items: [{label: agDefL(n) + ' (default)', check: !tier && !la, run: () => save('')},
       ...Object.entries(TIER).filter(([k]) => k !== AGDEF[n]).map(([k, l]) => ({label: l, check: tier === k, run: () => save(k)})),
-      // the Manager may also run on a model on this computer (falls back to Haiku when it fails)
-      ...(n === 'manager' ? S.accounts.filter(isLocal).flatMap((x, i) => [...(i ? [] : ['-']), {icon: prov(x).i, label: x.nick, hint: 'local', check: v === 'acct:' + x.id, run: () => save('acct:' + x.id)}]) : [])]},
-    ...(n === 'manager' ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}])]); }
+      // the Manager may also run on a model on this computer (falls back to Haiku when it fails); other agents on any AI the project has switched on, but the session's own
+      ...S.accounts.filter(x => n === 'manager' ? isLocal(x) : (!pid || aiSet(P(pid)).includes(x.id)) && x.id !== P(pid)?.account)
+        .flatMap((x, i) => [...(i ? [] : ['-']), {icon: prov(x).i, label: x.nick, hint: isLocal(x) ? 'local' : prov(x).l, check: v === 'acct:' + x.id, run: () => save('acct:' + x.id)}])]},
+    ...(n === 'manager' || v.startsWith('acct:') ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}])]); }
 /* One account/model picker: search, Recent (last 3 picks), then Accounts › (tiers on the session's own account first), Relays ›,
    Cloud › provider › its accounts + models scoring MINPICK or more, Local ›. Values: tier | acct:<id> | acct:<id>#<model> | relay:<name>.
    Anything in a relay carries the relay's name as a faded hint. o: tiers (top of Accounts), solo (relay members only under Relays), only (just these account ids, no groups or downloads), tail (items at the bottom). */
