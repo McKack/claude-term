@@ -568,7 +568,7 @@ function diff(a = '', b = '') {
 }
 function toolDlg(es, title = es[0].text) {
   const body = es.map(e => (e => { const t = e.text.replace(/^↳ /, '').split(' ')[0];
-    return `<div class="faint mono row" style="font-size:12px;gap:6px">${TICON[t] ? icon(TICON[t]) : icon('term')}<span style="overflow-wrap:anywhere;min-width:0">${esc(e.text)}</span></div>`; })(e) + (d => {
+    return `<div class="faint mono row" style="font-size:var(--fs-sm);gap:6px">${TICON[t] ? icon(TICON[t]) : icon('term')}<span style="overflow-wrap:anywhere;min-width:0">${esc(e.text)}</span></div>`; })(e) + (d => {
     if ('old_string' in d) return diff(d.old_string, d.new_string);
     if (Array.isArray(d.edits)) return d.edits.map(x => diff(x.old_string, x.new_string)).join('');
     if (typeof d.content === 'string') return diff('', d.content);
@@ -620,8 +620,8 @@ async function repOpen(rid, tb = 'done') {
     : tb === 'fail' ? bad.map((o, k) => { const m = missOf(o.err); return `<div class="rfail">${icon('warn')}<div class="grow" style="min-width:0"><code>${esc((o.cmd || o.text).split('\n')[0])}</code>
         <pre class="diff errout">${esc(o.err.trim().split('\n').slice(-6).join('\n'))}</pre><div class="row" style="gap:6px;justify-content:flex-end;margin-top:10px">${m ? `<button class="btn sm primary" data-fix="${k}">${esc(m.label)}</button>` : ''}<button class="btn sm" data-ask="${k}">${icon('chat')}Ask Clauracle to fix</button></div></div></div>`; }).join('') || `<p class="dim">${icon('check')} Nothing failed.</p>`
     : `<div class="rtl">${[...r.segs.map(s => [s.ts, `<div class="rstep"><small class="mono faint">${tm(s.ts)}</small><i></i><div class="grow" style="min-width:0"><b>${esc(s.title)}</b>
-        <div class="faint" style="font-size:12px">${s.n} steps | ${s.files} files${s.closed.map(n => ` | <span class="pill dim">closed #${n}</span>`).join('')}${s.filed.map(n => ` | <span class="pill dim">filed #${n}</span>`).join('')}</div></div><small>${dur(s.ms)}</small></div>`]),
-        ...(r.notes || []).map(n => [n.ts, `<div class="rstep"><small class="mono faint">${tm(n.ts)}</small><i></i><span class="grow dim" style="font-size:12px">${esc(n.text)}</span></div>`])] /* #363 status notes */
+        <div class="faint" style="font-size:var(--fs-sm)">${s.n} steps | ${s.files} files${s.closed.map(n => ` | <span class="pill dim">closed #${n}</span>`).join('')}${s.filed.map(n => ` | <span class="pill dim">filed #${n}</span>`).join('')}</div></div><small>${dur(s.ms)}</small></div>`]),
+        ...(r.notes || []).map(n => [n.ts, `<div class="rstep"><small class="mono faint">${tm(n.ts)}</small><i></i><span class="grow dim" style="font-size:var(--fs-sm)">${esc(n.text)}</span></div>`])] /* #363 status notes */
         .sort((a, b) => Date.parse(a[0]) - Date.parse(b[0])).map(x => x[1]).join('')}
         <div class="rstep tot"><small class="mono faint">${tm(r.t1)}</small><i></i><b class="grow">Done</b><b>${dur(r.ms)}</b></div></div>`;
   const tabs = [['done', 'check', 'Completed', ok.length], ['fail', 'warn', 'Failed', bad.length], ['tl', 'clock', 'Timeline', '']];

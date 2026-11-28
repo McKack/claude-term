@@ -102,7 +102,7 @@ function projectsPage() {
   const items = kind => cxList(kind, 'project:' + p.id, p);
   setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
   return root + `<div class="split"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
-    <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:17px;font-weight:600" class="grow"></div>
+    <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
     <small class="dim sel mono">${esc(p.path)}</small><div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"></div>
     ${projSteps(p)}
     ${fold('p-acct', 'Accounts' + infoI('This project picks its own accounts: click a card to assign it. Click a GitHub, Google or developer card again to unassign it; the AI account is always one of the AI cards.'), projAccts(p),
@@ -186,8 +186,8 @@ async function organize(dir) {
   const l = (await call('scan_folder', {dir}).catch(() => [])).filter(x => !x.placed);
   if (!l.length) { await say('Everything there is already in place.'); return openSettings('projects'); }
   dlg(`<h2>Organize${infoI('GitHub repos go to <owner>/<repo>, the rest to local/. Untick what stays.')}</h2>
-    <div class="box" style="max-height:50vh;overflow:auto">${l.map((x, i) => `<label class="check"><input type="checkbox" value="${i}" checked><span class="grow mono" style="font-size:12px">${esc(x.path)}${x.project ? ' <span class="pill">active</span>' : ''}<small class="dim" style="display:block">→ ${esc(x.target)}</small></span></label>`).join('')}</div>
-    <p id="orgMsg" class="err" style="font-size:13px"></p><div class="btns"><button class="btn ghost" onclick="openSettings('projects')">Cancel</button><button class="btn primary" id="orgGo">Move</button></div>`);
+    <div class="box" style="max-height:50vh;overflow:auto">${l.map((x, i) => `<label class="check"><input type="checkbox" value="${i}" checked><span class="grow mono" style="font-size:var(--fs-sm)">${esc(x.path)}${x.project ? ' <span class="pill">active</span>' : ''}<small class="dim" style="display:block">→ ${esc(x.target)}</small></span></label>`).join('')}</div>
+    <p id="orgMsg" class="err" style="font-size:var(--fs)"></p><div class="btns"><button class="btn ghost" onclick="openSettings('projects')">Cancel</button><button class="btn primary" id="orgGo">Move</button></div>`);
   $('orgGo').onclick = async () => {
     const pick = [...document.querySelectorAll('#dlg input[type=checkbox]:checked')].map(c => l[+c.value]), errs = [];
     $('orgGo').disabled = true;

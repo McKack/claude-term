@@ -205,7 +205,7 @@ function macHtml() {
     ${t?.ok ? (t.xcode ? chk('Xcode tools', t.xcode) : optRow('Xcode tools', "Opens Apple's installer on the Mac: click Install there, then Test again", `<button class="btn sm" onclick="macXcode(this)">${icon('apple')}Install</button>`)) + chk('Rust', t.rust, 'Set up installs it') + chk('Node.js', t.node, 'Set up installs it')
       + optRow('5. Build tools', MACS.ok ? '<span class="ok">Ready: Node.js, Rust + both Mac targets</span>' : 'Installs what is missing (Homebrew node, rustup, Apple silicon + Intel targets). Safe to rerun.',
         `<button class="btn sm" onclick="macSetup()" ${MACS.busy ? 'disabled' : ''}>${MACS.busy ? '<span class="spin"></span>Installing…' : icon('hammer') + 'Set up'}</button>`)
-      + (MACS.lines.length ? `<div id="mac-log" class="mono dim" style="font-size:12px;max-height:10em;overflow:auto;white-space:pre-wrap;margin:4px 0">${MACS.lines.map(macLn).join('')}</div>` : '') : ''}</div>`;
+      + (MACS.lines.length ? `<div id="mac-log" class="mono dim" style="font-size:var(--fs-sm);max-height:10em;overflow:auto;white-space:pre-wrap;margin:4px 0">${MACS.lines.map(macLn).join('')}</div>` : '') : ''}</div>`;
 }
 /* #148 Set up = store::mac_setup over ssh; lines stream in via event mac_setup (STEP/WARN/ERR prefixes styled), re-tests at end. */
 const MACS = {busy: false, ok: false, lines: []};
@@ -394,7 +394,7 @@ function youHtml() {
   return fold('a-you', 'You' + infoI('Optional. The nickname labels your own messages in the chat. Clauracle reads interests and preferences only when a choice depends on your taste.'), `<div class="you">    <div class="grid2"><span>Nickname</span><input value="${esc(y.nick || '')}" placeholder="${esc(P()?.gh || 'e.g. Kim')} (default: your GitHub name)" onchange="you({nick: this.value})">
       <span>Interests</span><div><input placeholder="Search or add your own (Enter)" style="width:100%;margin-bottom:6px" oninput="youFind(this)" onkeydown="if (event.key === 'Enter' && this.value.trim()) youTag(this.value.trim())">
         <div class="chips">${all.map(t => `<span class="pill${tags.includes(t) ? ' on' : ''}" onclick="youTag(${esc(JSON.stringify(t))})">${esc(t)}</span>`).join('')}</div></div>
-      <span>Preferences</span><textarea style="width:100%;min-height:60px;font-size:13px" placeholder="e.g. TypeScript over JS, short answers, explain like I'm new to Rust, dark UIs" onchange="you({prefs: this.value})">${esc(y.prefs || '')}</textarea>
+      <span>Preferences</span><textarea style="width:100%;min-height:60px;font-size:var(--fs)" placeholder="e.g. TypeScript over JS, short answers, explain like I'm new to Rust, dark UIs" onchange="you({prefs: this.value})">${esc(y.prefs || '')}</textarea>
     </div></div>`, [y.nick, tags.length && tags.length + ' interests', y.prefs && 'preferences'].filter(Boolean).join(' | ') || 'optional', '', false);
 }
 /* #257 Accounts 1-2-3 while setup is missing (AI login + GitHub); step 3 (You) optional → never keeps it up */
@@ -450,7 +450,7 @@ function aiPage() {
       `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
       new Set(ghUsers).size + (GACC || []).length + (S.devs || []).length || '', `<button class="ib" title="Add an account" onclick="event.preventDefault(); otherAdd(this)">${icon('plus')}</button>`, true)}
     ${fold('a-habits', 'How you work' + infoI('What you usually make and where it goes. Decides which accounts onboarding asks for, and pre-fills new projects.'), habitsHtml(), '', '', false)}
-    ${fold('a-lessons', 'Lessons' + infoI('Never-again rules, one per line. Every session in every project gets them.'), `    <textarea id="lessons" class="mono" style="width:100%;min-height:90px;font-size:12px" placeholder="e.g. tauri build: cargo on PATH same cmd, else 'cargo metadata' fails"
+    ${fold('a-lessons', 'Lessons' + infoI('Never-again rules, one per line. Every session in every project gets them.'), `    <textarea id="lessons" class="mono" style="width:100%;min-height:90px;font-size:var(--fs-sm)" placeholder="e.g. tauri build: cargo on PATH same cmd, else 'cargo metadata' fails"
       onchange="call('set_lessons', {lessons: this.value.split('\\n')}).then(refresh)">${esc((S.lessons || []).join('\n'))}</textarea>`, (S.lessons || []).filter(Boolean).length || '', '', false)}`;
 }
 const limitsOf = id => S.accounts.find(a => a.id === id).limits;
@@ -567,7 +567,7 @@ async function devDlg(kind, id = '', use = '') { // use = project id that takes 
       ${s.how ? `<div class="under">${s.how}</div>` : ''}${s.url ? `<div class="btnrow"><button class="btn sm" data-url="${esc(s.url)}">${icon('globe')}Open ${esc(new URL(s.url).host.replace(/^www\./, ''))}</button></div>` : ''}
       ${s.x ? `<div class="btnrow">${s.x()}</div>` : ''}${(s.keys || []).map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}
       ${s.check ? `<div class="btnrow"><button class="btn sm" onclick="devCheck(this)">${icon('check')}Check it works</button></div>` : ''}</li>`).join('')}</ol>
-    <p id="dkWait" class="dim" style="font-size:13px"></p><p id="dkMsg" class="err" style="font-size:13px"></p>
+    <p id="dkWait" class="dim" style="font-size:var(--fs)"></p><p id="dkMsg" class="err" style="font-size:var(--fs)"></p>
     <div class="btns">${S.projects.length ? `<button class="btn ghost" title="Fill the fields from a project's .env" onclick="devFrom(this, '${kind}')">${icon('copy')}From a project…</button>` : ''}<button class="btn ghost" title="Fill the fields from a .env file, like a login file another tool saved" onclick="devFile('${kind}')">${icon('folder')}From a file…</button><span class="grow"></span>
       <button class="btn ghost" onclick="$('dlg2').close()">Cancel</button><button class="btn primary" onclick="devSave('${kind}', $('dlg2').dataset.id, '${esc(use)}')">Save</button></div></div>`;
   dl.dataset.id = id; dl.dataset.kind = kind; dlgShell(dl.firstElementChild); devTick(); dl.showModal(); $('dkName').focus();
@@ -860,7 +860,7 @@ function presetItems() {
 function presetSave(name) {
   if (typeof name === 'string') { MYPRE[name] = Object.fromEntries(PRESET_KEYS.map(k => [k, LOOK[k]])); savePre(); return setLook({preset: name}); }
   dlg(`<h2>Save preset</h2><input id="preName" style="width:100%" placeholder="Name" onkeydown="if(event.key==='Enter')preOk()">
-    <p id="preMsg" class="err" style="font-size:13px"></p><div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" onclick="preOk()">Save</button></div>`);
+    <p id="preMsg" class="err" style="font-size:var(--fs)"></p><div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" onclick="preOk()">Save</button></div>`);
   $('preName').focus();
 }
 function preOk() { const n = $('preName').value.trim();
@@ -944,7 +944,7 @@ async function csLoad(scope = CS.scope) {
       onkeydown="if (event.key === 'Enter' && this.value.trim()) csAdd('${k}', this.value.trim())"><button class="ib" title="Add" onclick="const v = this.previousElementSibling.value.trim(); if (v) csAdd('${k}', v)">${icon('plus')}</button></div>`);
   const env = Object.entries(j?.env || {});
   el.innerHTML = sec('Claude Code settings' + infoI('Claude Code settings for permissions and environment.'), `<div class="row"><select class="grow" onchange="csLoad(this.value)">${options(sc, scope)}</select></div>
-    <p class="faint mono" style="font-size:12px">${esc(CS.path)}</p>`) + `
+    <p class="faint mono" style="font-size:var(--fs-sm)">${esc(CS.path)}</p>`) + `
     ${j ? sec('Default permission mode', `<select onchange="csEdit(j => this.value ? j.permissions.defaultMode = this.value : delete j.permissions.defaultMode)">${options({'': 'Not set', default: 'Ask', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto (classifier)', dontAsk: "Don't ask (deny unless allowed)", bypassPermissions: 'Bypass (no checks)'}, perm.defaultMode || '')}</select>`)
       + ['allow', 'ask', 'deny'].map(list).join('')
       + sec('Environment variables', `<div class="box">${env.map(([k, v]) => optRow(`<span class="mono">${esc(k)}</span>`, '', `<input class="mono" value="${esc(String(v))}" onchange="csEdit(j => j.env['${esc(k)}'] = this.value)"><button class="ib" title="Remove" onclick="csEdit(j => delete j.env['${esc(k)}'])">${icon('trash')}</button>`)).join('') || '<p class="hint">None yet: add one below.</p>'}</div>

@@ -64,7 +64,7 @@ async function devPub() { // public key of the project's server login, for the h
 }
 function keyInstall() {
   dlgTop(`<h2>Install the deploy key${infoI('Logs in once with the server password to add the key. The password is not saved.')}</h2>
-    ${field('Password', `<input id="kiPw" type="password" onkeydown="event.key=='Enter'&&keyInstallGo()">`)}<p id="kiMsg" class="err" style="font-size:13px"></p>
+    ${field('Password', `<input id="kiPw" type="password" onkeydown="event.key=='Enter'&&keyInstallGo()">`)}<p id="kiMsg" class="err" style="font-size:var(--fs)"></p>
     <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button id="kiBtn" class="btn primary" onclick="keyInstallGo()">Install</button></div>`);
   $('kiPw').focus();
 }
@@ -277,7 +277,7 @@ function bundleEdit() {
   dlgTop(`<h2>Bundle ID${infoI("Your app's ID at Apple. Changing it after the first release makes it a different app.")}</h2>
     ${field('ID', `<input id="bidIn" class="mono" value="${esc(v)}" oninput="bidPrev()">`)}
     ${b.suggest && b.suggest !== v ? `<div class="btnrow"><button class="btn sm ghost" onclick="$('bidIn').value='${esc(b.suggest)}';bidPrev()">Use ${esc(b.suggest)}</button></div>` : ''}
-    <p id="bidMsg" class="dim" style="font-size:13px"></p>
+    <p id="bidMsg" class="dim" style="font-size:var(--fs)"></p>
     <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" id="bidSave" onclick="bundleSave()">Save</button></div>`);
   bidPrev(); $('bidIn').focus();
 }
@@ -308,7 +308,7 @@ function fillKeys(id, only) {
     <div class="sc" style="border:0;padding:0;background:none">${miss.map(k => field(`<span class="mono">${k}</span>`, /KEY$|JSON/.test(k) && /PRIVATE|JSON/.test(k)
       ? `<textarea data-k="${k}" rows="3" class="mono"></textarea>` : `<input data-k="${k}" class="mono">`)).join('')}
     ${field('File', `<select id="fkFile">${options(Object.fromEntries((files.length ? files : ['.env']).map(f => [f, f])), files[0] || '.env')}</select>`)}</div>
-    <p id="fkMsg" class="err" style="font-size:13px"></p>
+    <p id="fkMsg" class="err" style="font-size:var(--fs)"></p>
     <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" onclick="saveKeys()">Save</button></div>`);
   topDlg().querySelector('[data-k]')?.focus();
 }
@@ -342,7 +342,7 @@ async function drawCloud() {
       sw(on.has(api), `gDo('api', '${api}', this.checked, this)`))).join('')}</div></div>
     <div class="fl"><span>Sign in with Google${infoI('Set up the consent screen and a client in Google, then fill in the keys below.')}</span></div>
     <div class="btnrow"><button class="btn sm" data-url="${con('auth/overview')}">Consent screen</button><button class="btn sm" data-url="${con('auth/clients')}">Clients</button><button class="btn sm" data-url="${con('home/dashboard')}">Console</button></div>` : '')
-    + `<p id="gMsg" class="${err ? 'err' : 'hint'}" style="font-size:13px;margin:0">${esc(err || '')}</p>`;
+    + `<p id="gMsg" class="${err ? 'err' : 'hint'}" style="font-size:var(--fs);margin:0">${esc(err || '')}</p>`;
 }
 async function gDo(action, arg, on, el) {
   if (!arg) return;

@@ -36,11 +36,11 @@ function licDeps(c, pid) {
   const d = c.deps, by = {}, row = x => `<span style="display:block">${esc(x.n)} ${esc(x.v)} <span class="dim">${esc(x.l || 'no license stated')} | ${x.e}${x.d ? '' : ', indirect'}</span></span>`;
   d.forEach(x => by[x.l || '?'] = (by[x.l || '?'] || 0) + 1);
   const grp = ['bad', 'unk', 'note'].map(s => [s, d.filter(x => x.s === s)]).filter(g => g[1].length);
-  return `<p class="dim" style="margin:4px 0;font-size:13px">${d.length ? `${d.length} libraries (Rust + npm), ${d.length - grp.reduce((n, g) => n + (g[0] === 'note' ? 0 : g[1].length), 0)} fine` : 'No Rust or npm libraries found (other ecosystems aren’t scanned yet)'}
+  return `<p class="dim" style="margin:4px 0;font-size:var(--fs)">${d.length ? `${d.length} libraries (Rust + npm), ${d.length - grp.reduce((n, g) => n + (g[0] === 'note' ? 0 : g[1].length), 0)} fine` : 'No Rust or npm libraries found (other ecosystems aren’t scanned yet)'}
     <button class="ib" title="Check again" onclick="licScan('${pid}', this)">${icon('loop')}</button></p>
-    ${grp.map(([s, l]) => `<div style="margin:6px 0;font-size:13px"><b class="${s === 'bad' ? 'err' : ''}">${LICS_T[s]} (${l.length})</b>${l.slice(0, 30).map(row).join('')}${l.length > 30 ? `<span class="dim">+${l.length - 30} more</span>` : ''}</div>`).join('')}
-    ${c.credits_miss?.length ? `<div style="margin:6px 0;font-size:13px"><b>Not credited in CREDITS.md (${c.credits_miss.length})</b><span style="display:block" class="dim">${esc(c.credits_miss.join(', '))}</span>
-      <button class="btn sm" style="margin-top:4px" onclick="licCredits('${pid}', this)">${icon('plus')}Add them to CREDITS.md</button></div>` : d.length ? '<p class="dim" style="margin:4px 0;font-size:13px">Every direct library is credited in CREDITS.md.</p>' : ''}
+    ${grp.map(([s, l]) => `<div style="margin:6px 0;font-size:var(--fs)"><b class="${s === 'bad' ? 'err' : ''}">${LICS_T[s]} (${l.length})</b>${l.slice(0, 30).map(row).join('')}${l.length > 30 ? `<span class="dim">+${l.length - 30} more</span>` : ''}</div>`).join('')}
+    ${c.credits_miss?.length ? `<div style="margin:6px 0;font-size:var(--fs)"><b>Not credited in CREDITS.md (${c.credits_miss.length})</b><span style="display:block" class="dim">${esc(c.credits_miss.join(', '))}</span>
+      <button class="btn sm" style="margin-top:4px" onclick="licCredits('${pid}', this)">${icon('plus')}Add them to CREDITS.md</button></div>` : d.length ? '<p class="dim" style="margin:4px 0;font-size:var(--fs)">Every direct library is credited in CREDITS.md.</p>' : ''}
     <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([l, n]) => `<span class="pill dim">${esc(l)} ${n}</span>`).join('')}</div>`;
 }
 const licOkDeps = c => !c.deps || !c.deps.some(x => x.s === 'bad' || x.s === 'unk') && !c.credits_miss?.length;
@@ -52,7 +52,7 @@ async function licScan(pid, b) { if (b) b.disabled = true;
 async function licCredits(pid, b) { b.disabled = true;
   const n = await call('lic_credits', {pid}).catch(e => (toast(String(e), 'err'), -1));
   if (n > 0) toast(`Added ${n} ${n === 1 ? 'library' : 'libraries'} to CREDITS.md`, 'ok'); licScan(pid); }
-const licInfo = id => LICINFO[id] ? `<p class="dim" style="margin:8px 0 0;font-size:13px"><b>${LICINFO[id][0]}.</b> ${LICINFO[id][1]}</p>` : '';
+const licInfo = id => LICINFO[id] ? `<p class="dim" style="margin:8px 0 0;font-size:var(--fs)"><b>${LICINFO[id][0]}.</b> ${LICINFO[id][1]}</p>` : '';
 // #348 Help me choose: yes/no tree, node = [question, yes → node|license id, no → …]; pure code, no AI
 const LICQ = {open: ['Should others be allowed to use, copy or change this code?', 'pd', 'Proprietary'],
   pd: ['Give it away with no conditions at all (not even credit)?', 'Unlicense', 'share'],
@@ -359,7 +359,7 @@ const tgtHtml = p => { const t = p.targets || [];
   return stHead('Target platforms', t.length ? `<span class="pill dim">${t.filter(id => tgtReady(p, id)).length}/${t.length}</span>` : '') + ((t.length ? '' : '<p class="hint">Not picked yet: tap what this project ships to.</p>')
     + TGT.map(([gi, g, xs]) => `<div class="row tgtrow" style="gap:8px;margin-bottom:6px"><span class="dim" data-tip="${g}">${icon(gi)}</span><span class="seg">${xs.map(([id, ic, n, d]) => { const w = tgtWhy(p, id), on = t.includes(id);
       return `<button class="${on ? 'on' : ''}" ${w ? 'style="opacity:.4"' : ''} data-tip="${esc(w ? w[0] + (on ? ', click to unpick' : ', click to fix') : d)}" onclick="${w && !on ? esc(w[1]) : `tgtFlip('${id}')`}">${icon(ic)}${n}</button>`; }).join('')}</span></div>`).join('')
-    + (t.some(id => !tgtReady(p, id)) ? `<p style="margin:4px 0 6px;font-size:13px">${icon('info')} Not ready, Release is blocked till fixed or unpicked: ${t.filter(id => !tgtReady(p, id)).map(tgtName).join(', ')} (hover for why)</p>` : '')
+    + (t.some(id => !tgtReady(p, id)) ? `<p style="margin:4px 0 6px;font-size:var(--fs)">${icon('info')} Not ready, Release is blocked till fixed or unpicked: ${t.filter(id => !tgtReady(p, id)).map(tgtName).join(', ')} (hover for why)</p>` : '')
     + '<small class="dim">* optional for Alpha and Beta; Release candidate and up need it (Services)</small>');
 };
 /* #128 Actions minutes this month (owner's billing report, 10-min cache). No `user` scope → one-click re-login adding it.
@@ -377,11 +377,11 @@ const actHtml = () => { const a = ACTU[cur]?.v, c = RELC[cur]?.c; if (!S.ci_buil
   const lim = /spending limit|billing|payment|budget/i.test(c?.ci?.why || ''), link = (t, u) => `<a data-url="${esc(u)}" style="cursor:pointer">${t}</a>`;
   const body = a.err ? `<small class="dim">${esc(a.err)}</small>`
     : a.scope ? `<p class="hint">Seeing ${a.org ? `${esc(a.owner)}'s` : 'your'} Actions minutes needs ${a.org ? 'org admin rights and ' : ''}the GitHub <b>user</b> permission. Sign in again as <b>${esc(P().gh)}</b> to add it.</p>
-        <button class="btn" onclick="actScope()">${icon('gh')}Grant usage access</button> <span id="ghMsg" class="dim" style="font-size:13px"></span>`
-    : (u => { const inc = ACTINC[a.plan]; return `<p style="margin:0 0 4px;font-size:13px"><b>${Math.round(u.min).toLocaleString()}</b> min this month${inc ? ` | ${inc.toLocaleString()} included (${esc(a.plan)})` : ''}${u.net > 0 ? ` | <b>billed $${u.net.toFixed(2)}</b>` : ''}</p>`
+        <button class="btn" onclick="actScope()">${icon('gh')}Grant usage access</button> <span id="ghMsg" class="dim" style="font-size:var(--fs)"></span>`
+    : (u => { const inc = ACTINC[a.plan]; return `<p style="margin:0 0 4px;font-size:var(--fs)"><b>${Math.round(u.min).toLocaleString()}</b> min this month${inc ? ` | ${inc.toLocaleString()} included (${esc(a.plan)})` : ''}${u.net > 0 ? ` | <b>billed $${u.net.toFixed(2)}</b>` : ''}</p>`
         + (Object.keys(u.sku).length ? `<small class="dim">${Object.entries(u.sku).map(([k, m]) => `${esc(k)} ${Math.round(m)}`).join(' | ')} | macOS counts 10×, Windows 2×</small>` : ''); })(a.u);
-  return fold('p-actions', 'GitHub Actions', (lim ? `<p class="err" style="margin:0 0 6px;font-size:13px">${icon('info')} Limit reached: ${esc(c.ci.why)}${c.ci.bill ? ' | ' + link('Fix billing', c.ci.bill) : ''}</p>` : '') + body
-    + (bill ? `<div style="margin-top:6px;font-size:13px">${link('Usage', bill + '/usage')} | ${link('Spending limit', bill + '/budgets')}</div>` : ''), lim ? 1 : 0,
+  return fold('p-actions', 'GitHub Actions', (lim ? `<p class="err" style="margin:0 0 6px;font-size:var(--fs)">${icon('info')} Limit reached: ${esc(c.ci.why)}${c.ci.bill ? ' | ' + link('Fix billing', c.ci.bill) : ''}</p>` : '') + body
+    + (bill ? `<div style="margin-top:6px;font-size:var(--fs)">${link('Usage', bill + '/usage')} | ${link('Spending limit', bill + '/budgets')}</div>` : ''), lim ? 1 : 0,
     lim ? '<span class="pill err">limit</span>' : '');
 };
 async function tgtFlip(id) {
@@ -492,7 +492,7 @@ function drawGh(g, busy) {
   if (qDragging) return; // #193 a rebuild mid-drag orphans Sortable's row/clone
   $('rhead').lastChild?.classList.toggle('upd', !!busy); // the tab menu (Refresh) pulses while fetching
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
-    <div class="row dim" style="font-size:12px"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
+    <div class="row dim" style="font-size:var(--fs-sm)"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
   if (tab === 'gh') { box.innerHTML = taskHead(g) + '<div id="atp"></div>' + `<div id="tasksBox">${tasksHtml()}</div>`; return drawAtp(); } // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills #atp
   box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
@@ -531,7 +531,7 @@ function changesSec(s) {
   const f = s.files || [];
   if (!f.length && !s.ahead) return fold('changes', 'Changes', empty('Everything is committed and pushed'));
   return fold('changes', 'Changes', (f.length ? `<div class="keys">${f.map(x => `<div><span>${esc(x)}</span></div>`).join('')}</div>` : '')
-    + (s.ahead ? `<p class="faint" style="margin:0;font-size:12.5px">${s.ahead} commit${s.ahead > 1 ? 's' : ''} not on GitHub yet: pushed when the turn ends.</p>` : ''),
+    + (s.ahead ? `<p class="faint" style="margin:0;font-size:var(--fs-sm)">${s.ahead} commit${s.ahead > 1 ? 's' : ''} not on GitHub yet: pushed when the turn ends.</p>` : ''),
     f.length || (s.ahead ? `${s.ahead}↑` : 0));
 }
 const mb = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' kB';

@@ -140,7 +140,7 @@ const addItems = () => [{icon: 'plus', label: 'New project', hint: 'Local for no
   {icon: 'folder', label: 'Open folder', run: addProject}, {icon: 'gh', label: 'Clone from GitHub', run: openClone}];
 function newLocal() {
   dlg(`<h2>New project${infoI('A folder in ' + S.projects_dir + '/local, only on this computer. Publish it to GitHub any time from the GitHub tab.')}</h2>
-    <input id="nlName" style="width:100%" placeholder="Name" onkeydown="if(event.key==='Enter')makeLocal()"><p id="nlMsg" class="err" style="font-size:13px"></p>
+    <input id="nlName" style="width:100%" placeholder="Name" onkeydown="if(event.key==='Enter')makeLocal()"><p id="nlMsg" class="err" style="font-size:var(--fs)"></p>
     <div class="btns"><button class="btn ghost" onclick="closeDlg()">Cancel</button><button class="btn primary" onclick="makeLocal()">Create</button></div>`);
   $('nlName').focus();
 }

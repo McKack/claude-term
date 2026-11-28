@@ -10,7 +10,7 @@ async function openClone() {
   const draw = () => { const f = $('cloneFilter').value.trim(), fl = f.toLowerCase();
     const list = repos.filter(r => r.nameWithOwner.toLowerCase().includes(fl)).slice(0, 100);
     if (f.includes('/') && !list.some(r => r.nameWithOwner.toLowerCase() === fl)) list.unshift({nameWithOwner: f});
-    $('repoList').innerHTML = list.map(r => `<div class="item"><a onclick="pickRepo('${esc(r.nameWithOwner)}', '${esc(r.branch || '')}')">${esc(r.nameWithOwner)}</a><div class="dim" style="font-size:12px">${esc(r.description)}</div></div>`).join('') || 'No repos here. Type owner/repo to clone any repo.'; };
+    $('repoList').innerHTML = list.map(r => `<div class="item"><a onclick="pickRepo('${esc(r.nameWithOwner)}', '${esc(r.branch || '')}')">${esc(r.nameWithOwner)}</a><div class="dim" style="font-size:var(--fs-sm)">${esc(r.description)}</div></div>`).join('') || 'No repos here. Type owner/repo to clone any repo.'; };
   const load = async () => { const u = $('cloneUser').value; $('repoList').innerHTML = skel(...Array(8).fill('b100')); repos = REPOS[u] ||= await call('gh_repos', {user: u}) || []; draw(); };
   $('cloneUser').onchange = load; $('cloneFilter').oninput = draw; cloneBack = draw; load();
 }
@@ -343,7 +343,7 @@ function drawRails() {
       + (p ? `<div class="tile on" title="${esc(p.name)} (open)">${initials(p.name)}<span class="dot ${dotOf(p)}"></span></div>`
         + recentFiles().slice(0, 5).map(f => `<button class="ib" title="${esc(f)}" data-p="${esc(f)}" onclick="previewFile(this.dataset.p)">${ftIcon(f)}</button>`).join('') + '<i class="rsep"></i>' : '') // #291 = Code tab's "Recently worked on"; redrawn per tool entry
       + recent().filter(x => x.id !== cur).map(x => `<div class="tile" title="${esc(x.name)}" onclick="openProject('${x.id}')">${initials(x.name)}<span class="dot ${dotOf(x)}"></span>
-          ${x.questions.length ? '<span class="pill" style="position:absolute;top:-6px;right:-8px;padding:0 4px;font-size:10px">' + x.questions.length + '</span>' : ''}</div>`).join('')
+          ${x.questions.length ? '<span class="pill" style="position:absolute;top:-6px;right:-8px;padding:0 4px;font-size:var(--fs-xs)">' + x.questions.length + '</span>' : ''}</div>`).join('')
       + `<span class="grow"></span><button class="ib racct" title="Clauracle menu: search, tabs, settings" onclick="startMenu($('acctBtn'))">${(() => { const a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0]; return p?.gh ? avGh(p.gh) : a ? avAI(a) : icon('user'); })()}<span class="sdot">${icon('search')}</span></button>`; /* #305 profile pic (project's GitHub, else AI account = drawAcct's pick) + search dot */
     railHide();
   }

@@ -146,7 +146,7 @@ function runStep(p, n) {
   const act = q && !busy[cur] ? `<button class="btn sm" onclick="hiddenQs[cur] = false; qsOpen[cur] = true; drawLog()">Answer</button>`
     : '';
   return `<select class="qw" title="${esc(MODES[p.cont]?.[1] || '')}" onchange="setP({cont: this.value})">${Object.entries(MODES).map(([k, [l, h]]) => `<option value="${k}" title="${esc(h)}"${p.cont === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-    <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="grow faint" style="font-size:12.5px">${why}</span>${act}</div>`;
+    <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="grow faint" style="font-size:var(--fs-sm)">${why}</span>${act}</div>`;
 }
 const issuesRest = (then = '') => { const x = issueParts();
   return `<div class="tlist">${x.sug}${x.others}</div>${then}${x.wait ? `${stHead(`Waiting on you${infoI(WAIT_TIP)}`)}<div class="tlist">${x.wait}</div>` : ''}${x.add}`; };
@@ -250,7 +250,7 @@ function publishForm(p, users) {
     ${field('Account', `<select id="pubUser">${users.map(u => `<option ${u === def ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`)}
     ${field('Name', `<input id="pubName" value="${esc(p.name)}" placeholder="name or org/name">`)}
     <label class="chk"><input type="checkbox" id="pubPrivate" checked> Private repository</label>
-    <button class="btn primary block" onclick="publish(this)">${icon('gh')}Publish to GitHub</button><p id="pubMsg" class="dim" style="margin:0;font-size:13px"></p>`;
+    <button class="btn primary block" onclick="publish(this)">${icon('gh')}Publish to GitHub</button><p id="pubMsg" class="dim" style="margin:0;font-size:var(--fs)"></p>`;
 }
 async function publish(btn) {
   btn.disabled = true; $('pubMsg').textContent = 'Publishing…';
@@ -381,7 +381,7 @@ function recentFiles() {
 async function drawCode() {
   const file = codeAt[cur]?.file, box = $('rbody');
   if (!file) { const r = recentFiles();
-    box.innerHTML = r.length ? `<p class="faint" style="margin:0 0 6px 8px;font-size:12px">Recently worked on</p><div class="tree">${r.map(f => `<div data-p="${esc(f)}" title="${esc(f)}" onclick="previewFile(this.dataset.p, true)">${ftIcon(f)}${esc(f.split('/').pop())}<small class="faint">${esc(f.split('/').slice(0, -1).join('/'))}</small></div>`).join('')}</div>`
+    box.innerHTML = r.length ? `<p class="faint" style="margin:0 0 6px 8px;font-size:var(--fs-sm)">Recently worked on</p><div class="tree">${r.map(f => `<div data-p="${esc(f)}" title="${esc(f)}" onclick="previewFile(this.dataset.p, true)">${ftIcon(f)}${esc(f.split('/').pop())}<small class="faint">${esc(f.split('/').slice(0, -1).join('/'))}</small></div>`).join('')}</div>`
       : view === 'edit' ? empty('Ctrl+click a file on the left to open it here, next to the editor.', `<button class="btn sm" onclick="evNew()">${icon('plus')}New file</button>`)
       : empty('No file open', `<button class="btn sm" onclick="setSide('files')">${icon('folder')}Show files</button>`);
     if (UI.lc || UI.st !== 'files') { UI.lc = false; setSide('files'); } return; }
