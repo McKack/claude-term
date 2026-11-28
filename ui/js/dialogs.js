@@ -97,16 +97,17 @@ async function devPick(id) {
 }
 function projectsPage() {
   if (!P(mp)) mp = cur || S.projects[0]?.id;
-  const root = `<div class="grid2" style="grid-template-columns:120px 1fr;margin-top:0"><span>Projects folder</span><span class="row">
+  // folder settings fold away once known (fold remembers it), so the project list + pane below stand on their own
+  const root = fold('p-root', 'Where projects live', `<div class="grid2" style="grid-template-columns:120px 1fr;margin-top:0"><span>Projects folder</span><span class="row">
       <input class="grow mono" value="${esc(S.projects_dir)}" onchange="call('set_projects_dir', {dir:this.value.trim()}).then(refresh)"><button class="btn" onclick="pickRoot()">Choose…</button>
       <button class="btn" title="Sort folders into owner/repo and local/" onclick="menuAt(this, [{label: 'Organize the projects folder', run: () => organize('')}, {label: 'Scan another folder…', run: async () => { const d = await T.dialog.open({directory: true, title: 'Folder to organize'}); if (d) organize(d); }}])">${icon('brush')}Organize…</button></span>
       <span></span><small class="dim" style="margin-top:-6px">Clones go to <span class="mono">&lt;owner&gt;/&lt;repo&gt;</span> in here, new projects to <span class="mono">local/</span>.</small>
-</div>`;
+</div>`, '', '', true);
   if (!mp) return root + empty('No projects yet', startProj);
   const p = P(mp);
   const items = kind => cxList(kind, 'project:' + p.id, p);
   setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
-  return root + `<div class="split"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
+  return root + `<div class="split ptab"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
     <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
     <div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"><small class="dim sel mono grow">${esc(p.path)}</small></div>
     ${projSteps(p)}
