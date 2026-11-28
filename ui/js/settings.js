@@ -326,7 +326,8 @@ function agSave(pid, n, model, effort) {
   if (effort === '') delete e[n]; else if (effort != null) e[n] = effort;
   return call('update_project', {pid, changes: {agent_models: m, agent_effort: e}}).then(refresh).then(agRedraw); }
 function agPickCard(n, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n];
-  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : ['claude', 'Default', agDefL(n)];
+  const la = v.startsWith('acct:') && S.accounts.find(a => 'acct:' + a.id === v);
+  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : la ? [prov(la).i, 'Local', la.nick] : ['claude', 'Default', agDefL(n)];
   return acard(ic, esc(top), name + (ef ? ', ' + EFFORTS[ef] : ''),`onclick="agModelMenu(this, ${esc(JSON.stringify(n))}, false, '${pid}')"`).replace('class="idcard', 'class="idcard pick').replace(/<\/button>$/, icon('down') + '</button>'); }
 const agModelBtn = (g, pid) => agPickCard(agPlug(g) || g[0].name, pid);
 // the anchor's spot, kept: a re-render replaces the button, the menu reopens where it was
@@ -335,7 +336,9 @@ const anchorOf = b => { const r = b.getBoundingClientRect(); return {getBounding
 function agModelMenu(b, n, hot, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n] || '', tier = TIER[v] ? v : '';
   const save = (model, effort) => agSave(pid, n, model, effort);
   menuAt(b, [{icon: 'sparkle', label: 'Model', hint: TIER[tier] || agDefL(n), items: [{label: agDefL(n) + ' (default)', check: !tier, run: () => save('')},
-      ...Object.entries(TIER).filter(([k]) => k !== AGDEF[n]).map(([k, l]) => ({label: l, check: tier === k, run: () => save(k)}))]},
+      ...Object.entries(TIER).filter(([k]) => k !== AGDEF[n]).map(([k, l]) => ({label: l, check: tier === k, run: () => save(k)})),
+      // the Manager may also run on a model on this computer (falls back to Haiku when it fails)
+      ...(n === 'manager' ? S.accounts.filter(isLocal).flatMap((x, i) => [...(i ? [] : ['-']), {icon: prov(x).i, label: x.nick, hint: 'local', check: v === 'acct:' + x.id, run: () => save('acct:' + x.id)}]) : [])]},
     ...(n === 'manager' ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}])]); }
 /* One account/model picker: search, Recent (last 3 picks), then Accounts › (tiers on the session's own account first), Relays ›,
    Cloud › provider › its accounts + models scoring MINPICK or more, Local ›. Values: tier | acct:<id> | acct:<id>#<model> | relay:<name>.

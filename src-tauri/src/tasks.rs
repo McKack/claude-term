@@ -45,6 +45,53 @@ Message:
 {ask}")
 }
 
+/// Runs on this computer: a downloaded model (llama-server) or an Ollama model that isn't one of its cloud ones.
+fn is_local(a: &store::Account) -> bool {
+    a.provider == "local" || a.provider == "ollama" && !(a.model.ends_with(":cloud") || a.model.ends_with("-cloud"))
+}
+
+/// The Manager on a local model: one OpenAI-style chat call to llama-server (loaded on demand) or Ollama, no CLI.
+fn local_chat(app: &AppHandle, pid: &str, a: &store::Account, prompt: &str) -> R<String> {
+    let base = if a.provider == "local" { format!("{}/v1", crate::local::ensure_noting(app, pid, &a.model)?) }
+        else if a.base_url.is_empty() { "http://localhost:11434/v1".into() } else { a.base_url.trim_end_matches('/').to_string() };
+    chat_at(&base, &a.model, prompt)
+}
+
+fn chat_at(base: &str, model: &str, prompt: &str) -> R<String> {
+    // thinking off: llama-server reads chat_template_kwargs, Ollama reads think; each ignores the other
+    let body = json!({"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 400, "temperature": 0,
+        "chat_template_kwargs": {"enable_thinking": false}, "think": false});
+    let r = ureq::post(&format!("{base}/chat/completions")).timeout(std::time::Duration::from_secs(60)).send_string(&body.to_string())
+        .map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&r).map_err(|e| e.to_string())?;
+    Some(answer(v["choices"][0]["message"]["content"].as_str().unwrap_or(""))).filter(|t| !t.is_empty()).ok_or_else(|| "no answer".into())
+}
+
+/// A model's reply without reasoning it wrote inline (`<think>…</think>`).
+fn answer(t: &str) -> String { t.rsplit("</think>").next().unwrap_or(t).trim().to_string() }
+#[test]
+fn local_manager_bits() {
+    assert_eq!(answer("<think>hm\nok</think>\n\nTASK\nFix it"), "TASK\nFix it");
+    assert_eq!(answer(" REMARK "), "REMARK");
+    let a = |p: &str, m: &str| store::Account { provider: p.into(), model: m.into(), ..Default::default() };
+    assert!(is_local(&a("local", "qwen")) && is_local(&a("ollama", "llama3")) && !is_local(&a("ollama", "gpt-oss:120b-cloud")) && !is_local(&a("openrouter", "x")));
+}
+
+/// Real: the Manager prompt on a downloaded model. CLAURACLE_LOCAL_TEST = the models folder, CLAURACLE_LOCAL_MODEL = its id.
+#[test]
+#[ignore]
+fn local_manager_live() {
+    let d = std::path::PathBuf::from(std::env::var("CLAURACLE_LOCAL_TEST").expect("set CLAURACLE_LOCAL_TEST"));
+    let base = format!("{}/v1", crate::local::ensure_in(&d, &std::env::var("CLAURACLE_LOCAL_MODEL").unwrap_or("qwen3.5-9b".into()), &|_, _| {}).unwrap());
+    for (m, want) in [("thanks, that looks great", "remark"), ("why did the build fail last night?", "question"), ("the save button in settings does nothing, make it save the form", "task")] {
+        let t0 = std::time::Instant::now();
+        let s = chat_at(&base, "", &manager_prompt(m, true)).unwrap();
+        let (k, rest) = triage(s.trim_matches('`').trim());
+        eprintln!("{m:?} -> {k} | {:?} ({:.1}s)", rest.lines().next().unwrap_or(""), t0.elapsed().as_secs_f32());
+        assert_eq!(k, want);
+    }
+}
+
 /// The filed issue: the model's short title only. The user's exact words and images stay in the local ask file until the
 /// session that works the task writes a neutral description into the issue. No title (model down) = a placeholder, never raw words.
 pub(crate) fn ask_issue(title: Option<&str>, raw: &str) -> String {
@@ -113,18 +160,24 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
         let (st2, p2, raw) = (st.inner().clone(), p.clone(), arg.clone());
         let dir = store::home(); // = ~/.clauracle (joining again gives a missing dir, os error 267)
         let triaged = chat && imgs.is_empty() && may_triage(&arg); // a message with images, or a long one, is always a task
-        let model = { // The Manager (Settings > Agents) picks the model; the old "Message check" choice still counts until it is set
+        let (model, local) = { // The Manager (Settings > Agents) picks the model; the old "Message check" choice still counts until it is set
             let cfg = store::proj_cfg(&st.cfg.lock().unwrap(), &p);
-            match cfg.agent_models.get("manager") {
+            let pick = cfg.agent_models.get("manager");
+            let local = pick.and_then(|v| v.strip_prefix("acct:")).and_then(|id| cfg.accounts.iter().find(|a| a.id == id && is_local(a))).cloned();
+            (match pick {
                 Some(pick) => store::agent_model(pick),
                 None => Some(cfg.triage_model.trim().to_string()).filter(|m| !m.is_empty()),
-            }.unwrap_or_else(|| "haiku".into())
+            }.unwrap_or_else(|| "haiku".into()), local)
         };
         // #572 The Manager shows as working in the Agents tab while it checks (first words of the message, no secrets beyond what the user typed)
         let what: String = arg.split_whitespace().take(8).collect::<Vec<_>>().join(" ");
         claude::emit(&app, "manager", json!({"pid": pid, "doing": what}));
+        let (app2, pid2) = (app.clone(), pid.clone());
         let r = tauri::async_runtime::spawn_blocking(move || {
-            claude_pt(&st2, &p2, &["--model", &model], &dir, vec![], &manager_prompt(&raw, triaged), Some(std::time::Duration::from_secs(30)))
+            let prompt = manager_prompt(&raw, triaged);
+            // a local model that fails (not loaded, Ollama off) hands the call to Haiku: an ask is never held up by it
+            local.and_then(|a| local_chat(&app2, &pid2, &a, &prompt).ok()).map_or_else(
+                || claude_pt(&st2, &p2, &["--model", &model], &dir, vec![], &prompt, Some(std::time::Duration::from_secs(30))), Ok)
         }).await.map_err(|e| e.to_string())?;
         claude::emit(&app, "manager", json!({"pid": pid, "doing": null}));
         // A failure or an unclear reply counts as a task (placeholder title): an ask is never dropped.
