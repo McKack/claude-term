@@ -461,6 +461,7 @@ function entry(e) {
   if (view === 'chat' && e.kind === 'note' && e.ts) d.dataset.ts = tm(e.ts); // shown above via CSS ::before
   if (e.rid) d.dataset.rid = e.rid;
   if (view === 'chat' && e.act === 'pdf') { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${icon('pdf')}${esc(e.file.split(/[\\/]/).pop())}</button>`); d.lastElementChild.onclick = () => openPdf(e.file); }
+  if (view === 'chat' && e.fix?.label) { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${esc(e.fix.label)}</button>`); d.lastElementChild.onclick = () => fixGo(e.fix.url); }
   if (view === 'chat' && e.kind === 'note' && NOTEACT[e.act]) d.insertAdjacentHTML('beforeend', ` <button class="btn sm" onclick="${NOTEACT[e.act][1]}">${NOTEACT[e.act][0]}</button>`);
   if (view !== 'chat' && (e.kind === 'out' || e.kind === 'tool')) d.onclick = () => getSelection().isCollapsed && d.classList.toggle('open'); // #312 2-line clamp ⇄ full (selecting text ≠ toggle)
   if (view !== 'chat' && e.kind === 'claude' && e.cmd) d.insertAdjacentHTML('beforeend', cmdOpts(e.cmd, e.text)); // the term branch above sets plain text only: /command option buttons were missing

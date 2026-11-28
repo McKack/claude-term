@@ -92,6 +92,34 @@ function missCheck(pid, t) {
     toast(x.label + '…'); try { await call('fix_missing', {pid, kind: x.k, name: x.n, feat: x.f || null, pkg: x.pkg || null}); toast('Done: ' + x.label, 'ok'); DEPSC = null; }
     catch (e) { toast(String(e), 'err'); } }]);
 }
+/* Known service and platform errors in build output or tool results → a chat note saying what to do, with a button to the page that fixes it.
+   [pattern, what to do, button label, target]: target = https url, a function of the match giving one, 'settings:<page>', 'janitor', or '' (text only). */
+const FIXES = [
+  [/required agreement is missing or has expired|agreement (?:that )?has not been signed/i, 'Apple needs the account holder to accept an updated developer agreement, then build again.', 'Open Apple Developer', 'https://developer.apple.com/account'],
+  [/notar[\s\S]{0,300}?(?:HTTP status code: 401|Unable to authenticate|invalid credentials)/i, 'Apple refused the notarization sign-in: make a new app-specific password and update it in the Apple service.', 'Make an app-specific password', 'https://account.apple.com/account/manage'],
+  [/no identity found|certificate (?:has )?(?:expired|been revoked)|CSSMERR_TP_CERT_EXPIRED/i, 'The Apple signing certificate is missing or expired: make a new one and update the Apple service.', 'Open Certificates', 'https://developer.apple.com/account/resources/certificates/list'],
+  [/Xcode license|agree to the Xcode/i, 'Xcode needs its license accepted on the Mac: run "sudo xcodebuild -license accept" there once.', '', ''],
+  [/recent account payments have failed|spending limit needs to be increased|account is locked due to a billing issue/i, 'GitHub stopped Actions over billing: fix the payment or the spending limit.', 'Open GitHub billing', 'https://github.com/settings/billing'],
+  [/Bad credentials|HTTP 401: Requires authentication|try authenticating with:\s+gh auth login/i, 'The GitHub sign-in has expired: sign in again.', 'Open Accounts', 'settings:ai'],
+  [/(https:\/\/console\.(?:developers|cloud)\.google\.com\/apis\/(?:api\/|library\/)[^\s'")\]]+)/, 'A Google API this project uses is switched off: enable it, wait a minute, then try again.', 'Enable the API', m => m[1]],
+  [/BILLING_DISABLED|billing (?:account )?(?:is )?(?:not enabled|disabled)/i, 'Google Cloud billing is off for this project: turn it on.', 'Open Google Cloud billing', 'https://console.cloud.google.com/billing'],
+  [/Reauthentication failed|Please run:\s+\$? ?gcloud auth login/i, 'The Google Cloud sign-in has expired: sign in again.', 'Open Accounts', 'settings:ai'],
+  [/firebase login --reauth|have you run firebase login/i, 'The Firebase sign-in has expired: run "firebase login --reauth" or update the token in the Firebase service.', 'Open Firebase', 'https://console.firebase.google.com'],
+  [/The specified token is not valid|vercel[\s\S]{0,120}?(?:invalid token|not authorized)/i, 'The Vercel token is invalid or expired: make a new one and update the Vercel service.', 'Open Vercel tokens', 'https://vercel.com/account/tokens'],
+  [/netlify[\s\S]{0,120}?(?:Unauthorized|status 401)/i, 'The Netlify token is invalid or expired: make a new one and update the Netlify service.', 'Open Netlify tokens', 'https://app.netlify.com/user/applications#personal-access-tokens'],
+  [/Authentication error \[code: 10000\]|Invalid API Token/i, 'The Cloudflare API token is invalid or lacks a permission: make a new one and update the Cloudflare service.', 'Open Cloudflare tokens', 'https://dash.cloudflare.com/profile/api-tokens'],
+  [/supabase[\s\S]{0,120}?(?:Unauthorized|invalid access token)/i, 'The Supabase access token is invalid or expired: make a new one and update the Supabase service.', 'Open Supabase tokens', 'https://supabase.com/dashboard/account/tokens'],
+  [/Invalid API Key provided/i, 'Stripe refused the API key: copy the current one and update the Stripe service.', 'Open Stripe keys', 'https://dashboard.stripe.com/apikeys'],
+  [/SDK location not found|ANDROID_(?:HOME|SDK_ROOT)\b[\s\S]{0,60}?(?:not set|missing|invalid)/i, 'The Android SDK is missing: install Android Studio (it brings the SDK), then build again.', 'Get Android Studio', 'https://developer.android.com/studio'],
+  [/linker `link\.exe` not found|link\.exe.{0,40}not found/i, 'Rust needs the Microsoft C++ build tools on Windows: install them with the "Desktop development with C++" workload.', 'Get the build tools', 'https://visualstudio.microsoft.com/visual-cpp-build-tools/'],
+  [/target may not be installed|rustup target add ([\w-]+)/i, 'A Rust target is missing: run "rustup target add <target>" (the name is in the error), then build again.', '', ''],
+  [/No space left on device|There is not enough space on the disk|os error 112\b/i, 'The disk is full: free some space, then build again.', 'Run Storage Janitor', 'janitor'],
+  [/being used by another process|Access is denied\. \(os error 5\)/i, 'A file is locked, usually by the app you are building still running: close it and build again.', '', ''],
+];
+function fixOf(t) { for (const [re, text, label, to] of FIXES) { const m = re.exec(t || ''); if (m) return {text, label, url: typeof to === 'function' ? to(m) : to}; } return null; }
+const FIXED = new Set(); // ponytail: one note per fix per project per app run
+function fixCheck(pid, t) { const f = fixOf(t), key = f && pid + f.text; if (!f || FIXED.has(key)) return; FIXED.add(key); addEntry(pid, {kind: 'note', text: f.text, fix: f}); }
+const fixGo = u => u === 'janitor' ? janitorNow() : u.startsWith('settings:') ? openSettings(u.slice(9)) : T.opener.openUrl(u);
 // #218 opener toggles its card: light-dismiss fires on pointerdown, so the same click must not reopen it
 const SHUT = {}, reopen = k => Date.now() - (SHUT[k] || 0) < 400, shutOn = (card, k) => card.addEventListener('beforetoggle', e => e.newState === 'closed' && (SHUT[k] = Date.now())); /* #307 beforetoggle = sync; toggle is queued → ran after the click had already reopened */
 /* #283 Start menu: account row → morphs (clip-path) into the Clauracle menu; row stays put at its bottom.
