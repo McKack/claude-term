@@ -694,6 +694,7 @@ body.dragging { cursor:col-resize; user-select:none; } body.dragging iframe { po
 [data-dot] { position:relative; } [data-dot]::after { content:''; position:absolute; top:3px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--dotc, var(--accent)); box-shadow:0 0 0 2px var(--side); } [data-dot=pulse]::after { animation:pulse .8s ease-in-out infinite alternate; } /* #177 build running */
 .rsep { flex:none; width:60%; height:1px; margin:4px 0; background:var(--line); }
 #rbody { flex:1; overflow:auto; padding:12px 14px; }
+#atp .psub button:disabled { opacity:.4; cursor:default; } #atp .psub .pill { padding:0 5px; }
 #atp { display:flex; flex-direction:column; gap:5px; } #atp .fold .pill.dim { color:var(--text); } #atp:empty { display:none; } #atp .label { margin:6px 0 0; } #atp .sh .label { margin:0; } /* #269: fold titles in GitHub tab sank 6px */
 .atrow { display:flex; gap:8px; align-items:baseline; font-size:13px; } .atrow small { display:block; color:var(--faint); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* what an agent says, in a speech bubble under its name; hard corner top left like the chat log; at most two lines */
