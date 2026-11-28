@@ -446,7 +446,9 @@ function aiPage() {
       <small class="dim">${as.length} account${as.length === 1 ? '' : 's'}${r && as.length > 1 ? ', first with room is used' : ''}</small><span class="grow"></span>${r && !as.length ? `<button class="ib" title="Remove this empty relay" onclick="relayDrop(${i})">${icon('trash')}</button>` : ''}</div>
       <div class="accts rl" data-r="${r ? i : ''}">${as.map((a, k) => row(a, r && k + 1)).join('')}</div></div>`; }).join('');
   return acctSteps() + youHtml() + sec('AI accounts' + infoI('Accounts in one relay take over from each other when one hits its limit, in their order: the first one with room is used, and a backup hands back as soon as an account above it has room again. Add other providers or a model on this computer to a relay to use them as backups.' + (RLS.length ? ' Drag an account by its title to reorder it or move it to another relay.' : '')),
-    list, `<button class="btn sm" title="Add relay" onclick="relayAdd()">${icon('plus')}Relay</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
+    list + `<div class="grid2" style="grid-template-columns:120px 1fr">
+      <span>Models folder</span><span class="row"><input id="lmDir" class="grow mono" value="${esc(S.local_dir || '')}" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Choose…</button></span>
+      <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`, `<button class="btn sm" title="Add relay" onclick="relayAdd()">${icon('plus')}Relay</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
     + `${fold('a-gh', 'Other accounts' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
       `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
       new Set(ghUsers).size + (GACC || []).length + (S.devs || []).length || '', `<button class="ib" title="Add an account" onclick="event.preventDefault(); otherAdd(this)">${icon('plus')}</button>`, true)}
@@ -1065,7 +1067,7 @@ async function localList() {
     + r.models.map(m => `<div class="row" style="margin-top:4px"><span class="grow${m.fits ? '' : ' dim'}">${esc(m.name)} <small class="dim">${m.gb} GB${m.fits ? ` | score ${m.score}` : ` | needs ${m.need} GB memory`}${m.id === best ? ' | suggested' : ''}</small></span>
       <button class="btn${m.id === best ? ' primary' : ''}" data-lm onclick="localAdd('${m.id}')">${m.have ? 'Add' : 'Download'}</button></div>`).join('');
 }
-async function localDir(d) { d ??= await T.dialog.open({directory: true, title: 'Folder for local models'}); if (d == null) return; await call('local_dir_set', {dir: d}); await refresh(); if ($('pvLocal')) localList(); else if ($('lmDir')) openSettings('projects'); }
+async function localDir(d) { d ??= await T.dialog.open({directory: true, title: 'Folder for local models'}); if (d == null) return; await call('local_dir_set', {dir: d}); await refresh(); if ($('pvLocal')) localList(); else if ($('lmDir')) openSettings('ai'); }
 async function localAdd(id) {
   const bs = document.querySelectorAll('[data-lm]'); bs.forEach(b => b.disabled = true); $('loginMsg').textContent = 'Starting…';
   try { await call('local_add', {nick: $('nick').value, model: id}); $('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; bs.forEach(b => b.disabled = false); }

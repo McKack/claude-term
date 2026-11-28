@@ -95,15 +95,14 @@ function projectsPage() {
       <input class="grow mono" value="${esc(S.projects_dir)}" onchange="call('set_projects_dir', {dir:this.value.trim()}).then(refresh)"><button class="btn" onclick="pickRoot()">Choose…</button>
       <button class="btn" title="Sort folders into owner/repo and local/" onclick="menuAt(this, [{label: 'Organize the projects folder', run: () => organize('')}, {label: 'Scan another folder…', run: async () => { const d = await T.dialog.open({directory: true, title: 'Folder to organize'}); if (d) organize(d); }}])">${icon('brush')}Organize…</button></span>
       <span></span><small class="dim" style="margin-top:-6px">Clones go to <span class="mono">&lt;owner&gt;/&lt;repo&gt;</span> in here, new projects to <span class="mono">local/</span>.</small>
-      <span>Models folder</span><span class="row"><input id="lmDir" class="grow mono" value="${esc(S.local_dir || '')}" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Choose…</button></span>
-      <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`;
+</div>`;
   if (!mp) return root + empty('No projects yet', startProj);
   const p = P(mp);
   const items = kind => cxList(kind, 'project:' + p.id, p);
   setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
   return root + `<div class="split"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
     <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
-    <small class="dim sel mono">${esc(p.path)}</small><div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"></div>
+    <div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"><small class="dim sel mono grow">${esc(p.path)}</small></div>
     ${projSteps(p)}
     ${fold('p-acct', 'Accounts' + infoI('This project picks its own accounts: click a card to assign it. Click a GitHub, Google or developer card again to unassign it; the AI account is always one of the AI cards.'), projAccts(p),
       [p.gh ? '@' + p.gh : 'no GitHub', (a => a && (a.relay || a.nick))(S.accounts.find(a => a.id === p.account)), p.gaccount].filter(Boolean).join(' | '),
@@ -165,18 +164,24 @@ async function placeFill() {
   const pid = mp, p = P(pid), box = $('placeBox'); if (!box || !p) return;
   const t = PLACE[pid] ??= await call('place_of', {path: p.path}).catch(() => '');
   if ($('placeBox') !== box) return;
-  box.innerHTML = !t || samePath(t, p.path) ? `<small class="ok grow">${icon('check')} In place in the projects folder</small><button class="btn ghost sm" onclick="moveTo()">Move to…</button>`
-    : `<small class="dim grow">Belongs in <span class="mono">${esc(t)}</span></small><button class="btn sm" onclick="moveProj(PLACE[mp])">Move there</button><button class="btn ghost sm" onclick="moveTo()">Move to…</button>`;
+  // the path itself says it: green + check = in place, green + check + * = you moved it there yourself, red + X = belongs elsewhere
+  const ok = !t || samePath(t, p.path), man = !ok && movedOf(pid) && samePath(movedOf(pid), p.path);
+  const tip = ok ? 'In place in the projects folder' : man ? `You moved it here yourself, so it counts as placed. Organize would put it in ${t}` : `Not in place: it belongs in ${t}`;
+  box.innerHTML = `<small class="sel mono grow ${ok || man ? 'ok' : 'err'}" data-tip="${esc(tip)}" data-info="${esc(tip)}" onclick="infoTip(this)" style="cursor:pointer">${esc(p.path)} ${icon(ok || man ? 'check' : 'x')}${man ? '*' : ''}</small>`
+    + (ok || man ? '' : `<button class="btn sm" onclick="moveProj(PLACE[mp])">Move there</button>`) + `<button class="btn ghost sm" onclick="moveTo()">Move to…</button>`;
 }
+// a Move to… somewhere else than Organize's spot: remembered (per pid) so that path shows as placed
+const movedOf = pid => { try { return JSON.parse(localStorage.pmoved || '{}')[pid]; } catch { return null; } };
+const movedSet = (pid, to) => { try { const m = JSON.parse(localStorage.pmoved || '{}'); if (to) m[pid] = to; else delete m[pid]; localStorage.pmoved = JSON.stringify(m); } catch {} };
 async function moveTo() {
   const dir = await T.dialog.open({directory: true, title: 'Move the project into this folder'}); if (!dir) return;
-  moveProj(dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') + P(mp).path.split(/[\\/]/).filter(Boolean).pop());
+  moveProj(dir.replace(/[\\/]$/, '') + (dir.includes('\\') ? '\\' : '/') + P(mp).path.split(/[\\/]/).filter(Boolean).pop(), true);
 }
-async function moveProj(to) {
+async function moveProj(to, manual) {
   const p = P(mp), pid = mp;
   if (!await sure(`Move ${p.name}?\n\n${p.path}\n→ ${to}\n\nIts session closes and reopens (history kept).`, 'Move')) return openSettings('projects');
   try { await call('move_folder', {from: p.path, to}); } catch (e) { await say(e); return openSettings('projects'); }
-  delete PLACE[pid]; SCAN = null; await refresh();
+  movedSet(pid, manual && to); delete PLACE[pid]; SCAN = null; await refresh();
   if (pid === cur) { cur = null; await openProject(pid); }
   openSettings('projects');
 }
