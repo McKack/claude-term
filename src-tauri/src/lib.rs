@@ -211,6 +211,18 @@ fn fullscreen(app: AppHandle) {
     if let Some(w) = app.get_window("main") { let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false)); }
 }
 
+/// Title-bar menu Move/Size: the OS move/size loop (arrow keys or mouse), as the system menu starts it.
+#[tauri::command]
+fn win_sys(app: AppHandle, size: bool) {
+    #[cfg(windows)]
+    if let Some(Ok(h)) = app.get_window("main").map(|w| w.hwnd()) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_MOVE, SC_SIZE, WM_SYSCOMMAND};
+        unsafe { PostMessageW(h.0 as _, WM_SYSCOMMAND, (if size { SC_SIZE } else { SC_MOVE }) as usize, 0); }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, size);
+}
+
 /// Start `exe` (detached, it outlives us) and quit; the new instance resumes cut-off turns (claude::resume_interrupted).
 pub fn relaunch(app: &AppHandle, exe: std::path::PathBuf, args: &[String]) {
     save_win(app);
@@ -380,7 +392,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rel_fix, lic_credits, lic_write, ctx_pick, 
+        .invoke_handler(tauri::generate_handler![rel_fix, win_sys, lic_credits, lic_write, ctx_pick, 
             fullscreen, state, ui_reply, open_project, add_project, remove_project, update_project, send, interrupt,
             continue_now, set_habits, set_lessons, set_you, dev_save, dev_keys, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,

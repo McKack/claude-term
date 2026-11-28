@@ -4,7 +4,15 @@ if (/Windows/.test(navigator.userAgent)) { const wb = document.getElementById('w
   const sync = async () => { const m = await WIN().isMaximized(); if (m === wb.classList.contains('max')) return; wb.classList.toggle('max', m);
     mx.title = m ? 'Restore Down' : 'Maximize'; mx.firstChild.firstChild.setAttribute('href', m ? '#i-wrest' : '#i-wmax'); };
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(sync, 60); }); sync(); // one check after the size settles, not one per drag step
-  const act = () => wb.classList.toggle('off', !document.hasFocus()); addEventListener('focus', act); addEventListener('blur', act); }
+  const act = () => wb.classList.toggle('off', !document.hasFocus()); addEventListener('focus', act); addEventListener('blur', act);
+  // right-click = the OS window menu, Always on Top first
+  wb.oncontextmenu = async e => { e.preventDefault(); e.stopPropagation(); const w = WIN(), m = await w.isMaximized(), top = await w.isAlwaysOnTop();
+    menuAt({getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, height: 0})}, [
+      {label: 'Always on Top', check: top, run: () => w.setAlwaysOnTop(!top)}, '-',
+      ...(m ? [{label: 'Restore', run: () => w.unmaximize()}] : []),
+      {label: 'Move', off: m, run: () => call('win_sys', {size: false})}, {label: 'Size', off: m, run: () => call('win_sys', {size: true})},
+      {label: 'Minimize', run: () => w.minimize()}, {label: 'Maximize', off: m, run: () => w.maximize()}, '-',
+      {label: 'Close', hint: 'Alt+F4', run: () => w.close()}]); }; }
 const T = window.__TAURI__, call = (cmd, args) => T.core.invoke(cmd, args);
 let S = {projects: [], accounts: [], usage: {}, busy: []}, cur = null, ghUsers = [], SET = null, tab = 'gh', page = 'ai', mp = null;
 const ctx = (() => { try { return JSON.parse(localStorage.ctx || '{}'); } catch { return {}; } })();
