@@ -6,7 +6,7 @@ async function pollTeam() {
   try { team[pid] = await call('team', {pid}); } catch { return; }
   if (pid !== cur) return;
   drawChrome();
-  if ($('tasksBox')) $('tasksBox').innerHTML = tasksHtml();
+  tasksRedraw();
 }
 setInterval(pollTeam, 60000);
 /* #33 optimistic issues: Clauracle's `gh issue create … clauracle …` adds a "#…" row at once (title/labels from the command),
@@ -47,7 +47,7 @@ function linkAsk(pid, nums) {
   nums.forEach((n, k) => { const e = run.length === nums.length ? run[k] : run.at(-1); if (!(e.tasks ||= []).includes(n)) e.tasks.push(n); });
   run.forEach(e => reBub(e)); saveLog(pid);
 }
-const issueRedraw = pid => { if (pid !== cur) return; drawAtp(); if ($('tasksBox')) $('tasksBox').innerHTML = tasksHtml(); };
+const issueRedraw = pid => { if (pid !== cur) return; drawAtp(); tasksRedraw(); };
 // #226 just-filed issues: gh issue list lags ~30s after create → shown from FRESH until listed (≤3 min); was: ask "not in the list"
 const FRESH = {};
 const teamTasks = pid => { if (!Array.isArray(team[pid]?.tasks)) return []; const t = team[pid].tasks;
@@ -156,13 +156,18 @@ function tasksHtml() {
   const warns = (t?.conflicts || []).map(c => `<div class="warn">@${esc(c.author)}'s PR <a data-url="${esc(c.url)}">#${c.number}</a> also changes ${c.files.map(f => `<code>${esc(f)}</code>`).join(', ')}</div>`).join('');
   if (issueOn(cur)) return warns; // issue mode: the Issues list (drawAtp) holds them all
   const add = `<div class="row"><input id="newTask" class="grow" placeholder="New task" onkeydown="if(event.key==='Enter')planAdd(this.value)"><button class="ib" title="Add task" onclick="planAdd($('newTask').value)">${icon('plus')}</button></div>`;
-  if (!t?.repo) return add;
-  // GitHub issues (Clauracle's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
+  return add + warns;
+}
+const tasksRedraw = () => { if ($('tasksBox')) $('tasksBox').innerHTML = tasksHtml(); if ($('ghIss')) $('ghIss').innerHTML = ghIssHtml(); };
+// GitHub tab, local mode: GitHub issues (Clauracle's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
+function ghIssHtml() {
+  const t = team[cur];
+  if (issueOn(cur) || !t?.repo) return '';
   const me = (t.me || '').toLowerCase(), seen = new Set(), all = [...teamTasks(cur), ...(GHI[cur]?.g?.issues || [])].filter(x => x.number && !seen.has(x.number) && seen.add(x.number));
   const row = x => { const who = (x.assignees || []).map(a => a.login), other = who.length && !who.some(l => l.toLowerCase() === me);
     return tli(`<a data-url="${esc(x.url)}">#${x.number}</a> ${esc(x.title)}`, {cls: x.labels && isDoing(x) ? 'in_progress' : '', tip: `#${x.number} ${x.title}`, end:
       (other ? `<span class="pill dim">${esc(who.join(', '))}</span>` : '') + `<button class="btn sm" title="Add it to the local task list" onclick="issueImport(${x.number})">Import</button>`}); };
-  return add + warns + fold('tasks', 'GitHub issues', all.length ? `<div class="tlist">${all.map(row).join('')}</div>` : empty('No open issues'), all.length);
+  return fold('tasks', 'GitHub issues', all.length ? `<div class="tlist">${all.map(row).join('')}</div>` : empty('No open issues'), all.length);
 }
 // local task list (PLAN.md Queue): a typed task, or a GitHub issue imported as one
 async function planAdd(text) {

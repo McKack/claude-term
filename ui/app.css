@@ -487,6 +487,7 @@ pre.diff .ctx { color:var(--faint); }
 #readytext:not(.full):has(> b) { display:flex; align-items:baseline; } #readytext:not(.full) > b { min-width:0; margin-left:.5ch; overflow:hidden; text-overflow:ellipsis; } #readytext:not(.full) > .pill { flex:none; margin-left:6px; } /* #388 title truncates, +N stays at the end */
 .btn.sm { padding:2px 8px; font-size:12px; }
 .warn { background:color-mix(in srgb, var(--err) 12%, transparent); color:var(--err); border-radius:10px; padding:8px 10px; font-size:12.5px; margin:6px 0; }
+.sh .tproj { font-size:12.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .sh .selbtn.sm { padding:2px 26px 2px 8px; font-size:12.5px; background-position:right 8px center; } /* Plan & Develop header: project name + task source */
 .sec { margin:0 0 18px; } .sh { display:flex; align-items:center; gap:6px; min-height:26px; margin:0 2px 6px; } .sh .label { flex:1; display:flex; align-items:center; gap:6px; min-width:0; } /* #269: inline btn in title (ⓘ) made a 26px line box → text sank to its baseline */
 
 .fold > summary { list-style:none; cursor:pointer; user-select:none; } .fold > summary::-webkit-details-marker { display:none; }

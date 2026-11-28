@@ -1,4 +1,4 @@
-// ---- right panel: GitHub | Build | Agents | Code | Browser ----
+// ---- right panel: Plan & Develop | Build | Agents | GitHub | Code | Browser ----
 function toggleRight() { UI.rc = !UI.rc; layout('r'); drawRight(); }
 /* #30 tab dots (tabs + collapsed rail, by data-t): gh = a turn is working (issue/task in progress); build = a build
    finished OK and Build & Release not opened since (BUILT). SVCDOT = a service step/key still open (from env_list once), for the next-step button */
@@ -15,7 +15,7 @@ function tabDots() {
 }
 function rightTab(t) { tab = UI.tab = t; try { localStorage.ui = JSON.stringify(UI); } catch {} drawRight(); } // restored at start (UI.tab)
 /* #114 tab right-click: Refresh = drop that tab's caches + redraw (opens the tab), Settings… = related page if any */
-const TABREF = {gh: () => { ghiStale(cur); delete COLLAB[cur]; delete IMETA[cur]; }, build: () => { delete RELC[cur]; delete SECRETS[cur]; ghiStale(cur); },
+const TABREF = {gh: () => { ghiStale(cur); delete COLLAB[cur]; delete IMETA[cur]; }, github: () => TABREF.gh(), build: () => { delete RELC[cur]; delete SECRETS[cur]; ghiStale(cur); },
   web: () => { BROWSERS = null; HOMEPG = undefined; }, code: () => {}, agents: () => { AGENTS = null; }};
 const LICS = {MIT: 'MIT', 'Apache-2.0': 'Apache 2.0', 'GPL-3.0': 'GPL 3.0', 'LGPL-3.0': 'LGPL 3.0', 'AGPL-3.0': 'AGPL 3.0', 'MPL-2.0': 'Mozilla 2.0', 'BSD-3-Clause': 'BSD 3-Clause', ISC: 'ISC', Unlicense: 'Unlicense (public domain)', Proprietary: 'All rights reserved'};
 // #348 license info under the picker: [openness level, pros/cons + use case]
@@ -68,7 +68,7 @@ function licHelp(k = 'open') {
 }
 const licPick = () => openManager(cur).then(() => jumpTo('[data-f=p-lic]')); // #264
 const buildSet = () => openManager(cur).then(() => jumpTo('[data-f=p-build]'));
-const TABSET = {gh: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet};
+const TABSET = {gh: () => openSettings('gh'), github: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet};
 const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])]; // #404 tab btn + empty tab body
 $('rtabs').oncontextmenu = e => { const b = e.target.closest('button[data-t]'); if (!b || !cur) return; e.preventDefault(); menuAt(b, tabItems(b.dataset.t)); };
 // #586 no build steps yet: the AI reads the project's files (buildAi, settings.js), or the user types them in; no guessing
@@ -119,7 +119,7 @@ function relItems(c, p) {
     {s: 0, id: 'clean', t: 'All changes saved to Git', ok: c.clean, go: `relCommit(this)`, gl: 'Commit'},
     {s: 1, id: 'changelog', t: 'Changelog', ok: c.changelog},
     ...(S.ci_builds ? [{s: 1, id: 'ci', t: 'Online build passed', ok: ci?.conclusion === 'success', d: !c.remote ? 'not on GitHub' : ci ? `${ci.workflowName}: ${ci.conclusion || ci.status}${ci.why ? ' | ' + ci.why : ''}` : 'no online builds yet',
-      go: !c.remote ? `rightTab('gh')` : '', url: ci?.bill || ci?.url}] : []),
+      go: !c.remote ? `rightTab('github')` : '', url: ci?.bill || ci?.url}] : []),
     // #237 required file: icon source SVG or PNG ≥1024px (stores: 512 Play / 1024 App Store; `tauri icon` wants 1024)
     {s: 1, id: 'icon', t: 'App icon (SVG or PNG ≥ 1024 px)', ok: !!c.icon && (c.icon_px == null || c.icon_px >= 1024), d: !c.icon ? 'none found' : c.icon_px ? `${c.icon} | ${c.icon_px} px` : c.icon},
     ...(macOn(p, cur) ? [{s: 2, id: 'sign', t: S.ci_builds ? 'Mac signing keys on GitHub' : 'Mac signing keys saved', d: 'so Macs trust and open the app', ok: sign, ...(!appleOf(p) ? {go: 'macPick()', gl: 'Pick account'} : S.ci_builds ? {go: 'macSecrets()', gl: 'Send'} : {go: 'macPick()'})}] : []),
@@ -332,7 +332,7 @@ function tgtWhy(p, id) { // '' = ready, else [why, fix js]
   const c = RELC[cur]?.c; // #123 CI-built targets: facts from release_check (none yet → no verdict)
   if (!tgtLocal(id) && !S.ci_builds) return [`Not buildable on this computer, CI builds are off (Settings › Build & Release)`, `openSettings('build').then(() => jumpTo('#set-ci'))`]; // #126
   if (!tgtLocal(id) && c && !c.err) {
-    if (!c.remote) return ['Built by CI only: put this project on GitHub first', `rightTab('gh')`];
+    if (!c.remote) return ['Built by CI only: put this project on GitHub first', `rightTab('github')`];
     if (!(c.ci_os || []).includes(id)) return ['Not built on this computer and no CI job builds it', `tgtFlip('${id}').then(() => relAsk('ci_targets'))`];
     if (c.ci?.why) return [`CI can't run: ${c.ci.why}${c.ci.bill ? ', click to fix billing' : ''}`, `T.opener.openUrl('${c.ci.bill || c.ci.url}')`]; // #133
   }
@@ -467,11 +467,12 @@ async function drawRight(force) {
   /* GHI cache: last gh_info per project → drawn at once, refetch only if >30s old or forced (Refresh/actions).
      While fetching: refresh icon pulses; inputs the user changed meanwhile are re-applied onto the fresh render (same → drop). */
   const pid = cur, c = GHI[pid], stale = force === true || !c || Date.now() - c.t > 30000;
-  if (c) drawGh(c.g, stale); else { box.innerHTML = sec('Repository', skel(55)) + '<div id="atp"></div>' + skel('b100', 'b100'); drawAtp(); } // Plan needs no gh: show it at once
+  if (c) drawGh(c.g, stale); else if (tab === 'gh') { box.innerHTML = taskHead() + '<div id="atp"></div>' + skel('b100'); drawAtp(); } // Plan needs no gh: show it at once
+  else box.innerHTML = sec('Repository', skel(55)) + skel('b100', 'b100');
   if (!stale) return;
   const before = c && formVals(box), g = await call('gh_info', {pid}).catch(e => c?.g || {err: String(e)});
   if (!g.err) ghiSet(pid, g);
-  if (pid !== cur || tab !== 'gh' || $('right').hidden || RC() || qDragging) return; // mid-drag re-render would drop the row; GHI already fresh
+  if (pid !== cur || !['gh', 'github'].includes(tab) || $('right').hidden || RC() || qDragging) return; // mid-drag re-render would drop the row; GHI already fresh
   const mine = before && formVals(box), focus = document.activeElement?.id;
   drawGh(g, false);
   if (mine) for (const [k, v] of Object.entries(mine)) if (v !== before[k]) { const el = formEl(box, k); if (el) el.type === 'checkbox' ? el.checked = v : el.value = v; }
@@ -485,21 +486,22 @@ const formVals = box => Object.fromEntries([...box.querySelectorAll('input, sele
 const formEl = (box, k) => k.startsWith('v:') ? [...box.querySelectorAll('input[type=checkbox]')].find(e => !e.id && e.value === k.slice(2)) : box.querySelector('#' + CSS.escape(k));
 // where the open project keeps its tasks: PLAN.md (import issues one by one) or GitHub issues (every ask filed)
 const taskModeMenu = el => menuAt(el, [{label: 'Local', hint: 'PLAN.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
+// Plan & Develop header: "Tasks", the project name, and where tasks live (Local | GitHub issues) once the repo is on GitHub
+const taskHead = g => stHead('Tasks', `<span class="faint tproj">${esc(P().name)}</span>` + (g?.repo ? `<button class="selbtn sm" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'Local'}</button>` : ''));
 function drawGh(g, busy) {
   if (qDragging) return; // #193 a rebuild mid-drag orphans Sortable's row/clone
   $('rhead').lastChild?.classList.toggle('upd', !!busy); // the tab menu (Refresh) pulses while fetching
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
     <div class="row dim" style="font-size:12px"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
-  box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><span class="grow">Tasks</span><button class="selbtn" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'Local'}</button></div><div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
+  if (tab === 'gh') { box.innerHTML = taskHead(g) + '<div id="atp"></div>' + `<div id="tasksBox">${tasksHtml()}</div>`; return drawAtp(); } // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills #atp
+  box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
       : g.remote ? (p.gh ? `<p class="hint">Can't read the GitHub repo as @${esc(p.gh)}.</p><div class="btnrow"><button class="btn" onclick="openManager(cur)">${icon('gh')}Pick another account</button><button class="btn" onclick="TABREF.gh(); drawRight(true)">${icon('refresh')}Try again</button></div>` : `<p class="hint">This repo has no GitHub account picked yet.</p><button class="btn primary block" onclick="openManager(cur)">${icon('gh')}Pick a GitHub account</button>`)
       : g.err ? `<p class="err">${esc(g.err)}</p>` : `<div class="row"><a class="grow" title="Show in folder" style="color:var(--accent);cursor:pointer;overflow-wrap:anywhere" onclick="T.opener.revealItemInDir(P().path).catch(e => toast(String(e), 'err'))">${esc(p.path)}</a></div>` + fold('pub', 'Publish to GitHub', publishForm(p, g.users || [])))
-    + '<div id="atp"></div>' // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills it
-    + `<div id="tasksBox">${tasksHtml()}</div>`
+    + `<div id="ghIss">${ghIssHtml()}</div>`
     + (g.repo ? fold('collab', 'Collaborators', `<div id="collabBox">${collabHtml(cur)}</div>`, COLLAB[cur]?.people?.length || 0) : '')
     + (g.remote ? changesSec(g.git || {}) : '')
-    + fold('prs', 'Pull requests', list(g.prs, 'pr'), g.prs?.length || 0) + (issueOn(cur) && g.issues?.length ? fold('issues', 'Other issues', list(g.issues, 'issue'), g.issues.length) : ''); // non-clauracle only (gh_info); local tasks: in the GitHub issues list
-  drawAtp();
+    + fold('prs', 'Pull requests', list(g.prs, 'pr'), g.prs?.length || 0) + (issueOn(cur) && g.issues?.length ? fold('issues', 'Other issues', list(g.issues, 'issue'), g.issues.length) : ''); // non-clauracle only (gh_info); clauracle ones: the Plan & Develop queue
   if (g.repo) collabLoad();
 }
 /* #113 collaborators: task_do collab (people+role, pending invites), cached 10 min per pid ∵ rarely change; invite = PUT
@@ -523,7 +525,7 @@ async function collabInvite() {
   catch (e) { toast(String(e), 'err'); }
 }
 // assignee picker → GitHub tab, Collaborators open + field focused
-function collabGo() { closeDlg(); folds.collab = true; expandRight('gh'); setTimeout(() => $('collabU')?.focus(), 300); }
+function collabGo() { closeDlg(); folds.collab = true; expandRight('github'); setTimeout(() => $('collabU')?.focus(), 300); }
 // info only (user: no chores): uncommitted files listed; Claude commits, claude::after_turn pushes (store::auto_push)
 function changesSec(s) {
   const f = s.files || [];
