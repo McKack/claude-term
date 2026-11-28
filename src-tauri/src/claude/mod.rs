@@ -36,30 +36,30 @@ and reviews; clauracle:master (or Plan) only for hard design, stubborn bugs and 
 
 const HANDOVER_RULES: &str = "
 # Handover (Clauracle)
-- PLAN.md at the project root = the ONE task list: an ordered \"## Queue\" of open tasks (first = next) holding only
+- TASKS.md at the project root = the ONE task list: an ordered \"## Queue\" of open tasks (first = next) holding only
   work you can start now. \"## Waiting on the user\" = YOUR OWN ideas needing the user's yes (shown as suggestions): rare,
   only clearly high-value ones, never already in the Queue, done (CHANGES.md) or asked by the user. A user's request
   stays in the Queue even while blocked on an answer (skip it until answered; never demote it to Waiting).
   HANDOVER.md lets a fresh session resume: goal, current state, how to build and test, gotchas; no task list. Each
-  under ~50 lines. If HANDOVER.md (or TASKS.md/TODO.md) still has open tasks, move them into PLAN.md. In a git repo
+  under ~50 lines. If HANDOVER.md (or TODO.md) still has open tasks, move them into TASKS.md. In a git repo
   where these aren't tracked, add them to .git/info/exclude. Finished work goes to CHANGES.md (newest first, one line
-  per change), not the plan or handover. Every Queue item must be finishable: never add standing items or rules
+  per change), not the task list or handover. PLAN.md is only for a plan written in Plan mode. Every Queue item must be finishable: never add standing items or rules
   (\"respond to the user\", \"always do X\"); rules go to HANDOVER.md. Empty Queue = done.
 - Gotchas don't grow HANDOVER.md: code-area ones go to .claude/rules/<area>.md with \"paths:\" frontmatter (e.g.
   ui/**), loaded only when a matching file is touched; topic recipes (release, live tests) go to .claude/notes/<topic>.md,
   listed in HANDOVER.md with one \"read when …\" line each. One line per gotcha, only what a later change would get
   wrong, not a log of what was done; under ~40 lines a file, prune stale ones when you add one.
 - Each new user request goes into the Queue at once (reworded, by priority), so nothing is lost across sessions.
-- Finishing a task: verify it, update PLAN.md, HANDOVER.md and CHANGES.md, commit if the project's rules allow, then call
+- Finishing a task: verify it, update TASKS.md, HANDOVER.md and CHANGES.md, commit if the project's rules allow, then call
   mcp__clauracle__ready as the LAST action of the turn.
 - Do NOT call ready, stop and say why instead, when something failed you can't fix or the queue is empty.
 - Questions for the user go through mcp__clauracle__ask (numbered, options with your recommendation marked). They
   are queued and answered later: carry on with whatever doesn't depend on them.";
 
-/// HANDOVER_RULES for a project on GitHub: tasks = issues (one list for Plan tab, Next pill, Continue, team; no PLAN.md drift).
+/// HANDOVER_RULES for a project on GitHub: tasks = issues (one list for Plan tab, Next pill, Continue, team; no TASKS.md drift).
 const ISSUE_RULES: &str = "
 # Handover (Clauracle)
-- Tasks = open GitHub issues labelled `clauracle`: the ONE task list (no PLAN.md). Clauracle's continue message lists
+- Tasks = open GitHub issues labelled `clauracle`: the ONE task list (no TASKS.md). Clauracle's continue message lists
   them in order (first = next; work on that one only, the rest wait); `gh issue view N` for details. Outstanding work
   comes before new asks: a new ask goes to the END of the list unless the user says it's urgent. Skip issues someone
   else is assigned to.
@@ -120,15 +120,15 @@ keep comments short, plain sentences that say why (no symbol shorthand, no issue
 When an ask is unclear, work out what is meant from its screenshots and the user's text next to each image
 reference. Don't mention the confusion in your reply; just do what they meant.";
 
-const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: PLAN.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
+const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
 
 const RESUMED: &str = "continue
 
 Clauracle restarted while you were working (a restart you asked for, an update, or a crash), so your last turn was cut off. Check where you got to (files, git status) and carry on.";
 
 pub const CONTINUE: &str = "continue\n\nThis is a fresh session (Clauracle cleared the context). Read HANDOVER.md and \
-PLAN.md at the project root and carry on with the next step.";
-// #87: nothing queued but user text rides along (answers) → no PLAN.md/task wording ∵ issue mode has no PLAN.md
+TASKS.md at the project root and carry on with the next step.";
+// #87: nothing queued but user text rides along (answers) → no TASKS.md/task wording because issue mode has no TASKS.md
 pub const CONTINUE_BARE: &str = "continue\n\nThis is a fresh session (Clauracle cleared the context). Read HANDOVER.md \
 for context; no tasks are open, so handle the message below.";
 // same first 60 chars as CONTINUE (history() matches that prefix)
@@ -408,17 +408,17 @@ mod tests {
         let d = std::env::temp_dir().join(format!("clauracle-qadd-test-{}", store::new_id()));
         let _ = std::fs::create_dir_all(&d);
         let dir = d.to_str().unwrap();
-        queue_add(dir, None, "Issue #5:  fix  it").unwrap(); // no plan yet: PLAN.md made
-        assert_eq!(std::fs::read_to_string(d.join("PLAN.md")).unwrap(), "# Plan\n\n## Queue\n- Issue #5: fix it\n");
-        std::fs::write(d.join("PLAN.md"), "# Plan\n\n## Queue\n1. A\n\n## Waiting\n- W\n").unwrap();
+        queue_add(dir, None, "Issue #5:  fix  it").unwrap(); // no task list yet: TASKS.md made
+        assert_eq!(std::fs::read_to_string(d.join("TASKS.md")).unwrap(), "# Tasks\n\n## Queue\n- Issue #5: fix it\n");
+        std::fs::write(d.join("TASKS.md"), "# Tasks\n\n## Queue\n1. A\n\n## Waiting\n- W\n").unwrap();
         queue_add(dir, None, "B").unwrap();
         assert_eq!(queue(dir), ["A", "B"]);
-        assert!(std::fs::read_to_string(d.join("PLAN.md")).unwrap().contains("1. A\n2. B\n\n## Waiting"));
+        assert!(std::fs::read_to_string(d.join("TASKS.md")).unwrap().contains("1. A\n2. B\n\n## Waiting"));
         assert!(queue_add(dir, None, "  ").is_err());
-        // Tasks / Handover sub-tabs write to their own file
-        std::fs::write(d.join("TASKS.md"), "# Tasks\n\n1. T1\n\n").unwrap();
-        queue_add(dir, Some("TASKS.md"), "T2").unwrap();
-        assert_eq!(items(dir, "TASKS.md", true), ["T1", "T2"]);
+        // Plan / Handover sub-tabs write to their own file
+        std::fs::write(d.join("PLAN.md"), "# Plan\n\n1. T1\n\n").unwrap();
+        queue_add(dir, Some("PLAN.md"), "T2").unwrap();
+        assert_eq!(items(dir, "PLAN.md", true), ["T1", "T2"]);
         std::fs::write(d.join("HANDOVER.md"), "# Handover\n\n## State\n- s\n").unwrap();
         queue_add(dir, Some("HANDOVER.md"), "Later").unwrap();
         queue_add(dir, Some("HANDOVER.md"), "Later 2").unwrap();
@@ -431,7 +431,7 @@ mod tests {
     fn queue_move_keeps_blocks_and_renumbers() {
         let d = std::env::temp_dir().join("clauracle-qmove-test");
         let _ = std::fs::create_dir_all(&d);
-        let p = d.join("PLAN.md");
+        let p = d.join("TASKS.md");
         std::fs::write(&p, "# Plan\n\n## Queue\n0. A first\n   A wrap\n3. B\n- [x] gone\n4. C\n\n## Waiting\n- W\n").unwrap();
         let dir = d.to_str().unwrap();
         queue_move(dir, 0, Some(2), Some("A first A wrap")).unwrap();
@@ -451,7 +451,7 @@ mod tests {
     fn waiting_accept_and_dismiss() {
         let d = std::env::temp_dir().join("clauracle-wait-test");
         let _ = std::fs::create_dir_all(&d);
-        let p = d.join("PLAN.md");
+        let p = d.join("TASKS.md");
         std::fs::write(&p, "## Queue\n1. A\n\n## Waiting on the user (yes first)\n- **W1** first\n  wrap\n- W2\n").unwrap();
         let dir = d.to_str().unwrap();
         assert_eq!(waiting(dir), ["W1 first wrap", "W2"]);
@@ -479,18 +479,24 @@ mod tests {
         assert!(queue("/nope").is_empty());
         std::fs::write(d.join("HANDOVER.md"), "## Queue\n- A\n## Waiting on the user (not queue items)\n- B\n").unwrap();
         assert_eq!(queue(d.to_str().unwrap()), ["A"]);
-        // TODO.md without a Queue heading: top-level unchecked items; PLAN.md takes over as primary once it exists
-        std::fs::write(d.join("TODO.md"), "# Todo\n- [ ] One\n  - sub\n- [x] Done\n* Two\n").unwrap();
-        std::fs::write(d.join("PLAN.md"), "## Queue\n1. P\n").unwrap();
+        // TODO.md without a Queue heading: top-level unchecked items; an old PLAN.md queue moves to TASKS.md, which takes over
         let ds = d.to_str().unwrap();
+        let _ = std::fs::remove_file(d.join("TASKS.md"));
+        std::fs::write(d.join("TODO.md"), "# Todo\n- [ ] One\n  - sub\n- [x] Done\n* Two\n").unwrap();
+        std::fs::write(d.join("PLAN.md"), "# Plan\n## Queue\n1. P\n").unwrap();
         assert_eq!(queue(ds), ["P"]);
-        assert_eq!(plans(ds), [json!({"file": "PLAN.md", "items": ["P"]}), json!({"file": "HANDOVER.md", "items": ["A", "B"]}),
-            json!({"file": "TODO.md", "items": ["One", "Two"]})]);
+        assert!(!d.join("PLAN.md").exists());
+        assert_eq!(std::fs::read_to_string(d.join("TASKS.md")).unwrap(), "# Tasks\n## Queue\n1. P\n");
+        // once TASKS.md exists, a Plan-mode PLAN.md stays where it is
+        std::fs::write(d.join("PLAN.md"), "# Plan\n## Queue\n1. Step\n").unwrap();
+        assert_eq!(queue(ds), ["P"]);
+        assert_eq!(plans(ds), [json!({"file": "TASKS.md", "items": ["P"]}), json!({"file": "HANDOVER.md", "items": ["A", "B"]}),
+            json!({"file": "PLAN.md", "items": ["Step"]}), json!({"file": "TODO.md", "items": ["One", "Two"]})]);
         // #58: HANDOVER.md open-work sections (no Queue) → plans() sees them, queue() doesn't
         std::fs::write(d.join("HANDOVER.md"), "## State\n- x\n## Not verified live\n- #37 look\n## Gotchas\n- g\n").unwrap();
         assert_eq!(plans(ds)[1], json!({"file": "HANDOVER.md", "items": ["#37 look"]}));
-        assert!(queue(ds).len() == 1); // PLAN.md's P
-        for f in ["TODO.md", "PLAN.md"] { std::fs::remove_file(d.join(f)).unwrap(); }
+        assert!(queue(ds).len() == 1); // TASKS.md's P
+        for f in ["TODO.md", "PLAN.md", "TASKS.md"] { std::fs::remove_file(d.join(f)).unwrap(); }
     }
 
     #[test]

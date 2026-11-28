@@ -1,5 +1,5 @@
 const FILING = {}; // pid → messages between send() and their place in queue/session (saved in the draft)
-const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, ASKQ = new WeakMap() /* user entry → PLAN.md Queue when it was sent (not saved) */, FILED_RE = /\(Filed as issue #(\d+) by Clauracle/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Clauracle\)/;
+const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, ASKQ = new WeakMap() /* user entry → TASKS.md Queue when it was sent (not saved) */, FILED_RE = /\(Filed as issue #(\d+) by Clauracle/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Clauracle\)/;
 // filing failed (gh or network down): the session files it itself so the ask is not lost
 const UNFILED = '\n\n(Clauracle could not file this as an issue. If it is new work, file it yourself first: `gh issue create --label clauracle --label task`, neutral wording, then follow the task-queue rules.)';
 const SNOTE = '\n\n(A status update, not a task (Clauracle): context for the task you are on or the one labelled `needs-user`: retry what was blocked; if it unblocks a needs-user issue, `gh issue edit N --remove-label needs-user` and resume it. File nothing.)';
@@ -77,9 +77,9 @@ function flushQueue(pid) {
 }
 // Continue waiting = handover written (ready), or the idle bar offering the next task (current project only: it's drawn)
 const contWaiting = pid => !busy[pid] && !RESTARTING && P(pid)?.cont !== 'off' && (P(pid)?.ready || (pid === cur && !$('ready').hidden && !$('contBtn').hidden));
-// sending = confirming the Continue: Claude first files them into PLAN.md (same session, plan only; bar says Wait…),
+// sending = confirming the Continue: Claude first files them into TASKS.md (same session, plan only; bar says Wait…),
 // then on turn end the plan is re-read (Next updates) and the Continue runs (status busy:false → contGo)
-const TRIAGE = 'New from the user while a Continue waited. Only update PLAN.md now: urgent or blocking → reword it as a task at the TOP of the Queue; otherwise reword it into the Queue by priority (merge with a matching task); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Clauracle continues with the Queue\'s first task when this turn ends.\n\n';
+const TRIAGE = 'New from the user while a Continue waited. Only update TASKS.md now: urgent or blocking → reword it as a task at the TOP of the Queue; otherwise reword it into the Queue by priority (merge with a matching task); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Clauracle continues with the Queue\'s first task when this turn ends.\n\n';
 // ponytail: new issues land at the Queue's end (order is local, P.order); user drags urgent ones up
 const TRIAGE_ISSUES = 'New from the user while a Continue waited. Only file it now: one marked "Filed as issue #N" is filed already (fix its title/labels if needed, merge into a matching open issue: comment a short summary + `Ask file: .git/clauracle-att/ask-N.md` there, then close the dupe); others → `gh issue create --label clauracle --label <task|feature|fix>` (or add it to a matching open issue with `gh issue comment`); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Clauracle continues with the first open task when this turn ends.\n\n';
 const triaging = {}; // pid → plan-only turn running; Continue follows it
@@ -113,7 +113,7 @@ function toTasks(pid, texts, shown) {
   triaging[pid] = true;
   // kept in the saved inbox until the turn reads them (readAll), like sendNow: a crash before that used to forget them
   const sm = texts.map(t => ({text: t, atts: [], work: 0})); (INBOX[pid] ||= []).push(...sm); keepDraft(pid, true);
-  call('send', {pid, text: (issueOn(pid) ? TRIAGE_ISSUES : TRIAGE) /* issueOn ∵ issueQ = null until team loads → wrongly PLAN.md */ + texts.map(t => '- ' + t.trim().replace(/\n/g, '\n  ')).join('\n'), images: [], files: []})
+  call('send', {pid, text: (issueOn(pid) ? TRIAGE_ISSUES : TRIAGE) /* issueOn ∵ issueQ = null until team loads → wrongly TASKS.md */ + texts.map(t => '- ' + t.trim().replace(/\n/g, '\n  ')).join('\n'), images: [], files: []})
     .catch(e => { triaging[pid] = false; INBOX[pid] = (INBOX[pid] || []).filter(x => !sm.includes(x)); (queue[pid] ||= []).push(...sm); keepDraft(pid, true); if (pid === cur) drawQueue(); toast(`Message kept in the queue (send hit an error: ${e})`, 'warn'); }); // a failed send used to drop them
   if (!shown) texts.forEach(t => addEntry(pid, {kind: 'user', text: t}));
   if (pid === cur) drawChrome();
@@ -122,7 +122,7 @@ function toTasks(pid, texts, shown) {
 // #220: open questions pause the runner (Rust continue_now refuses too); auto_answer holds them by design
 const contGo = pid => qWait(pid) ? (pid === cur && showQuestions(pid), toast('Answer the question first: the next task waits for it', 'info'))
   : P(pid).ready ? (pid === cur ? cont_() : call('continue_now', {pid, extra: null}))
-  : nextUp(pid).length && sendNow(pid, {work: issueQ(pid)?.[0]?.number, text: (issueQ(pid) ? 'Carry on with the next task (GitHub issue): ' : S.queues?.[pid]?.length ?'Carry on with the next task in PLAN.md\'s Queue: ' : 'Carry on with the next task: ') + nextUp(pid)[0], atts: []});
+  : nextUp(pid).length && sendNow(pid, {work: issueQ(pid)?.[0]?.number, text: (issueQ(pid) ? 'Carry on with the next task (GitHub issue): ' : S.queues?.[pid]?.length ?'Carry on with the next task in TASKS.md\'s Queue: ' : 'Carry on with the next task: ') + nextUp(pid)[0], atts: []});
 // #101 ticks: e.st pend ⏱ → sent ✓ (in the session's inbox) → read blue ✓✓ (its turn started) | fail !
 const UNREAD = {}, USEREL = new WeakMap(); // pid → entries awaiting ✓✓; entry → its bubble (WeakMap ∵ logs stay plain data)
 const fnames = t => (t.match(/\n📎 (.+)$/)?.[1] || '').split(', ').filter(Boolean); // utext's file list

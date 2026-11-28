@@ -484,8 +484,8 @@ const ghiSet = (pid, g) => { GHI[pid] = {g, t: Date.now()}; try { localStorage.g
 // form state in the panel: id → value, unnamed checkboxes keyed by their value
 const formVals = box => Object.fromEntries([...box.querySelectorAll('input, select, textarea')].map(e => [e.id || 'v:' + e.value, e.type === 'checkbox' ? e.checked : e.value]));
 const formEl = (box, k) => k.startsWith('v:') ? [...box.querySelectorAll('input[type=checkbox]')].find(e => !e.id && e.value === k.slice(2)) : box.querySelector('#' + CSS.escape(k));
-// where the open project keeps its tasks: PLAN.md (import issues one by one) or GitHub issues (every ask filed)
-const taskModeMenu = el => menuAt(el, [{label: 'Local', hint: 'PLAN.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
+// where the open project keeps its tasks: TASKS.md (import issues one by one) or GitHub issues (every ask filed)
+const taskModeMenu = el => menuAt(el, [{label: 'Local', hint: 'TASKS.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
 // Plan & Develop header: "Tasks", the project name, and where tasks live (Local | GitHub issues) once the repo is on GitHub
 const taskHead = g => stHead('Tasks', `<span class="faint tproj">${esc(P().name)}</span>` + (g?.repo ? `<button class="selbtn sm" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'Local'}</button>` : ''));
 function drawGh(g, busy) {
@@ -494,7 +494,7 @@ function drawGh(g, busy) {
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
     <div class="row dim" style="font-size:var(--fs-sm)"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
-  if (tab === 'gh') { box.innerHTML = taskHead(g) + '<div id="atp"></div>' + `<div id="tasksBox">${tasksHtml()}</div>`; return drawAtp(); } // Plan (issue queue / PLAN.md, drag order, Suggestions, Cleanup): drawAtp fills #atp
+  if (tab === 'gh') { box.innerHTML = taskHead(g) + '<div id="atp"></div>' + `<div id="tasksBox">${tasksHtml()}</div>`; return drawAtp(); } // Plan (issue queue / TASKS.md, drag order, Suggestions, Cleanup): drawAtp fills #atp
   box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
       : g.remote ? (p.gh ? `<p class="hint">Can't read the GitHub repo as @${esc(p.gh)}.</p><div class="btnrow"><button class="btn" onclick="openManager(cur)">${icon('gh')}Pick another account</button><button class="btn" onclick="TABREF.gh(); drawRight(true)">${icon('refresh')}Try again</button></div>` : `<p class="hint">This repo has no GitHub account picked yet.</p><button class="btn primary block" onclick="openManager(cur)">${icon('gh')}Pick a GitHub account</button>`)
       : g.err ? `<p class="err">${esc(g.err)}</p>` : `<div class="row"><a class="grow" title="Show in folder" style="color:var(--accent);cursor:pointer;overflow-wrap:anywhere" onclick="T.opener.revealItemInDir(P().path).catch(e => toast(String(e), 'err'))">${esc(p.path)}</a></div>` + fold('pub', 'Publish to GitHub', publishForm(p, g.users || [])))

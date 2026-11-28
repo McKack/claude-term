@@ -99,7 +99,7 @@ const agentsOf = pid => { const l = logs[pid] || [], turn = l.findLastIndex(e =>
       err: !!e.id && l.some(x => x.result_of === e.id && x.kind === 'err'),
       steps: sub.length, last: sub.at(-1)?.text.replace(/^↳ /, ''), t0: e.ts, t1: rs.at(-1)?.ts}; }); };
 // #atp = Plan block at the top of the GitHub tab, or the whole Agents tab (drawRight/drawGh create it; absent → no-op).
-// Plan: Suggestions → Claude's live list (open + last 3 done) → Queue (issues / PLAN.md, drag order) → Done lately
+// Plan: Suggestions → Claude's live list (open + last 3 done) → Queue (issues / TASKS.md, drag order) → Done lately
 // #248 no helpers started → the set-up agents, faded when off; top bar = switch (left) + settings (right)
 // #473 role names: edit ROLES to rename an agent; unknown ones get a name from keywords in their name/description
 // Three names on the surface (Clauracle's own agents in plugin/agents + Claude Code's built-ins by tier); several agents/models behind each
@@ -215,7 +215,7 @@ function subDone(pid, subs, sub) {
 }
 function drawAtp() {
   const el = $('atp'); if (!el || !cur) return;
-  const iq = issueQ(cur); // issue mode: Queue/suggestions = GitHub issues; PLAN.md items left = "not filed yet"
+  const iq = issueQ(cur); // issue mode: Queue/suggestions = GitHub issues; TASKS.md items left = "not filed yet"
   const ag = agentsOf(cur), t = todos(cur), run = ag.filter(a => a.running), dn = S.done?.[cur] || [];
   const q = iq ? iq.map(x => `#${x.number} ${x.title}`) : S.queues?.[cur] || [], pl = iq ? [{file: 'Issues', items: q}, ...(S.plans?.[cur] || []).filter(o => o.items.length)] : S.plans?.[cur] || [];
   const open = t.filter(x => x.status !== 'completed'), fin = t.filter(x => x.status === 'completed');
@@ -228,21 +228,21 @@ function drawAtp() {
   const qRows = L([...(closing && la < 2000 ? [tli(`<span class="inum">#${w}</span> ${WSEEN.has(w) ? 'Finishing up' : 'Working on'}…`, {done: WSEEN.has(w), cls: 'working' + (la ? ' landing' : ''), lead: me}).replace('class="ti', `style="animation-delay:-${la}ms" class="ti`)] : []),
           ...(busy[cur] && !w && askOf(cur) ? [tli(`<b>Your ask:</b> ${esc(askOf(cur).split(/\s+/).slice(0, 14).join(' '))}`, {cls: 'working', tip: askOf(cur), lead: me})] : []), ...q.map((x, i) => { const by = iq && run.find(a => a.issue === iq[i].number), wk = by || busy[cur] && (iq ? iq[i].number === w : !i);
             return tli(iq ? issueHtml(iq[i], wk) : esc(x), {tip: iq ? '' : x, on: `planCheck(${i}, this)`, cls: wk ? 'working' : '', lead: by ? `<span class="aface" data-tip="${esc(roleOf({name: by.type}))} works on this">${face(by.type, 16)}</span>` : wk && me,
-            end: '<span class="qpill">' + (iq ? `<span class="qbtns"><button class="ib qedit qpen" title="Edit issue" tabindex="-1">${icon('pen')}</button>${wk ? `<button class="ib qedit" title="Stop working on this task" onclick="event.stopPropagation(); call('interrupt', {pid: cur})">${icon('stop')}</button>` : `<button class="ib qedit" title="Start this task now (or next, if Clauracle is busy)" onclick="event.stopPropagation(); playTask(${iq[i].number})">${icon('play')}</button>`}</span>` : '') + `<button class="qdrag" title="Drag to reorder${iq ? '' : ' (writes PLAN.md)'} | right-click: Move to top/bottom"></button></span>`}); })]).replace('class="tlist"', 'class="tlist" id="qlist"');
+            end: '<span class="qpill">' + (iq ? `<span class="qbtns"><button class="ib qedit qpen" title="Edit issue" tabindex="-1">${icon('pen')}</button>${wk ? `<button class="ib qedit" title="Stop working on this task" onclick="event.stopPropagation(); call('interrupt', {pid: cur})">${icon('stop')}</button>` : `<button class="ib qedit" title="Start this task now (or next, if Clauracle is busy)" onclick="event.stopPropagation(); playTask(${iq[i].number})">${icon('play')}</button>`}</span>` : '') + `<button class="qdrag" title="Drag to reorder${iq ? '' : ' (writes TASKS.md)'} | right-click: Move to top/bottom"></button></span>`}); })]).replace('class="tlist"', 'class="tlist" id="qlist"');
   // local mode: one sub-tab per plan file Clauracle reads/writes; the primary file's tab holds the draggable queue
-  const subs = iq ? [] : [['Plan', ['PLAN.md']], ['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']]].map(([n, fs]) => {
+  const subs = iq ? [] : [['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']], ...P().mode === 'plan' ? [['Plan', ['PLAN.md']]] : []].map(([n, fs]) => {
     const prim = fs.includes(pl[0]?.file); return {n, fs, prim, its: prim ? q : pl.filter(o => fs.includes(o.file)).flatMap(o => o.items)}; });
   const full = subs.filter(s => s.its.length), sub = full.find(s => s.n === PSUB[cur]) || full.find(s => s.n === 'Tasks') || full.find(s => s.prim) || full[0] || subs[0];
-  const sd = iq ? [] : subDone(cur, subs, sub), tf = sub?.prim || sub?.n === 'Plan' ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
+  const sd = iq ? [] : subDone(cur, subs, sub), tf = sub?.prim ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
   const addIn = iq ? '' : `<div class="row"><input id="newTask" class="grow" placeholder="${{Plan: 'New plan step', Tasks: 'New task', Handover: 'Task to do later'}[sub.n]}" onkeydown="if(event.key==='Enter')planAdd(this.value, ${esc(JSON.stringify(tf))})"><button class="ib" title="Add" onclick="planAdd($('newTask').value, ${esc(JSON.stringify(tf))})">${icon('plus')}</button></div>`;
   const wt = iq ? teamTasks(cur).filter(isIdea).map(x => `#${x.number} ${x.title}`) : S.waits?.[cur] || [];
-  const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'PLAN.md › Waiting on the user'}: Clauracle noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
-        end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: move to the Queue" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: ${iq ? 'close the issue' : 'remove from PLAN.md'}" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`}))) : '')
+  const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'TASKS.md › Waiting on the user'}: Clauracle noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
+        end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: move to the Queue" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: ${iq ? 'close the issue' : 'remove from TASKS.md'}" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`}))) : '')
     + (t.length ? stHead('Now') + L([...open.map(x => tli(esc(x.status === 'in_progress' && x.activeForm || x.content), {cls: x.status, tip: x.content})),
         ...fin.slice(-3).map(x => tli(esc(x.content), {done: 1, cls: 'completed', tip: x.content}))]) : '')
     + (iq || pl.some(o => o.items.length) ? `<div class="sh">${iq ? '<span class="label">Next</span>' : `<span class="seg psub">${subs.map(s => `<button class="${s === sub ? 'on' : ''}" ${s.its.length ? '' : 'disabled'} title="${s.prim ? 'The queue Clauracle works through' : 'Open tasks in ' + s.fs.join(' / ')}" onclick="PSUB[cur] = '${s.n}'; drawAtp()">${s.n}<span class="pill dim">${s.its.length}</span></button>`).join('')}</span><span class="grow"></span>`}
         <button class="ib" title="Where these tasks come from" onclick="menuAt(this, [{title: 'Read from'}, ...(issueQ(cur) ? [{label: 'GitHub issues (clauracle)', hint: issueQ(cur).length + ' open', run: () => expandRight('gh')}] : []), ...S.plans[cur].filter(o => !issueQ(cur) || o.items.length).map(o => ({label: o.file, hint: o.items.length + ' open', run: () => previewFile(o.file)}))])">${icon('info')}</button>
-        ${!iq && (pl.length > 1 || pl[0].file !== 'PLAN.md') ? `<button class="ib" title="Merge every plan file into PLAN.md\n${estTok()}" onclick="mergePlans()">${icon('brush')}</button>` : ''}
+        ${!iq && (mergeFrom(pl).length || pl[0].file !== 'TASKS.md') ? `<button class="ib" title="Merge every plan file into TASKS.md\n${estTok()}" onclick="mergePlans()">${icon('brush')}</button>` : ''}
         ${q.length > 1 ? `<button class="ib" title="Clean up: Clauracle merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''}
         ${iq && pl.length > 1 ? `<button class="btn sm" title="Turn ${pl.slice(1).map(o => o.file).join(', ')} into task issues (removed from the files after)\n${estTok()}" onclick="plansToIssues()">${icon('gh')}File as issues</button>`
           : !iq && P().gh && q.length ? `<button class="ib" title="File the queue as GitHub issues (Team tasks)" onclick="queueToTeam(this)">${icon('gh')}</button>` : ''}</div>`
@@ -251,7 +251,7 @@ function drawAtp() {
         + (iq ? issuesRest(tab === 'gh' ? thenRow(P()) : '') : '')
         + (iq ? pl : []).slice(1).map(o => stHead(`${esc(o.file)}${iq ? ' | not issues yet' : ''}`) + L(o.items.map(x => tli(esc(x), {tip: x})))).join('') : '')
     + (iq && dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
-    || empty(`Clauracle's task list and ${iq ? 'open task issues' : "PLAN.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in PLAN.md: '}')">${icon('list')}Plan with Clauracle</button>`)
+    || empty(`Clauracle's task list and ${iq ? 'open task issues' : "TASKS.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Clauracle</button>`)
     + (iq || pl.some(o => o.items.length) ? '' : addIn);
   const agents = tab === 'agents' ? agentIdle(ag) : '';
   const h = (tab === 'agents' ? agents : iq && tab === 'gh' ? ghSteps(iq, qRows, t, open, fin, dn) : tasks);
@@ -270,19 +270,21 @@ function tickers(root) {
     if (s.offsetWidth <= t.clientWidth || t.classList.contains('run')) continue;
     s.innerHTML = (s.innerHTML + '<i> &gt;&gt; </i>').repeat(2); t.classList.add('run'); s.style.setProperty('--t', s.offsetWidth / 60 + 's'); } // 30 px/s
 }
-// sweep: Claude merges every plan file's open tasks into PLAN.md (confirmed first, showing what moves)
+// sweep: Claude merges every plan file's open tasks into TASKS.md (confirmed first, showing what moves)
+// PLAN.md is the plan itself while in Plan mode, so it is not merged then
+const mergeFrom = pl => pl.filter(o => o.file !== 'TASKS.md' && o.items.length && !(o.file === 'PLAN.md' && P().mode === 'plan'));
 async function mergePlans() {
-  const pl = S.plans?.[cur] || [], from = pl.filter(o => o.file !== 'PLAN.md' && o.items.length);
-  if (!from.length && pl[0]?.file === 'PLAN.md') return;
-  if (!await sure(`Merge into PLAN.md?\n\n${from.map(o => `${o.file}: ${o.items.length} task${o.items.length === 1 ? '' : 's'}`).join('\n') || 'Creates PLAN.md'}\n\nClaude moves them into PLAN.md's Queue (by priority, duplicates merged) and removes them from those files.\n${estTok()}`)) return;
-  sendNow(cur, {text: `Merge the open tasks of ${from.map(o => o.file).join(', ') || 'HANDOVER.md'} into PLAN.md's "## Queue" (by priority, merge duplicates; things needing the user's yes under "## Waiting on the user"), then remove them from those files (in HANDOVER.md drop its Queue section). Don't start any task.`, atts: []});
+  const pl = S.plans?.[cur] || [], from = mergeFrom(pl);
+  if (!from.length && pl[0]?.file === 'TASKS.md') return;
+  if (!await sure(`Merge into TASKS.md?\n\n${from.map(o => `${o.file}: ${o.items.length} task${o.items.length === 1 ? '' : 's'}`).join('\n') || 'Creates TASKS.md'}\n\nClaude moves them into TASKS.md's Queue (by priority, duplicates merged) and removes them from those files.\n${estTok()}`)) return;
+  sendNow(cur, {text: `Merge the open tasks of ${from.map(o => o.file).join(', ') || 'HANDOVER.md'} into TASKS.md's "## Queue" (by priority, merge duplicates; things needing the user's yes under "## Waiting on the user"), then remove them from those files (in HANDOVER.md drop its Queue section). Don't start any task.`, atts: []});
 }
 // #58 issue mode: plan files' open items (PLAN/TASKS/TODO, HANDOVER open-work sections) → issues. AI ∵ HANDOVER items
 // are prose (merge dups vs open issues, pick type/suggestion, trim the files); ponytail: deterministic path = queueToTeam
 async function plansToIssues() {
   const from = (S.plans?.[cur] || []).filter(o => o.items.length); if (!from.length) return;
   if (!await sure(`File these as GitHub issues?\n\n${from.map(o => `${o.file}: ${o.items.length} item${o.items.length === 1 ? '' : 's'}`).join('\n')}\n\nClaude files each open item as a task issue (skipping ones already filed), then removes them from those files.\n${estTok()}`)) return;
-  sendNow(cur, {text: `File the open items of ${from.map(o => o.file).join(', ')} as GitHub issues labelled \`clauracle\` (+ task|feature|fix; needs the user's decision → \`suggestion\`), in their order; skip or merge ones an open issue already covers. Then remove them from those files (HANDOVER.md keeps only state/how-to/gotchas; delete PLAN.md/TASKS.md/TODO.md if left empty). Don't start any task.`, atts: []});
+  sendNow(cur, {text: `File the open items of ${from.map(o => o.file).join(', ')} as GitHub issues labelled \`clauracle\` (+ task|feature|fix; needs the user's decision → \`suggestion\`), in their order; skip or merge ones an open issue already covers. Then remove them from those files (HANDOVER.md keeps only state/how-to/gotchas; delete TASKS.md/TASKS.md/TODO.md if left empty). Don't start any task.`, atts: []});
 }
 // cleanup: Claude proposes a tidier Queue (merge/drop/reorder vs project state) → user confirms in chat before it writes
 async function cleanPlan() {
@@ -290,11 +292,11 @@ async function cleanPlan() {
     if (!await sure(`Clean up the task issues?\n\nClaude reviews the ${n} open task issues against the project's current state: merges related ones, closes stale or already-done ones.\n\nIt shows the proposal first and only changes issues after you say yes.\n${estTok()}`)) return;
     return sendNow(cur, {text: 'Clean up the open GitHub issues labelled `clauracle`: check each against the code/git state; propose merges (one issue absorbs the other, the rest closed) and closing stale or already-done ones. Show the proposal with one line per change and why, then STOP: don\'t change any issue or start any task until I confirm.', atts: []}); }
   const n = (S.queues?.[cur] || []).length;
-  if (!await sure(`Clean up the plan?\n\nClaude reviews the ${n} queued tasks against the project's current state: merges related ones, drops stale or already-done ones, re-orders by priority.\n\nIt shows the proposed Queue first and only writes PLAN.md after you say yes.\n${estTok()}`)) return;
-  sendNow(cur, {text: `Clean up PLAN.md's "## Queue": check each task against the code/git state; merge related tasks, drop stale or already-done ones, re-order by priority (needs-the-user's-yes → "## Waiting on the user"). Show the proposed new Queue plus one line per merge/drop with why, then STOP: don't edit PLAN.md or start any task until I confirm.`, atts: []});
+  if (!await sure(`Clean up the plan?\n\nClaude reviews the ${n} queued tasks against the project's current state: merges related ones, drops stale or already-done ones, re-orders by priority.\n\nIt shows the proposed Queue first and only writes TASKS.md after you say yes.\n${estTok()}`)) return;
+  sendNow(cur, {text: `Clean up TASKS.md's "## Queue": check each task against the code/git state; merge related tasks, drop stale or already-done ones, re-order by priority (needs-the-user's-yes → "## Waiting on the user"). Show the proposed new Queue plus one line per merge/drop with why, then STOP: don't edit TASKS.md or start any task until I confirm.`, atts: []});
 }
 // Plan tab: Queue rows reorder by grip via SortableJS (ui/sortable.min.js, MIT 1.15.6); forceFallback ∵ Tauri's file-drop
-// handler eats HTML5 DnD. Drop = plan_move rewrites PLAN.md's Queue (blocks whole, renumbered); optimistic S.queues splice
+// handler eats HTML5 DnD. Drop = plan_move rewrites TASKS.md's Queue (blocks whole, renumbered); optimistic S.queues splice
 var qDragging = false; // var, not let: drawAtp may run before this line (TDZ)
 function qSortable(list) {
   if (!window.Sortable) return; // ponytail: vendored file missing → no reorder, list still renders
@@ -305,7 +307,7 @@ function qSortable(list) {
     const all = [...list.querySelectorAll('.qdrag')], i = all.indexOf(d), n = all.length - 1, num = +(r.closest('[data-n]') || r.querySelector('[data-n]'))?.dataset.n || 0;
     menuAt({getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, height: 0})}, [num && {icon: 'pen', label: 'Edit task', run: () => editIssue(num)}, i && {icon: 'totop', label: 'Move to top', run: () => qMove(i, 0)}, i < n && {icon: 'tobottom', label: 'Move to bottom', run: () => qMove(i, n)}].filter(Boolean)); };
 }
-// queue row from → to: drag drop + #281 right-click Move to top/bottom; issue mode = P.order, else PLAN.md via plan_move
+// queue row from → to: drag drop + #281 right-click Move to top/bottom; issue mode = P.order, else TASKS.md via plan_move
 async function qMove(from, to) {
       if (to === from) return;
       const iq = issueQ(cur); if (iq) { // issue mode: order is local (P.order), no file write
@@ -319,7 +321,7 @@ async function qMove(from, to) {
 // ponytail: regex heuristic; misses plain-word names, fine for a confirm
 const hl = s => esc(s).replace(/`([^`]+)`|(\b\w+\([^()]{0,30}\)|(?:[\w.~-]*\/)+[\w.*-]*|\b[\w-]{2,}\.[a-z]{1,5}\b|\b[a-z]+[A-Z]\w*\b|\b\w+_\w+\b)/g,
   (m, c, x) => `<code class="hl">${c ?? x}</code>`);
-// Plan tab tick on Queue task i → confirm with the task highlighted → plan_move to:null drops it from PLAN.md
+// Plan tab tick on Queue task i → confirm with the task highlighted → plan_move to:null drops it from TASKS.md
 async function planCheck(i, box) {
   box.checked = false; const iq = issueQ(cur), t = iq ? iq[i] && `#${iq[i].number} ${iq[i].title}` : S.queues?.[cur]?.[i]; if (t == null) return;
   if (!await sure('Mark this task done?', iq ? 'Done, close the issue' : 'Done, remove it', 'Cancel', `These highlighted items are planned to be worked on:\n\n<span style="color:var(--primary)">${hl(t)}</span>`)) return;
@@ -327,7 +329,7 @@ async function planCheck(i, box) {
   S.queues[cur].splice(i, 1); drawAtp();
   try { await call('plan_move', {pid: cur, from: i, to: null, text: t}); } catch (er) { addEntry(cur, {kind: 'err', text: 'Remove failed: ' + er}); } refresh();
 }
-// Plan tab suggestion (PLAN.md Waiting on the user) → accept = to the Queue's end, dismiss = removed; plain file edit, no AI
+// Plan tab suggestion (TASKS.md Waiting on the user) → accept = to the Queue's end, dismiss = removed; plain file edit, no AI
 // F54 closing a GitHub issue (suggestion / waiting row) asks first
 async function dismissIssue(n) { if (await sure(`Close #${n} as not planned?\n\nThe issue is closed on GitHub.`, 'Close issue', 'Cancel', undefined, true)) taskDo('dismiss', n); }
 async function planWait(i, accept) {
@@ -340,16 +342,16 @@ async function queueToTeam(btn) {
   const have = new Set(teamTasks(cur).map(x => x.title.trim().toLowerCase()));
   // full text → task_do splits title/body (store::split_task); dedup: an issue title = the task or its lead
   const todo = (S.queues?.[cur] || []).filter(t => ![...have].some(h => t.toLowerCase().startsWith(h.replace(/…$/, ''))));
-  const mv = issueOn(cur); // issue mode: the issues ARE the queue → PLAN.md's items go once all are filed
+  const mv = issueOn(cur); // issue mode: the issues ARE the queue → TASKS.md's items go once all are filed
   if (!todo.length && !mv) return addEntry(cur, {kind: 'note', text: 'Every queued task is already a team task'});
-  if (!await sure(todo.length ? `File ${todo.length} task${todo.length === 1 ? '' : 's'} as GitHub issues${mv ? '' : ' (Team tasks)'}, in this order?\n\n${todo.map((t, i) => `${i + 1}. ${t}`).join('\n')}${mv ? '\n\nThen PLAN.md\'s Queue is emptied.' : ''}` : 'Every PLAN.md task is already an issue.\n\nEmpty PLAN.md\'s Queue?')) return;
+  if (!await sure(todo.length ? `File ${todo.length} task${todo.length === 1 ? '' : 's'} as GitHub issues${mv ? '' : ' (Team tasks)'}, in this order?\n\n${todo.map((t, i) => `${i + 1}. ${t}`).join('\n')}${mv ? '\n\nThen TASKS.md\'s Queue is emptied.' : ''}` : 'Every TASKS.md task is already an issue.\n\nEmpty TASKS.md\'s Queue?')) return;
   btn.disabled = true;
   let n = 0;
   for (const title of todo) { // one by one, so issue numbers follow the queue's order
     try { await call('task_do', {pid: cur, action: 'new', arg: title}); n++; } catch (e) { addEntry(cur, {kind: 'err', text: String(e)}); break; }
   }
   if (mv && n === todo.length) while (S.queues?.[cur]?.length) { const t = S.queues[cur][0];
-    try { await call('plan_move', {pid: cur, from: 0, to: null, text: t}); S.queues[cur].shift(); } catch (e) { addEntry(cur, {kind: 'err', text: 'PLAN.md cleanup: ' + e}); break; } }
+    try { await call('plan_move', {pid: cur, from: 0, to: null, text: t}); S.queues[cur].shift(); } catch (e) { addEntry(cur, {kind: 'err', text: 'TASKS.md cleanup: ' + e}); break; } }
   addEntry(cur, {kind: 'note', text: `${n} team task${n === 1 ? '' : 's'} filed from the queue`}); await pollTeam(); refresh(); btn.disabled = false;
 }
 function drawRails() {

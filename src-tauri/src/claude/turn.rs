@@ -104,7 +104,7 @@ pub(crate) fn system_prompt(cfg: &Config, p: &Project) -> String {
         append += &format!("\n# Build (Clauracle runs these itself after a task; don't repeat them)\nbuild: {}\nrun: {}\n",
                            p.build.build, p.build.run);
     }
-    if issue_mode(p) { // ponytail: no setting ∵ GitHub project ⇒ issues always; local-only ⇒ PLAN.md
+    if issue_mode(p) { // ponytail: no setting ∵ GitHub project ⇒ issues always; local-only ⇒ TASKS.md
         append += "\n# Team tasks\nAn issue with an assignee and the `in progress` label is taken. Before starting one, check \
             it's free and claim it (`gh issue edit N --add-assignee @me --add-label \"in progress\"`).\n";
     }

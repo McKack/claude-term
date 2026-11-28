@@ -71,7 +71,7 @@ function nextStep(p) {
   return ['Build', 'hammer', `call('run_step', {pid:cur, step:'build'}); rightTab('build')`];
 }
 // issue mode (project on GitHub + gh account = claude::issue_mode): Queue = open `task` issues minus suggestions and
-// others' (same rule as store::task_queue), in P.order (local; unlisted → after, by number). null → PLAN.md mode / not loaded
+// others' (same rule as store::task_queue), in P.order (local; unlisted → after, by number). null → TASKS.md mode / not loaded
 const issueOn = pid => !!((P(pid)?.issues ?? true) && P(pid)?.owner && P(pid)?.gh); // issues null = a project from before the switch
 const isIdea = x => x.labels.some(l => l.name === 'suggestion');
 const WAIT_TIP = "Blocked on something only you can do (the issue says what). Do it, then click Done: back into Clauracle's queue."; // #209 (i) tip: hover title, tap → toast
@@ -169,7 +169,7 @@ function ghIssHtml() {
       (other ? `<span class="pill dim">${esc(who.join(', '))}</span>` : '') + `<button class="btn sm" title="Add it to the local task list" onclick="issueImport(${x.number})">Import</button>`}); };
   return fold('tasks', 'GitHub issues', all.length ? `<div class="tlist">${all.map(row).join('')}</div>` : empty('No open issues'), all.length);
 }
-// local task list (PLAN.md Queue): a typed task, or a GitHub issue imported as one
+// local task list (TASKS.md Queue): a typed task, or a GitHub issue imported as one
 async function planAdd(text, file = null) {
   if (!String(text).trim()) return;
   try { await call('plan_add', {pid: cur, text: String(text), file}); } catch (e) { toast(String(e), 'err'); return false; }

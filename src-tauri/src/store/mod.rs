@@ -132,7 +132,7 @@ pub struct Project {
     pub license: String,      // #264 SPDX id picked in Settings › Projects ("" = never picked; release row says Choose/Confirm)
     pub site: serde_json::Value, // #40 website: {host, domain, pages: [landing|privacy|terms]}; UI-owned shape, secrets stay in .env
     pub devs: Vec<String>,    // developer accounts (Config.devs ids) whose keys this project took into its .env
-    pub issues: Option<bool>, // tasks as GitHub issues; local PLAN.md otherwise. None = a project from before: on GitHub keeps issues
+    pub issues: Option<bool>, // tasks as GitHub issues; local TASKS.md otherwise. None = a project from before: on GitHub keeps issues
     // #586 agent settings per project (setup wizard): None = follows Settings > Agents (projects from before); copied from it at creation
     pub agent_models: Option<HashMap<String, String>>,
     pub agent_effort: Option<HashMap<String, String>>,

@@ -1,8 +1,9 @@
-//! Local plan files (PLAN.md/HANDOVER.md): queue, waiting list, history.
+//! Local plan files (TASKS.md/HANDOVER.md): queue, waiting list, history.
 use super::*;
 
-/// Files in the project root that may hold tasks; PLAN.md = the single source once it exists.
-pub(crate) const PLAN_FILES: [&str; 4] = ["PLAN.md", "HANDOVER.md", "TASKS.md", "TODO.md"];
+/// Files in the project root that may hold tasks; TASKS.md = the single source once it exists.
+/// PLAN.md is only a Plan-mode plan now, listed so the page can show it.
+pub(crate) const PLAN_FILES: [&str; 4] = ["TASKS.md", "HANDOVER.md", "PLAN.md", "TODO.md"];
 
 /// Open tasks of a plan file, in order: its "## Queue" list if it has one; else (not HANDOVER.md: its bullets are
 /// state, not tasks) every top-level list item that isn't checked off.
@@ -40,9 +41,21 @@ pub(crate) fn items(dir: &str, file: &str, wide: bool) -> Vec<String> {
     out
 }
 
-/// The plan Clauracle works from: PLAN.md if it exists, else an old HANDOVER.md's Queue (migrated by Claude).
+/// The task list Clauracle works from: TASKS.md if it exists, else an old HANDOVER.md's Queue (migrated by Claude).
 pub(crate) fn primary(dir: &str) -> &'static str {
-    if std::path::Path::new(dir).join("PLAN.md").is_file() { "PLAN.md" } else { "HANDOVER.md" }
+    let d = std::path::Path::new(dir);
+    if !d.join("TASKS.md").is_file() { migrate(d); }
+    if d.join("TASKS.md").is_file() { "TASKS.md" } else { "HANDOVER.md" }
+}
+
+/// One-time move of an older PLAN.md task list (it has a "## Queue") to TASKS.md. Runs only while TASKS.md is missing,
+/// so a Plan-mode PLAN.md written later stays put.
+/// shortcut: with both files present nothing moves; the Plan tab's merge button covers that case.
+fn migrate(d: &std::path::Path) {
+    let Ok(text) = std::fs::read_to_string(d.join("PLAN.md")) else { return };
+    if !text.lines().any(queue_head) { return; }
+    let text = match text.strip_prefix("# Plan") { Some(r) if r.starts_with(['\r', '\n']) => format!("# Tasks{r}"), _ => text };
+    if crate::store::write_atomic(&d.join("TASKS.md"), text.as_bytes()).is_ok() { let _ = std::fs::remove_file(d.join("PLAN.md")); }
 }
 
 /// Next tasks (ready bar, Tasks tab): the primary plan's open items.
@@ -54,10 +67,10 @@ pub fn queue(dir: &str) -> Vec<String> {
 /// Block = top-level item + following lines (wraps, sub-items) → multi-line tasks move whole; numbered items renumbered
 /// from the first number. ponytail: index → owning top-level block, so an indented sub-item drags its parent.
 /// `to` = None → block removed (Plan tab tick = task done).
-/// `want` = task text the UI showed → refuse if Claude changed PLAN.md meanwhile (else a stale index hits another task).
+/// `want` = task text the UI showed → refuse if Claude changed TASKS.md meanwhile (else a stale index hits another task).
 pub fn queue_move(dir: &str, from: usize, to: Option<usize>, want: Option<&str>) -> Result<(), String> {
     if want.is_some_and(|w| queue(dir).get(from).map(|s| s.as_str()) != Some(w)) {
-        return Err("PLAN.md changed meanwhile: try again".into());
+        return Err("TASKS.md changed meanwhile: try again".into());
     }
     let path = std::path::Path::new(dir).join(primary(dir));
     let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -150,12 +163,13 @@ pub fn wait_take(dir: &str, i: usize, accept: bool) -> Result<(), String> {
     crate::store::write_atomic(&path, (lines.join(nl) + if text.ends_with('\n') { nl } else { "" }).as_bytes()).map_err(|e| e.to_string())
 }
 
-/// Appends a task (one line) to the primary plan's Queue; with no Queue there, PLAN.md gets one (made if missing).
+/// Appends a task (one line) to the primary plan's Queue; with no Queue there, TASKS.md gets one (made if missing).
 pub fn queue_add(dir: &str, file: Option<&str>, task: &str) -> Result<(), String> {
     let task = task.split_whitespace().collect::<Vec<_>>().join(" ");
     if task.is_empty() { return Err("empty task".into()); }
-    // another plan file (Tasks / Handover sub-tab): only the known names, never a path from the page
-    let file = file.filter(|f| PLAN_FILES.contains(f) && *f != primary(dir));
+    // another plan file (Plan / Handover sub-tab): only the known names, never a path from the page; TASKS.md goes the
+    // primary way so a new one gets its Queue heading
+    let file = file.filter(|f| PLAN_FILES.contains(f) && *f != primary(dir) && *f != "TASKS.md");
     let (mut path, mut text, mut lines) = plan_lines(dir);
     if let Some(f) = file {
         path = std::path::Path::new(dir).join(f);
@@ -166,13 +180,15 @@ pub fn queue_add(dir: &str, file: Option<&str>, task: &str) -> Result<(), String
     if sect(&lines, head).is_none() {
         match file {
             None => {
-                path = std::path::Path::new(dir).join("PLAN.md");
-                text = std::fs::read_to_string(&path).unwrap_or_else(|_| "# Plan\n".into());
+                path = std::path::Path::new(dir).join("TASKS.md");
+                text = std::fs::read_to_string(&path).unwrap_or_else(|_| "# Tasks\n".into());
                 lines = text.lines().map(String::from).collect();
-                if sect(&lines, queue_head).is_none() { lines.extend(["".into(), "## Queue".into()]); }
+                // a TASKS.md that is a plain list (no Queue heading) keeps being one: the task goes at its end
+                if items(dir, "TASKS.md", false).is_empty() { lines.extend(["".into(), "## Queue".into()]); }
+                else { while lines.last().is_some_and(|l| l.trim().is_empty()) { lines.pop(); } }
             }
             Some("HANDOVER.md") => lines.extend(["".into(), "## Next steps".into()]),
-            // TASKS.md / TODO.md without a Queue: the whole file is its list, so the task goes at the end
+            // PLAN.md / TODO.md without a Queue: the whole file is its list, so the task goes at the end
             Some(_) => { while lines.last().is_some_and(|l| l.trim().is_empty()) { lines.pop(); } }
         }
     }
@@ -184,7 +200,7 @@ pub fn queue_add(dir: &str, file: Option<&str>, task: &str) -> Result<(), String
     crate::store::write_atomic(&path, (lines.join(nl) + nl).as_bytes()).map_err(|e| e.to_string())
 }
 
-/// Every plan file with open tasks, primary first: [{file, items}] (Tasks tab ⓘ, merge into PLAN.md).
+/// Every plan file with open tasks, primary first: [{file, items}] (Tasks tab ⓘ, merge into TASKS.md).
 pub fn plans(dir: &str) -> Vec<Value> {
     let p = primary(dir);
     std::iter::once(p).chain(PLAN_FILES.into_iter().filter(|f| *f != p))

@@ -19,8 +19,8 @@ pub(crate) fn state(st: St) -> Value {
            "projects_dir": store::projects_root(&cfg).to_string_lossy(), "local_dir": local::dir(&cfg), "agent_models": cfg.agent_models, "agent_effort": cfg.agent_effort}), paths)
     };
     let per = |f: &dyn Fn(&str) -> Value| paths.iter().map(|(id, p)| (id.clone(), f(p))).collect::<serde_json::Map<String, Value>>();
-    // next steps from PLAN.md (ready bar, Tasks tab), every plan file with tasks (Plan tab ⓘ / merge), last few done (CHANGES.md),
-    // PLAN.md "## Waiting on the user" → Plan tab suggestions (Accept/Dismiss), parse only
+    // next steps from TASKS.md (ready bar, Tasks tab), every plan file with tasks (Plan tab ⓘ / merge), last few done (CHANGES.md),
+    // TASKS.md "## Waiting on the user" → Plan tab suggestions (Accept/Dismiss), parse only
     out["queues"] = json!(per(&|p| json!(claude::queue(p))));
     out["plans"] = json!(per(&|p| json!(claude::plans(p))));
     out["done"] = json!(per(&|p| json!(claude::done(p, 3))));
@@ -313,7 +313,7 @@ pub(crate) fn continue_now(app: AppHandle, st: St, pid: String, extra: Option<St
         emit(&app, "questions", json!({"pid": pid, "questions": p.questions}));
         return;
     }
-    // #87: no open task + no user text → no fresh turn (was: old PLAN.md "continue" → AI found nothing, stopped)
+    // #87: no open task + no user text → no fresh turn (was: old plan "continue" → AI found nothing, stopped)
     let Some(msg) = claude::cont_text(&p, st.cfg.lock().unwrap().agents_auto).or_else(|| (!p.answers.is_empty()).then(|| claude::CONTINUE_BARE.into())) else {
         claude::line(&app, &pid, "note", "No open tasks: nothing to continue. Send a new request to start again.");
         emit(&app, "status", json!({"pid": pid, "busy": false})); // #302 same
