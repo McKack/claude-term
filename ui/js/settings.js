@@ -1059,6 +1059,7 @@ async function localList() {
   if (!$('pvLocal')) return; // another method was picked meanwhile
   const be = {cuda: 'NVIDIA (CUDA)', vulkan: 'Vulkan', metal: 'Apple (Metal)', cpu: 'none, runs on the CPU'}[r.backend] || r.backend;
   $('pvLocal').innerHTML = `<div class="sysd"><div><small>Memory</small><b>${r.ram} GB</b></div><div><small>Graphics memory</small><b>${r.vram ? r.vram + ' GB' : '–'}</b><small>${esc(be)}</small></div><div><small>CPU threads</small><b>${r.cpu || '?'}</b></div>
+    ${r.npu ? `<div data-tip="llama.cpp's NPU support slows down sharply on long prompts, and coding sessions send 32k tokens. Models run on the ${r.backend === 'cpu' ? 'CPU' : 'graphics card'} instead."><small>NPU</small><b>${esc(r.npu)}</b><small>not used</small></div>` : ''}
     ${(r.drives || []).map(v => `<div><small>Drive ${esc(v.name)}</small><b>${v.free} GB free</b><span class="ubar"><i style="width:${v.total ? Math.round(100 - v.free * 100 / v.total) : 0}%"></i></span><small>of ${v.total} GB</small></div>`).join('')}</div>
     <div class="row" style="margin:8px 0"><input id="lmDir2" class="grow mono" value="${esc(r.dir)}" title="Where models are saved" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Browse…</button></div>`
     + r.models.map(m => `<div class="row" style="margin-top:4px"><span class="grow${m.fits ? '' : ' dim'}">${esc(m.name)} <small class="dim">${m.gb} GB${m.fits ? ` | score ${m.score}` : ` | needs ${m.need} GB memory`}${m.id === best ? ' | suggested' : ''}</small></span>

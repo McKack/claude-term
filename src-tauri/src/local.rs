@@ -48,6 +48,23 @@ fn hw() -> (u32, u32, &'static str) {
     })
 }
 
+/// The machine's NPU, if any, shown in the local-model setup. Never used: llama.cpp reaches NPUs only through its
+/// OpenVINO (Intel) and Hexagon (Snapdragon, Linux/Android) builds, whose docs say decoding slows sharply on long
+/// contexts and advise 256-512 tokens, while Claude Code needs 32k. Apple's Neural Engine has no llama.cpp backend.
+/// ponytail: shown, not used; revisit when the OpenVINO NPU path handles a 32k context.
+fn npu() -> Option<String> {
+    static NPU: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NPU.get_or_init(|| {
+        let n = if cfg!(windows) {
+            store::run("powershell", &["-NoProfile", "-Command", "Get-CimInstance Win32_PnPEntity -Filter 'PNPClass=''ComputeAccelerator''' | Select-Object -First 1 -Expand Name"], None, &[]).stdout
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            "Apple Neural Engine".into()
+        } else if std::fs::read_dir("/sys/class/accel").is_ok_and(|mut d| d.next().is_some()) { "NPU".into() } else { String::new() };
+        let n = n.trim().replace("(R)", "").replace("(TM)", "");
+        (!n.is_empty()).then_some(n)
+    }).clone()
+}
+
 /// Models pulled into a running Ollama, each marked cloud (runs on Ollama's servers, name ends in -cloud) or local,
 /// then Ollama's cloud catalog (tool-capable ones not pulled yet) under the names a local Ollama serves them by.
 /// Fetched here, not from the page, because Ollama's CORS allow-list may not include the app's origin.
@@ -89,7 +106,7 @@ pub(crate) fn local_models(st: St) -> Value {
     let mut drives: Vec<Value> = vec![];
     for r in roots { if let Some((f, t)) = store::disk_free(&r) { if !drives.iter().any(|x| x["total"] == gb(t) && x["free"] == gb(f)) { drives.push(json!({"name": r, "free": gb(f), "total": gb(t)})); } } }
     let cpu = std::thread::available_parallelism().map_or(0, |n| n.get());
-    json!({"ram": ram, "vram": vram, "backend": be, "dir": d, "free": free, "drives": drives, "cpu": cpu,
+    json!({"ram": ram, "vram": vram, "backend": be, "npu": npu(), "dir": d, "free": free, "drives": drives, "cpu": cpu,
         "models": MODELS.iter().map(|m| json!({"id": m.0, "name": m.1, "gb": m.3, "need": m.4, "score": m.5,
             "fits": m.4 <= ram.max(vram), "have": model_file(&d, m.0).is_some_and(|f| f.exists())})).collect::<Vec<_>>()})
 }
