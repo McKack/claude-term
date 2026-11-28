@@ -1,14 +1,14 @@
-// ---- settings: Accounts (AI + GitHub) | Projects | Extensions (cx, agents, deps) | Appearance | Notifications ----
+// ---- settings: Accounts (AI + GitHub) | Projects | Build | Extensions | Agents | Appearance | Notifications ----
 // #38 order: who + what | what Clauracle gets + Clauracle itself (divider before cx)
-// #59: GitHub folded into Accounts, Agents into Extensions; old page keys still open their new home
-const PAGES = {ai: ['user', 'Accounts'], projects: ['folder', 'Projects'], build: ['hammer', 'Build &amp; Release'], cx: ['plug', 'Extensions'], look: ['sliders', 'Appearance'], notify: ['bell', 'Notifications']};
+// #59: GitHub folded into Accounts; old page keys still open their new home
+const PAGES = {ai: ['user', 'Accounts'], projects: ['folder', 'Projects'], build: ['hammer', 'Build &amp; Release'], cx: ['plug', 'Extensions'], agents: ['bot', 'Agents'], look: ['sliders', 'Appearance'], notify: ['bell', 'Notifications']};
 let AGENTS = null;
 // GitHub accounts / catalog changed: drop the cache and load again
 const reloadSettings = p => { SET = null; return openSettings(p); };
 async function openSettings(p) {
   const same = !p || p === page; // re-render of the same tab keeps its scroll
-  if (p) page = {gh: 'ai', agents: 'cx'}[p] || p;
-  if (p === 'gh' || p === 'agents') setTimeout(() => jumpTo(p === 'gh' ? '[data-f=a-gh]' : '[data-f=g-agents]')); // #168 aliases land on their section
+  if (p) page = {gh: 'ai'}[p] || p;
+  if (p === 'gh') setTimeout(() => jumpTo('[data-f=a-gh]')); // #168 alias lands on its section
   if (!$('dlg').open) dlg(`<div style="padding:20px">${skel(30, 'b100', 'b100', 'b100', 70, 'b100', 'b100')}<small class="dim">The first time asks Claude Code which connections it has</small></div>`, 'prefs');
   if (!SET || !AGENTS) [SET, AGENTS] = await Promise.all([call('settings'), call('agents')]);
   else if (same) await refresh(); // after a change: state is a cheap in-process read
@@ -24,7 +24,7 @@ async function openSettings(p) {
   sjumpFill(); setTimeout(sjumpFill, 1500); // ponytail: 2nd pass ∵ some pages fill sections async
 }
 // #420 title-row search: native <datalist> of every page's labels (pages rendered into an inert <template> on focus); pick → open page + jumpTo
-const SPG = {look: () => lookPage(), projects: () => projectsPage(), build: () => buildPage(), cx: () => cxPage(), ai: () => aiPage(), notify: () => notifyPage()};
+const SPG = {look: () => lookPage(), projects: () => projectsPage(), build: () => buildPage(), cx: () => cxPage(), agents: () => ccAgents() + agentsPage(), ai: () => aiPage(), notify: () => notifyPage()};
 const SSEL = '.opt-row .grow > div:first-child, .label, .grid2 > span:nth-child(odd), summary b';
 const sTxt = e => [...e.childNodes].filter(n => n.nodeName !== 'BUTTON').map(n => n.textContent).join('').replace(/\s+/g, ' ').trim();
 function sidxFill() { const dl = $('sidx'); if (!dl || dl.options.length) return; const seen = new Set();
@@ -170,8 +170,6 @@ function cxPage() {
       <input id="exq" class="grow" placeholder="Search, e.g. pdf, postgres, figma" value="${esc(EXF.q)}" onkeydown="if(event.key==='Enter')extFind()">
       <button class="btn" onclick="extFind()">${icon('search')}Search</button></p><div id="exr">${extRows()}</div>`, EXF.q ? 1 : 0)}
     ${cxGroup('g-cx', 'Connections &amp; Skills' + infoI('Everything your Claude Code has. Switch something off here and no project gets it.'), 'global')}${cxFold('g-plugin', 'Plugins & mods', 'plugin', 'global')}
-    ${fold('g-agents', 'Agents' + infoI('Helpers the main session hands work to, often on cheaper models.'), ccAgents() + agentsPage(),
-      `${(CCAG || []).filter(a => !SET.off.includes('agent:' + a.name)).length + (S.agents_on ? AGENTS.filter(a => a.on).length : 0)}/${(CCAG || []).length + AGENTS.length}`)}
     <p class="hint">Build toolchains (Node, Rust, WSL, Xcode…): <a href="#" onclick="event.preventDefault(); openSettings('build')">Settings › Build &amp; Release</a></p>`;
 }
 /* #146 Settings › Build & Release: app-wide build options. Mac signing = per-project service → shown for the open project.

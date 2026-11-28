@@ -173,7 +173,7 @@ function tabHead(el, name, more, add) {
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
 const TABADD = {gh: ['New task', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
-  agents: ['Add custom agents', "openSettings('cx').then(() => jumpTo('[data-f=g-own]'))"]};
+  agents: ['Add custom agents', "openSettings('agents').then(() => jumpTo('[data-f=g-own]'))"]};
 async function relWizard(p, force, cached) { // cached → draw RELC as is (caller ensures it exists)
   const pid = cur, k = p.stage ? SK.indexOf(p.stage) : -1, to = RELTO[pid] ?? Math.max(k, 0);
   if (!cached && (force || !RELC[pid] || Date.now() - RELC[pid].t > 60e3)) {

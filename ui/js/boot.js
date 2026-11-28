@@ -191,7 +191,7 @@ function agentIdle(ag = []) {
       empty(cc.length ? 'Clauracle agents are off' : 'Listed once a project\'s session has started'))
     + sect('ag-own', 'Custom agents', on && AGENTS.length > 0, !AGENTS.length ? 'Add a custom agent first' : on ? 'Switch custom agents off' : 'Switch custom agents on', "call('set_agents', {agents: AGENTS, on: this.checked}).then(refresh)",
       own.map(a => on ? row(a) : `<div class="agoff" style="opacity:.5">${row(a)}</div>`).join(''), on ? nRun(own.map(a => [a])) : 0, own.length || AGENTS.length,
-      empty('No custom agents yet', `<button class="btn sm" onclick="openSettings('cx').then(() => jumpTo('[data-f=g-own]'))">${icon('plus')}Add custom agents</button>`), !AGENTS.length);
+      empty('No custom agents yet', `<button class="btn sm" onclick="openSettings('agents').then(() => jumpTo('[data-f=g-own]'))">${icon('plus')}Add custom agents</button>`), !AGENTS.length);
 }
 // Clauracle agents switch: every provider agent on or off at once (global cfg.off "agent:<name>")
 async function agentsCc(on) {
