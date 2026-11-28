@@ -902,8 +902,12 @@ mod tests {
         std::fs::create_dir_all(pj.join("gone")).unwrap(); std::fs::write(pj.join("gone/sub"), "s").unwrap();
         for f in ["gone", "kept", "fresh"] { std::fs::write(pj.join(format!("{f}.jsonl")), "{}").unwrap(); }
         age(&pj.join("gone.jsonl")); age(&pj.join("kept.jsonl"));
-        assert_eq!(super::claude_clean(&h, &[], false), 0); // drive fine → transcripts stay
-        assert_eq!(super::claude_clean(&h, &["kept".into()], true), 3); // gone.jsonl (2) + gone/sub (1)
+        let other = h.join(".claude/projects/other"); std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("gone.jsonl"), "{}").unwrap(); age(&other.join("gone.jsonl"));
+        let mine = ["x".to_string()];
+        assert_eq!(super::claude_clean(&h, &mine, &[], false), 0); // drive fine → transcripts stay
+        assert_eq!(super::claude_clean(&h, &mine, &["kept".into()], true), 3); // gone.jsonl (2) + gone/sub (1)
+        assert!(other.join("gone.jsonl").exists()); // not a Clauracle project's folder → left alone
         assert!(!pj.join("gone").exists() && pj.join("kept.jsonl").exists() && pj.join("fresh.jsonl").exists());
         // temp folder: old loose file and old session go; kept session, fresh session and a session with one fresh file stay
         let t = d.join("tmp"); let h16 = t.join("0123456789abcdef");

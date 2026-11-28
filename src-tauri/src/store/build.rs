@@ -219,7 +219,8 @@ pub fn janitor(projects: &[(String, bool)], keep_sessions: &[String]) -> u64 {
     }
     let Some(home) = dirs::home_dir() else { return freed };
     let low = disk_low(&home.to_string_lossy());
-    freed + claude_clean(&home, keep_sessions, low) + tmp_clean(&std::env::temp_dir().join("claude"), keep_sessions)
+    let mine: Vec<String> = projects.iter().map(|(d, _)| d.clone()).collect();
+    freed + claude_clean(&home, &mine, keep_sessions, low) + tmp_clean(&std::env::temp_dir().join("claude"), keep_sessions)
 }
 
 /// Newest file time anywhere under `p` (a folder's own time misses edits deeper down); an empty folder counts by its own time.
@@ -254,7 +255,8 @@ pub(crate) fn tmp_clean(root: &Path, keep: &[String]) -> u64 {
 
 /// Claude Code leftovers: installer versions but the newest (it keeps several, ~300 MB each); when the home drive is low,
 /// transcripts (projects/*/<uuid>.jsonl + <uuid>/ dir) untouched 14+ days that no Clauracle project resumes.
-pub(crate) fn claude_clean(home: &Path, keep: &[String], low: bool) -> u64 {
+/// Only the transcript folders of Clauracle's own projects (`mine`): the user's other Claude Code history is not ours to delete.
+pub(crate) fn claude_clean(home: &Path, mine: &[String], keep: &[String], low: bool) -> u64 {
     let mut freed = 0;
     let mut vs: Vec<_> = std::fs::read_dir(home.join(".local/share/claude/versions")).into_iter().flatten().flatten()
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
@@ -263,7 +265,11 @@ pub(crate) fn claude_clean(home: &Path, keep: &[String], low: bool) -> u64 {
     for (_, p) in vs { let n = p.metadata().map_or(0, |m| m.len()); if std::fs::remove_file(&p).is_ok() { freed += n; } }
     if !low { return freed; }
     let old = |p: &Path| p.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() > 14 * 86400);
+    // Claude Code names a project's folder after its path with every non-alphanumeric char turned into '-'
+    let folder = |d: &String| d.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
+    let ours: Vec<String> = mine.iter().map(folder).collect();
     for proj in std::fs::read_dir(home.join(".claude/projects")).into_iter().flatten().flatten() {
+        if !ours.contains(&proj.file_name().to_string_lossy().to_string()) { continue; }
         for f in std::fs::read_dir(proj.path()).into_iter().flatten().flatten().map(|e| e.path()) {
             let Some(id) = f.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
             if f.extension().is_none_or(|x| x != "jsonl") || keep.contains(&id) || !old(&f) { continue; }

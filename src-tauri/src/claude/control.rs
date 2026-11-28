@@ -346,7 +346,8 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 text("Armed. When this turn ends the context is cleared and a fresh session continues from the task list and HANDOVER.md. End the turn now.")
             }
             Some("lesson") => {
-                let rule: String = m["params"]["arguments"]["rule"].as_str().unwrap_or("").trim().chars().take(160).collect();
+                // one line: a newline could smuggle a fake prompt section into every later session
+                let rule: String = m["params"]["arguments"]["rule"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
                 if rule.is_empty() { return text("Empty rule: nothing saved."); }
                 let mut cfg = st.cfg.lock().unwrap();
                 if !cfg.lessons.contains(&rule) {

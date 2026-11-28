@@ -80,7 +80,7 @@ pub fn queue_move(dir: &str, from: usize, to: Option<usize>, want: Option<&str>)
         let mut j = fi + 1;
         while j < e && !lines[j].trim().is_empty() && !item.is_match(lines[j]) && lines[j].len() - lines[j].trim_start().len() > ind { j += 1; }
         let out: Vec<&str> = lines[..fi].iter().chain(&lines[j..]).copied().collect();
-        return std::fs::write(&path, out.join(nl) + if text.ends_with('\n') { nl } else { "" }).map_err(|e| e.to_string());
+        return crate::store::write_atomic(&path, (out.join(nl) + if text.ends_with('\n') { nl } else { "" }).as_bytes()).map_err(|e| e.to_string());
     }
     let tb = match to { None => None, Some(t) => match owner.get(t) { Some(Some(b)) => Some(*b), _ => return Err("task not found".into()) } };
     if tb == Some(fb) { return Ok(()); }
@@ -97,7 +97,7 @@ pub fn queue_move(dir: &str, from: usize, to: Option<usize>, want: Option<&str>)
     }
     let out: Vec<String> = lines[..starts[0]].iter().map(|l| l.to_string()).chain(blocks.into_iter().flatten())
         .chain(lines[tail_from..].iter().map(|l| l.to_string())).collect();
-    std::fs::write(&path, out.join(nl) + if text.ends_with('\n') { nl } else { "" }).map_err(|e| e.to_string())
+    crate::store::write_atomic(&path, (out.join(nl) + if text.ends_with('\n') { nl } else { "" }).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Section after the heading `head`: (first line, end without trailing blanks, top-level item line indexes).
@@ -143,7 +143,7 @@ pub fn wait_take(dir: &str, i: usize, accept: bool) -> Result<(), String> {
         blk[0] = format!("{m}{}", regex::Regex::new(MARK).unwrap().replace(&blk[0], ""));
         lines.splice(e..e, blk);
     }
-    std::fs::write(&path, lines.join(nl) + if text.ends_with('\n') { nl } else { "" }).map_err(|e| e.to_string())
+    crate::store::write_atomic(&path, (lines.join(nl) + if text.ends_with('\n') { nl } else { "" }).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Appends a task (one line) to the primary plan's Queue; with no Queue there, PLAN.md gets one (made if missing).
@@ -162,7 +162,7 @@ pub fn queue_add(dir: &str, task: &str) -> Result<(), String> {
     let num = regex::Regex::new(r"^(\d+)[.)]\s").unwrap();
     let m = qs.last().and_then(|&l| num.captures(&lines[l]).and_then(|c| c[1].parse::<usize>().ok())).map_or("- ".into(), |n| format!("{}. ", n + 1));
     lines.insert(e, format!("{m}{task}"));
-    std::fs::write(&path, lines.join(nl) + nl).map_err(|e| e.to_string())
+    crate::store::write_atomic(&path, (lines.join(nl) + nl).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Every plan file with open tasks, primary first: [{file, items}] (Tasks tab ⓘ, merge into PLAN.md).

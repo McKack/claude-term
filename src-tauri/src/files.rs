@@ -52,14 +52,14 @@ pub(crate) fn read_file(st: St, pid: String, rel: String) -> R<String> {
 #[tauri::command(async)]
 pub(crate) fn write_file(st: St, pid: String, rel: String, text: String) -> R<()> {
     let p = st.project(&pid).ok_or("no such project")?;
-    std::fs::write(inside(&p.path, &rel)?, text).map_err(|e| e.to_string())
+    store::write_atomic(&inside(&p.path, &rel)?, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// #435 Edit view: image tab saved with its marks (flattened by the page). ponytail: bytes arrive as a JSON array.
 #[tauri::command(async)]
 pub(crate) fn write_bytes(st: St, pid: String, rel: String, data: Vec<u8>) -> R<()> {
     let p = st.project(&pid).ok_or("no such project")?;
-    std::fs::write(inside(&p.path, &rel)?, data).map_err(|e| e.to_string())
+    store::write_atomic(&inside(&p.path, &rel)?, &data).map_err(|e| e.to_string())
 }
 
 /// #374 Edit view lint → [{l, s: "e"|"w", m}]. js-family: project eslint (stdin, own config) if installed, else `node --check` (syntax only);
@@ -153,7 +153,7 @@ pub(crate) fn notes(st: St, pid: String, text: Option<String>) -> R<String> {
         if !s.is_empty() && !s.ends_with('\n') { s.push('\n'); }
         let _ = std::fs::write(&ex, s + "/NOTES.md\n");
     }
-    std::fs::write(root.join("NOTES.md"), t).map_err(|e| e.to_string())?;
+    store::write_atomic(&root.join("NOTES.md"), t.as_bytes()).map_err(|e| e.to_string())?;
     Ok(String::new())
 }
 

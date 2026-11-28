@@ -44,6 +44,15 @@ pub(crate) async fn update_run(app: AppHandle) -> R<()> {
             let mut f = std::fs::File::create(&path).map_err(|e| e.to_string())?;
             std::io::copy(&mut resp.into_reader(), &mut f).map_err(|e| e.to_string())?;
         }
+        // GitHub lists each asset's sha256: a partial, corrupted or swapped download never runs.
+        // ponytail: certutil = Windows only, which is the only place this runs; a real signature check needs a signing key
+        let want = asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).ok_or("the release lists no checksum for the installer")?.to_lowercase();
+        let o = store::run("certutil", &["-hashfile", &path.to_string_lossy(), "SHA256"], None, &[]);
+        let got: String = o.stdout.lines().nth(1).unwrap_or("").chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_lowercase();
+        if got != want {
+            let _ = std::fs::remove_file(&path);
+            return Err("the downloaded installer does not match the release's checksum: not started".into());
+        }
         Ok(path)
     }).await.map_err(|e| e.to_string())??;
     std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
