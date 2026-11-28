@@ -190,7 +190,11 @@ async function refresh() {
   const first = !draftsLoaded;
   if (first) { // unsent input from before a close, crash or restart
     draftsLoaded = true;
-    for (const [pid, d] of Object.entries(S.drafts || {})) { texts[pid] = d.text || ''; atts[pid] = d.atts || []; queue[pid] = [...(d.filing || []), ...(d.queue || [])] /* filing = sent mid-gh-call when the app died: no note ∴ Clauracle files it (rules) */; if (d.editing) editing[pid] = d.editing; }
+    for (const [pid, d] of Object.entries(S.drafts || {})) { texts[pid] = d.text || ''; atts[pid] = d.atts || [];
+      // filing = sent mid-gh-call when the app died; one with an id gets the note for what gh already did (filed, triaged, or not) so it is never filed twice
+      for (const m of d.filing || []) if (m.id) { m.text += await askNote(pid, m); delete m.id; }
+      queue[pid] = [...(d.filing || []), ...(d.queue || [])]; if (d.editing) editing[pid] = d.editing; }
+    askLost();
     for (const id of S.busy) busy[id] = true; // first load only: a later refresh resolving after status busy:false re-set it → stuck Working, queue never flushed
   }
   drawProjects();

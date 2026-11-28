@@ -114,12 +114,67 @@ pub(crate) fn ask_file(dir: &str, shown: &str) -> PathBuf {
 /// Filed: note the URL, then rename to `ask-<issue number>.md` so the app finds it by number (ask_of).
 /// ponytail: only inside a repo's .git; the shared ~/.clauracle/att fallback keeps its id name (numbers would collide).
 pub fn ask_filed(dir: &str, shown: &str, url: &str) {
-    ask_note(dir, shown, &format!("Filed: {url}"));
+    // the id stays in the note: after the rename ask_state still finds the ask the page knows by id
+    let id = shown.rsplit('/').next().unwrap_or("").trim_start_matches("ask-").trim_end_matches(".md");
+    ask_note(dir, shown, &format!("Filed: {url} (ask {id})"));
     let n = url.trim_end_matches('/').rsplit('/').next().unwrap_or("");
     if shown.starts_with(".git/") && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) {
         let f = ask_file(dir, shown);
         let _ = std::fs::rename(&f, f.with_file_name(format!("ask-{n}.md")));
     }
+}
+
+/// The last outcome line ("Filed: …" / "Not filed: …") of an ask file's text.
+fn outcome(t: &str) -> Option<String> {
+    t.lines().rev().find(|l| l.starts_with("Filed: ") || l.starts_with("Not filed: ")).map(String::from)
+}
+
+/// What became of the ask the page sent with `id`: (shown path, last outcome line). None = no ask file was written.
+pub fn ask_state(dir: &str, id: &str) -> Option<(String, Option<String>)> {
+    let (d, shown) = att_dir(dir);
+    let own = format!("ask-{id}.md");
+    if let Ok(t) = std::fs::read_to_string(d.join(&own)) { return Some((format!("{shown}/{own}"), outcome(&t))); }
+    let tag = format!("(ask {id})"); // renamed to ask-<issue>.md when filed
+    std::fs::read_dir(&d).ok()?.flatten().find_map(|e| {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !(n.starts_with("ask-") && n.ends_with(".md")) { return None; }
+        let t = std::fs::read_to_string(e.path()).ok()?;
+        t.contains(&tag).then(|| (format!("{shown}/{n}"), outcome(&t)))
+    })
+}
+
+/// Ask files that never got an outcome line (the app died while filing), older than `min_age` so an ask being filed
+/// right now is left alone. Shown paths, oldest first.
+pub fn ask_lost(dir: &str, min_age: std::time::Duration) -> Vec<String> {
+    let (d, shown) = att_dir(dir);
+    let mut v: Vec<(std::time::SystemTime, String)> = std::fs::read_dir(&d).into_iter().flatten().flatten().filter_map(|e| {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !(n.starts_with("ask-") && n.ends_with(".md")) { return None; }
+        let m = e.metadata().ok()?.modified().ok()?;
+        if m.elapsed().ok()? < min_age { return None; }
+        outcome(&std::fs::read_to_string(e.path()).ok()?).is_none().then(|| (m, format!("{shown}/{n}")))
+    }).collect();
+    v.sort();
+    v.into_iter().map(|x| x.1).collect()
+}
+
+#[test]
+pub(crate) fn ask_state_and_lost() {
+    let d = std::env::temp_dir().join(format!("clauracle-ask-state-{}", new_id()));
+    std::fs::create_dir_all(d.join(".git")).unwrap();
+    let ds = d.to_string_lossy().to_string();
+    let a = ask_save(&ds, "x1", "first", &[]).unwrap();
+    let b = ask_save(&ds, "x2", "second", &[]).unwrap();
+    ask_save(&ds, "x3", "third", &[]).unwrap();
+    ask_filed(&ds, &a, "https://github.com/o/r/issues/41");
+    ask_note(&ds, &b, "Not filed: question");
+    assert_eq!(ask_state(&ds, "x1"), Some((".git/clauracle-att/ask-41.md".into(), Some("Filed: https://github.com/o/r/issues/41 (ask x1)".into()))));
+    assert_eq!(ask_state(&ds, "x2").unwrap().1.as_deref(), Some("Not filed: question"));
+    assert_eq!(ask_state(&ds, "x3"), Some((".git/clauracle-att/ask-x3.md".into(), None)));
+    assert_eq!(ask_state(&ds, "nope"), None);
+    assert_eq!(ask_lost(&ds, std::time::Duration::ZERO), [".git/clauracle-att/ask-x3.md"]);
+    assert!(ask_lost(&ds, std::time::Duration::from_secs(600)).is_empty());
+    let _ = std::fs::remove_dir_all(d);
 }
 
 /// The ask file of issue `n`, as a path relative to the project, when there is one.
@@ -141,7 +196,7 @@ pub(crate) fn ask_save_works() {
     assert_eq!(ask_of(&ds, 7), None);
     ask_filed(&ds, &shown, "http://x/7");
     let t = std::fs::read_to_string(d.join(ask_of(&ds, 7).unwrap())).unwrap();
-    assert_eq!(t, "Do  the\nthing\n\n## Screenshots\n- @[a] = .git/clauracle-att/a.png\n  first\n  second\n- @[b] = .git/clauracle-att/b.png\n\nFiled: http://x/7\n");
+    assert_eq!(t, "Do  the\nthing\n\n## Screenshots\n- @[a] = .git/clauracle-att/a.png\n  first\n  second\n- @[b] = .git/clauracle-att/b.png\n\nFiled: http://x/7 (ask t1)\n");
     let _ = std::fs::remove_dir_all(&d);
 }
 

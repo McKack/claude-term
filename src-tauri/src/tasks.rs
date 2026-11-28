@@ -82,7 +82,7 @@ fn ask_issue_keeps_words_local() {
 }
 
 #[tauri::command]
-pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: String, mut arg: String, images: Option<Vec<Value>>) -> R<String> {
+pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: String, mut arg: String, images: Option<Vec<Value>>, id: Option<String>) -> R<String> {
     let p = st.project(&pid).ok_or("no such project")?;
     let mut err = String::new(); // "new": Sonnet failure → 3rd line of the reply → UI toast
     let chat = action == "ask"; // #336 "ask" = chat message → triaged first, then filed as "new"
@@ -95,7 +95,8 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
     let imgs = images.unwrap_or_default();
     let mut saved: Vec<String> = vec![];
     let mut ask_path: Option<String> = None;
-    let id = store::new_id();
+    // the page's id for this ask (kept in its saved draft), so after a crash it can ask what became of it (ask_state)
+    let id = id.filter(|i| !i.is_empty() && i.len() <= 32 && i.bytes().all(|c| c.is_ascii_alphanumeric())).unwrap_or_else(store::new_id);
     if action == "new" {
         // The ask file is the durable record: exact text plus per-image notes, written before anything can fail.
         let opt = store::att_save_opt(&p.path, &id, &imgs);
@@ -155,12 +156,38 @@ Title failed ({}): placeholder title filed", e.lines().last().unwrap_or("no outp
 
 /// A queued ask edited after it was filed: the new words go into its ask file (local only), which wins over the issue
 /// text, so the session that works it later sees the edit (it used to keep the first version: an edit was lost).
-#[tauri::command]
+/// The issue gets a comment pointing at the ask file (no user words on GitHub), so whoever opens the issue sees it changed.
+#[tauri::command(async)]
 pub(crate) fn ask_edit(st: St, pid: String, n: u64, text: String) -> R<()> {
     let p = st.project(&pid).ok_or("no such project")?;
     let f = store::ask_of(&p.path, n).ok_or("no ask file")?;
-    store::ask_note(&p.path, &f, &format!("Edited by the user before it was worked on (this wins over the text above):\n{}", text.trim()));
-    Ok(())
+    store::ask_note(&p.path, &f, &format!("Edited by the user before it was worked on (this wins over the text above):
+{}", text.trim()));
+    let body = format!("The user edited this ask before it was worked on. The new wording is in the local Ask file: {f} (Read it; it wins over this issue's text).");
+    let o = store::run("gh", &["issue", "comment", &n.to_string(), "--body", &body], Some(&p.path), &store::gh_env(&p.gh));
+    if o.ok { Ok(()) } else { Err(o.stderr.trim().to_string()) }
+}
+
+/// After a restart: what became of an ask the page was filing when the app died. Returns "filed:N", "not:<class>",
+/// or "lost" (never filed; the ask file is marked so it isn't offered again), "" = no ask file (nothing got that far).
+#[tauri::command]
+pub(crate) fn ask_state(st: St, pid: String, id: String) -> String {
+    let Some(p) = st.project(&pid) else { return String::new() };
+    let Some((shown, out)) = store::ask_state(&p.path, &id) else { return String::new() };
+    match out.as_deref() {
+        Some(l) if l.starts_with("Filed: ") => format!("filed:{}", l.split("/issues/").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).unwrap_or("")),
+        Some(l) if ["question", "remark", "status"].iter().any(|c| l == format!("Not filed: {c}")) => format!("not:{}", &l[11..]),
+        _ => { store::ask_note(&p.path, &shown, "Not filed: the app closed while filing it; sent to the session to file"); "lost".into() }
+    }
+}
+
+/// Ask files left without an outcome (older than 10 minutes); `mark` = they are being handed to the session now.
+#[tauri::command]
+pub(crate) fn ask_lost(st: St, pid: String, mark: bool) -> Vec<String> {
+    let Some(p) = st.project(&pid) else { return vec![] };
+    let v = store::ask_lost(&p.path, std::time::Duration::from_secs(600));
+    if mark { for f in &v { store::ask_note(&p.path, f, "Not filed: handed to the session after a restart"); } }
+    v
 }
 
 #[tauri::command]

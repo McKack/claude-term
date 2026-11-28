@@ -26,19 +26,35 @@ const filedNote = (n, now, urgent) => now
 // #336 remark = comment/feedback/thanks (The Manager's triage in task_do "ask"): acknowledged, never filed
 const RNOTE = '\n\n(A remark, not a task (Clauracle): not filed, it reads as a reply or comment in the conversation. If it answers something you asked or agrees to something you proposed, carry on with that; otherwise reply briefly. If it asks for a change after all, add it to the task list the way your task rules say and say so.)';
 // → issue number, 'question'/'remark' when triage says it's no task (nothing filed), 0 on failure (then it's sent unfiled, with a toast; never blocks the prompt)
-async function fileAsk(pid, t, a) {
+async function fileAsk(pid, t, a, id) {
   // #220: images → Rust saves them + lists their paths in the body (was names only → the session on the issue never saw them)
   const fs = a.filter(x => x.path), body = t + midTxt(pid, t) + noteTxt(a) + (fs.length ? `\n\nAttached files:\n${fs.map(x => '- ' + x.path).join('\n')}` : '');
   // #309 local draft: row in the task list at once (gray "local" dot) while The Manager titles it, then gh files it
   const loc = {number: 0, local: true, title: t.split('\n')[0].slice(0, 90), url: '', labels: [{name: 'local (being filed)', color: '9aa0a6'}], assignees: [], t: Date.now()};
   (FRESH[pid] ||= []).push(loc); issueRedraw(pid);
-  try { const [url = '', title, warn] = String(await call('task_do', {pid, action: 'ask', arg: body, images: a.filter(x => x.data).map(x => ({media_type: x.media_type, data: x.data, name: x.name, notes: x.notes || []}))})).trim().split('\n'); if (warn) toast(warn, 'warn');
+  try { const [url = '', title, warn] = String(await call('task_do', {pid, action: 'ask', id, arg: body, images: a.filter(x => x.data).map(x => ({media_type: x.media_type, data: x.data, name: x.name, notes: x.notes || []}))})).trim().split('\n'); if (warn) toast(warn, 'warn');
     const cls = url.match(/^triage:(\w+)/)?.[1]; if (cls) { toast(`Not filed: Clauracle reads it as a ${cls}`, 'info'); return cls; }
     const n = +(url.match(/\/issues\/(\d+)/)?.[1] || 0);
     if (n) FRESH[pid].push({number: n, title: title || loc.title, url, labels: [{name: 'clauracle'}, {name: 'task', color: '888'}], assignees: [], t: Date.now()});
     pollTeam(); return n; }
   catch (e) { toast(`Couldn't file it as an issue: ${e}`, 'warn'); return 0; }
   finally { FRESH[pid] = FRESH[pid].filter(x => x !== loc); issueRedraw(pid); }
+}
+// after a crash: the note a restored ask (sent while gh was filing it) needs, from what became of its ask file
+async function askNote(pid, m) {
+  const s = await call('ask_state', {pid, id: m.id}).catch(() => ''), n = +(s.match(/^filed:(\d+)/)?.[1] || 0);
+  return n ? filedNote(n, false, URGENT_RE.test(m.text)) : {'not:question': QNOTE, 'not:remark': RNOTE, 'not:status': SNOTE}[s] || UNFILED;
+}
+// ask files that never got filed (the app died mid-filing): offered once per start, handed to the session on a click
+async function askLost() {
+  for (const p of S.projects) {
+    const v = await call('ask_lost', {pid: p.id, mark: false}).catch(() => []); if (!v.length) continue;
+    toast(`${p.name}: ${v.length} saved ask${v.length > 1 ? 's were' : ' was'} never filed`, 'warn', ['Hand to Clauracle', async () => {
+      const f = await call('ask_lost', {pid: p.id, mark: true}).catch(() => []); if (!f.length) return;
+      (queue[p.id] ||= []).push({text: `These asks were saved but never filed (the app closed while filing them). Read each file; file the ones that are still new work the way your task rules say (neutral wording, add an \`Ask file:\` line), skip any already filed or done, and say in one line what you did:\n${f.map(x => '- ' + x).join('\n')}`, atts: [], work: 0});
+      keepDraft(p.id, true); if (p.id === cur) drawQueue(); flushQueue(p.id);
+    }]);
+  }
 }
 // a queued message being edited holds the queue (nothing auto-sends) until it's sent or the edit is cancelled
 const editing = {}; // pid → {i: its place, m: the original, prev: what the composer held before}
@@ -95,8 +111,10 @@ const contNote = (pid, t = nextUp(pid)[0]) => t && !qWait(pid) && addEntry(pid, 
 const contClick = pid => { if (busy[pid]) { contQ[pid] = true; return drawChrome(); } const r = P(pid).ready, t = nextUp(pid)[0]; contGo(pid); if (r) contNote(pid, t); };
 function toTasks(pid, texts, shown) {
   triaging[pid] = true;
+  // kept in the saved inbox until the turn reads them (readAll), like sendNow: a crash before that used to forget them
+  const sm = texts.map(t => ({text: t, atts: [], work: 0})); (INBOX[pid] ||= []).push(...sm); keepDraft(pid, true);
   call('send', {pid, text: (issueOn(pid) ? TRIAGE_ISSUES : TRIAGE) /* issueOn ∵ issueQ = null until team loads → wrongly PLAN.md */ + texts.map(t => '- ' + t.trim().replace(/\n/g, '\n  ')).join('\n'), images: [], files: []})
-    .catch(e => { triaging[pid] = false; texts.forEach(t => (queue[pid] ||= []).push({text: t, atts: [], work: 0})); keepDraft(pid, true); if (pid === cur) drawQueue(); toast(`Message kept in the queue (send hit an error: ${e})`, 'warn'); }); // a failed send used to drop them
+    .catch(e => { triaging[pid] = false; INBOX[pid] = (INBOX[pid] || []).filter(x => !sm.includes(x)); (queue[pid] ||= []).push(...sm); keepDraft(pid, true); if (pid === cur) drawQueue(); toast(`Message kept in the queue (send hit an error: ${e})`, 'warn'); }); // a failed send used to drop them
   if (!shown) texts.forEach(t => addEntry(pid, {kind: 'user', text: t}));
   if (pid === cur) drawChrome();
 }
