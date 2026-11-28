@@ -337,6 +337,12 @@ model:"), 1); }
                 std::fs::write(out.join(sub).join(e.file_name()), t)?;
             }
         }
+        // skills/<name>/<files>: copied as they are
+        for s in std::fs::read_dir(dir.join("skills")).into_iter().flatten().flatten() {
+            let to = out.join("skills").join(s.file_name());
+            std::fs::create_dir_all(&to)?;
+            for f in std::fs::read_dir(s.path())?.flatten() { std::fs::copy(f.path(), to.join(f.file_name()))?; }
+        }
         Ok(())
     };
     if copy().is_ok() { out } else { dir.to_path_buf() }
@@ -1045,12 +1051,15 @@ mod tests {
         let d = std::env::temp_dir().join(format!("clauracle-plug-{}", std::process::id()));
         std::fs::create_dir_all(d.join("agents")).unwrap(); std::fs::create_dir_all(d.join(".claude-plugin")).unwrap();
         std::fs::write(d.join("agents/mentor.md"), "---\nname: mentor\neffort: low\nmodel: sonnet\n---\nHi\n").unwrap();
+        std::fs::create_dir_all(d.join("skills/verify")).unwrap(); std::fs::write(d.join("skills/verify/SKILL.md"), "s").unwrap();
         let mut cfg = Config::default();
         cfg.agent_effort.insert("mentor".into(), "high".into());
         let out = plugin_for(&cfg, "zztest", &d);
         let t = std::fs::read_to_string(out.join("agents/mentor.md")).unwrap();
+        let skill = std::fs::read_to_string(out.join("skills/verify/SKILL.md")).ok();
         std::fs::remove_dir_all(&out).ok(); std::fs::remove_dir_all(&d).ok();
         assert_eq!(t, "---\nname: mentor\neffort: high\nmodel: sonnet\n---\nHi\n");
+        assert_eq!(skill.as_deref(), Some("s"));
     }
 
     #[test]

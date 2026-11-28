@@ -222,7 +222,9 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
     let p = st.project(pid).unwrap();
     let (_, skills) = store::restrictions(&st.cfg.lock().unwrap(), &p);
     let mut init = json!({"subtype": "initialize", "hooks": null});
-    if let Some(s) = skills {
+    if let Some(mut s) = skills {
+        // the bundled plugin's skills are not in the catalog but always on
+        s.extend(std::fs::read_dir(st.plugin_dir.join("skills")).into_iter().flatten().flatten().map(|e| format!("clauracle:{}", e.file_name().to_string_lossy())));
         init["skills"] = json!(s);
     }
     // Settings › Agents: cheaper helpers Claude can hand work to; a model picked for one wins over its own
