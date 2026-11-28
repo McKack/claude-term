@@ -1,5 +1,5 @@
 const FILING = {}; // pid → messages between send() and their place in queue/session (saved in the draft)
-const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, FILED_RE = /\(Filed as issue #(\d+) by Clauracle/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Clauracle\)/;
+const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, ASKQ = new WeakMap() /* user entry → PLAN.md Queue when it was sent (not saved) */, FILED_RE = /\(Filed as issue #(\d+) by Clauracle/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Clauracle\)/;
 // filing failed (gh or network down): the session files it itself so the ask is not lost
 const UNFILED = '\n\n(Clauracle could not file this as an issue. If it is new work, file it yourself first: `gh issue create --label clauracle --label task`, neutral wording, then follow the task-queue rules.)';
 const SNOTE = '\n\n(A status update, not a task (Clauracle): context for the task you are on or the one labelled `needs-user`: retry what was blocked; if it unblocks a needs-user issue, `gh issue edit N --remove-label needs-user` and resume it. File nothing.)';
@@ -127,7 +127,7 @@ const contGo = pid => qWait(pid) ? (pid === cur && showQuestions(pid), toast('An
 const UNREAD = {}, USEREL = new WeakMap(); // pid → entries awaiting ✓✓; entry → its bubble (WeakMap ∵ logs stay plain data)
 const fnames = t => (t.match(/\n📎 (.+)$/)?.[1] || '').split(', ').filter(Boolean); // utext's file list
 const utext = (t, a) => { const f = a.filter(x => x.path); return t + (f.length ? `\n📎 ${f.map(x => x.name).join(', ')}` : ''); };
-const userEntry = (pid, t, a, e = {}) => { addEntry(pid, Object.assign(e, {kind: 'user', st: e.st || 'pend', text: utext(t, a), images: a.filter(x => x.data).map(x => ({url: x.url, name: x.name})), texts: a.filter(x => x.text).map(x => ({name: x.name, text: x.text}))}));
+const userEntry = (pid, t, a, e = {}) => { ASKQ.set(e, [...S.queues?.[pid] || []]); addEntry(pid, Object.assign(e, {kind: 'user', st: e.st || 'pend', text: utext(t, a), images: a.filter(x => x.data).map(x => ({url: x.url, name: x.name})), texts: a.filter(x => x.text).map(x => ({name: x.name, text: x.text}))}));
   e.log = !!logs[pid]?.includes(e); return e; }; // log false = a handover turn hid it
 const unEntry = (pid, e) => { logs[pid] = (logs[pid] || []).filter(x => x !== e); saveLog(pid); (USEREL.get(e)?.closest('.crow') || USEREL.get(e))?.remove(); e.log = false; };
 const qBub = (pid, m) => { const e = userEntry(pid, m.text, m.atts, {st: 'queue'}); if (e.log) QB.set(m, e); };
@@ -148,7 +148,7 @@ function sendNow(pid, {text: t, atts: a, work}, e) {
   const sc = /^\s*\/([\w:-]+)/.exec(t); if (sc) LASTCMD[pid] = sc[1]; else delete LASTCMD[pid];
   if (e) { reBub(e, t, a); if (e.st !== 'pend') tick(e, 'pend'); }
   else e = userEntry(pid, t, a);
-  (UNREAD[pid] ||= []).push(e);
+  ASKQ.set(e, [...S.queues?.[pid] || []]); (UNREAD[pid] ||= []).push(e);
   if (work) P(pid).work = work;
   const sm = {text: t, atts: a, work}; (INBOX[pid] ||= []).push(sm); keepDraft(pid, true);
   call('send', {pid, text: t + nt, images: images.map(x => ({media_type: x.media_type, data: x.data, name: x.name})), files, work: work || null})
