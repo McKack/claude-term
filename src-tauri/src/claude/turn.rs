@@ -621,8 +621,8 @@ pub fn relay_switched(app: &AppHandle, st: &State, pid: &str, from: &str, to: &s
         (a.nick.clone(), b.nick.clone(), b.relay.clone())
     };
     let name = st.project(pid).map(|p| p.name).unwrap_or_default();
-    let msg = if window.is_empty() { format!("{t} has room again: switched back from {f} (relay {relay}).") }
-        else { format!("{f} reached its {} limit: switched to {t} (relay {relay}).", label(window)) };
+    let msg = if window.is_empty() { format!("{t} has room again: switched back from {f} (group {relay}).") }
+        else { format!("{f} reached its {} limit: switched to {t} (group {relay}).", label(window)) };
     line(app, pid, "note", &msg);
     emit(app, "project", json!(st.project(pid)));
     emit(app, "switched", json!({"pid": pid, "text": format!("{name}: {msg}")}));

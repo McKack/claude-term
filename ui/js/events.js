@@ -38,7 +38,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
   ctxmenu: () => CTXP ? (clearTimeout(CTXP.t), CTXP.show(d.sp)) : d.sp.length && call('ctx_pick', {id: -1}), // #390 late → release deferral
   switched: () => toast(d.text, 'warn'), // #398 auto relay switch
   paused: () => { const t = new Date(d.until * 1000), at = `${t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, ${t.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})}`; // Rust has no local time: the page writes it
-    const msg = `${d.relay ? `All usage limits of the ${d.relay} relay are hit` : 'The usage limits are hit'}: work is paused until ${at}.${P(d.pid)?.cont?.startsWith('auto') ? ' It carries on by itself then.' : ''}`;
+    const msg = `${d.relay ? `All usage limits of the ${d.relay} group are hit` : 'The usage limits are hit'}: work is paused until ${at}.${P(d.pid)?.cont?.startsWith('auto') ? ' It carries on by itself then.' : ''}`;
     addEntry(d.pid, {kind: 'note', text: msg}); toast(P(d.pid) ? `${P(d.pid).name}: ${msg}` : msg, 'warn', 0, true, P(d.pid) && (() => openProject(d.pid))); },
   janitor: () => toast(`Storage Janitor freed ${mb(d.freed)} (old caches, Claude Code versions, temp files)`, 'ok'),
   questions: () => refresh().then(() => { hiddenQs[d.pid] = false; if (d.pid === cur) drawLog(); }),

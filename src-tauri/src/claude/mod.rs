@@ -288,7 +288,7 @@ pub fn limit_route(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>
         let key = format!("{n}+{extra}");
         if *live.stretched.lock().unwrap() != key {
             let (nick, relay) = { let c = st.cfg.lock().unwrap(); let a = store::account_or_main(&c, &n); (a.nick.clone(), a.relay.clone()) };
-            let who = if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} relay is") };
+            let who = if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} group is") };
             line(app, pid, "note", &format!("{who} at its set limit: {nick} goes on up to {extra}% past it until a limit resets."));
             *live.stretched.lock().unwrap() = key;
         }
@@ -304,7 +304,7 @@ fn pause(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, until: f
     emit(app, "paused", json!({"pid": pid, "until": until, "relay": relay}));
     emit(app, "status", json!({"pid": pid, "busy": false}));
     let mins = ((until - store::now()) / 60.0).max(1.0).round() as u64;
-    let what = if relay.is_empty() { "The usage limits are hit".to_string() } else { format!("All usage limits of the {relay} relay are hit") };
+    let what = if relay.is_empty() { "The usage limits are hit".to_string() } else { format!("All usage limits of the {relay} group are hit") };
     notify(app, st, &format!("{}: paused", p.name), &format!("{what}: work is paused for {}h {:02}m, until a limit resets.", mins / 60, mins % 60));
     if !p.questions.is_empty() {
         emit(app, "questions", json!({"pid": pid, "questions": p.questions}));

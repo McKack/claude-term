@@ -371,7 +371,7 @@ async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase()
   const recent = aiRecent().map(r => { const x = all.find(y => y.v === r.v); return x && (r.m == null ? x
     : {...x, hint: [mName(r.m), r.e && EFFORTS[r.e], x.hint].filter(Boolean).join(' | '), check: false, run: () => go(r.v, r)}); }).filter(Boolean);
   MENU_T = 0; menuAt(b, [{search: 'Search accounts and models', value: q, input: v => aiMenu(b, cur, pick, o, v)}, '-', ...(q ? (hits.length ? hits : [{title: 'No match'}])
-    : [...(recent.length ? [{title: 'Recent'}, ...recent, '-'] : []), ...sub('Accounts', accts), ...sub('Relays', relays),
+    : [...(recent.length ? [{title: 'Recent'}, ...recent, '-'] : []), ...sub('Accounts', accts), ...sub('Groups', relays),
        ...sub('Cloud', provs, {check: provs.some(p => p.items.some(x => x.check))}), ...sub('Local', locals), ...(o.tail || [])])]);
   const s = document.querySelector('.menu .msearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
 async function agentsSet(names, on) { for (const n of names) if (SET.off.includes('agent:' + n) === on) await setGlobalOff('agent:' + n, !on); }
@@ -411,7 +411,7 @@ function acctSteps() {
    render (handlers use the index ∵ names in attrs need escaping); RNEW = added but still empty (UI-only, gone at restart). */
 let RLS = [], RNEW = [];
 const relays = () => [...new Set([...S.accounts.map(a => a.relay).filter(Boolean), ...RNEW])];
-function relayAdd() { const all = relays(); let n = all.length + 1; while (all.includes('Relay ' + n)) n++; RNEW.push('Relay ' + n); openSettings(); }
+function relayAdd() { const all = relays(); let n = all.length + 1; while (all.includes('Group ' + n)) n++; RNEW.push('Group ' + n); openSettings(); }
 async function relayRename(i, v) { const old = RLS[i]; v = v.trim(); if (!v || v === old) return openSettings();
   RNEW = RNEW.map(r => r === old ? v : r);
   for (const a of S.accounts.filter(a => a.relay === old)) await call('update_account', {id: a.id, changes: {relay: v}});
@@ -425,7 +425,7 @@ function aiPage() {
   RLS = relays();
   const meter = (v, l) => v == null ? '' : `<small class="dim">${l} <span class="bar"><i style="width:${v}%"></i></span> ${v}%</small>`;
   const row = (a, n) => { const u = S.usage[a.id] || {}, sub = [a.id === 'Main' ? 'Claude Code login' : a.base_url ? esc(prov(a) === PROVS.claude ? a.base_url : prov(a).l + (a.model ? ' | ' + a.model : '')) : 'setup-token', !n && a.id === S.default_account && 'default'].filter(Boolean).join(' | ');
-    return `<details class="acct" data-id="${esc(a.id)}"><summary>${n ? `<span class="ord" title="Order in this relay">#${n}</span>` : ''}
+    return `<details class="acct" data-id="${esc(a.id)}"><summary>${n ? `<span class="ord" title="Order in this group">#${n}</span>` : ''}
       ${icon(prov(a).i)}<span class="who"><small>${sub}</small><b>${esc(a.nick)}</b></span>
       <span class="um">${localUse(u) ? `<small class="dim">${icon('clock')} ${localUse(u)}</small>` : meter(u.five_hour, '5h') + meter(u.seven_day, 'week') || '<small class="dim">No usage yet</small>'}</span></summary>
       <div><div class="grid2">
@@ -433,8 +433,8 @@ function aiPage() {
         <span>Limits</span><span class="row wrap">5-hour <input type="number" min="1" max="100" value="${a.limits.five_hour}" style="width:70px" onchange="acct('${esc(a.id)}', {limits:{...limitsOf('${esc(a.id)}'), five_hour:+this.value}})">%
           weekly <input type="number" min="1" max="100" value="${a.limits.seven_day}" style="width:70px" onchange="acct('${esc(a.id)}', {limits:{...limitsOf('${esc(a.id)}'), seven_day:+this.value}})">%</span>
         <span></span><small class="dim" style="margin-top:-6px">Auto mode switches account or pauses here; held questions show then.</small>
-        <span>Relay</span><span class="row"><input class="grow" value="${esc(a.relay)}" placeholder="None (type a new relay name)" onchange="acct('${esc(a.id)}', {relay:this.value.trim()})">
-          ${RLS.length ? `<button class="ib" title="Pick a relay" onclick="relayMenu(this, '${esc(a.id)}')">${icon('chev')}</button>` : ''}</span>
+        <span>Group</span><span class="row"><input class="grow" value="${esc(a.relay)}" placeholder="None (type a new group name)" onchange="acct('${esc(a.id)}', {relay:this.value.trim()})">
+          ${RLS.length ? `<button class="ib" title="Pick a group" onclick="relayMenu(this, '${esc(a.id)}')">${icon('chev')}</button>` : ''}</span>
         ${a.provider === 'opencode' ? `<span>Model</span><span><button class="selbtn" onclick="ocCard(this, '${esc(a.id)}')">${esc(ownModel({account: a.id}))}</button></span>`
           : a.provider && a.provider !== 'claude' && !prov(a).local ? `<span>Model</span><span><input class="mono" style="width:100%" data-list="am-${esc(a.id.replace(/\W/g, '_'))}" autocomplete="off" value="${esc(a.model || '')}" placeholder="Empty = the provider maps Claude's models" onfocus="acctModels(this, '${esc(a.provider)}')" onchange="acctModel('${esc(a.id)}', '${esc(a.provider)}', this.value.trim())"><datalist id="am-${esc(a.id.replace(/\W/g, '_'))}"></datalist></span>` : ''}
       </div>
@@ -442,14 +442,14 @@ function aiPage() {
       <div class="btns"><button class="btn" onclick="csAcct('${esc(a.id)}')">${icon('sliders')}Advanced AI settings</button><span class="grow"></span>${n || a.id === S.default_account ? '' : `<button class="btn" onclick="call('set_default_account', {id:'${esc(a.id)}'}).then(() => openSettings())">Make default</button>`}
         ${a.id === 'Main' ? '' : `<button class="btn ghost" onclick="rmClaude('${esc(a.id)}')">Remove</button>`}</div></div></details>`; };
   const list = !RLS.length ? `<div class="accts">${S.accounts.map(a => row(a)).join('')}</div>` :[...RLS, ''].map((r, i) => { const as = S.accounts.filter(a => (a.relay || '') === r);
-    return `<div class="relay"><div class="rh">${r ? `<input class="rname" value="${esc(r)}" title="Rename this relay" onchange="relayRename(${i}, this.value)">` : '<b>Not in a relay</b>'}
-      <small class="dim">${as.length} account${as.length === 1 ? '' : 's'}${r && as.length > 1 ? ', first with room is used' : ''}</small><span class="grow"></span>${r && !as.length ? `<button class="ib" title="Remove this empty relay" onclick="relayDrop(${i})">${icon('trash')}</button>` : ''}</div>
+    return `<div class="relay"><div class="rh">${r ? `<input class="rname" value="${esc(r)}" title="Rename this group" onchange="relayRename(${i}, this.value)">` : '<b>Not in a group</b>'}
+      <small class="dim">${as.length} account${as.length === 1 ? '' : 's'}${r && as.length > 1 ? ', first with room is used' : ''}</small><span class="grow"></span>${r && !as.length ? `<button class="ib" title="Remove this empty group" onclick="relayDrop(${i})">${icon('trash')}</button>` : ''}</div>
       <div class="accts rl" data-r="${r ? i : ''}">${as.map((a, k) => row(a, r && k + 1)).join('')}</div></div>`; }).join('');
-  return acctSteps() + youHtml() + sec('AI accounts' + infoI('Accounts in one relay take over from each other when one hits its limit, in their order: the first one with room is used, and a backup hands back as soon as an account above it has room again. Add other providers or a model on this computer to a relay to use them as backups.' + (RLS.length ? ' Drag an account by its title to reorder it or move it to another relay.' : '')),
+  return acctSteps() + youHtml() + sec('AI Providers' + infoI('Accounts in one group take over from each other when one hits its limit, in their order: the first one with room is used, and a backup hands back as soon as an account above it has room again. Add other providers or a model on this computer to a group to use them as backups.' + (RLS.length ? ' Drag an account by its title to reorder it or move it to another group.' : '')),
     list + `<div class="grid2" style="grid-template-columns:120px 1fr">
       <span>Models folder</span><span class="row"><input id="lmDir" class="grow mono" value="${esc(S.local_dir || '')}" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Choose…</button></span>
-      <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`, `<button class="btn sm" title="Add relay" onclick="relayAdd()">${icon('plus')}Relay</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
-    + `${fold('a-gh', 'Other accounts' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
+      <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`, `<button class="btn sm" title="Add group" onclick="relayAdd()">${icon('plus')}Group</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
+    + `${fold('a-gh', 'All other accounts and services' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
       `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
       new Set(ghUsers).size + (GACC || []).length + (S.devs || []).length || '', `<button class="ib" title="Add an account" onclick="event.preventDefault(); otherAdd(this)">${icon('plus')}</button>`, true)}
     ${fold('a-habits', 'How you work' + infoI('What you usually make and where it goes. Decides which accounts onboarding asks for, and pre-fills new projects.'), habitsHtml(), '', '', false)}
@@ -689,7 +689,7 @@ async function onbLocal() {
   catch (e) { toast(String(e), 'err'); }
 }
 const PW_AI = () => { if (odemo() || !wizP()) return wizDemo('Which AI works on it'); const p = wizP(); mp = p.id;
-  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">An account, or a relay that moves on to the next account when one runs out.</p>
+  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">An account, or a group that moves on to the next account when one runs out.</p>
     <div class="idcards">${aiCards(p).join('')}<button class="btn" onclick="addAcctDlg()">${icon('plus')}Add AI account</button></div>`; };
 const PW_MAIN = () => { if (odemo() || !wizP()) return wizDemo('Main AI'); const p = wizP(), a = S.accounts.find(x => x.id === p.account), m = p.model || '';
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
