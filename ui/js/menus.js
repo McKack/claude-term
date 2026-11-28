@@ -114,7 +114,12 @@ document.addEventListener('contextmenu', e => {
     img && /^https?:/.test(img.src) && {icon: 'doc', label: 'Copy image address', run: () => copy(img.src)}].filter(Boolean);
   let items;
   const msg = t.closest('.msg'), tool = t.closest('.tl > div'), file = t.closest('#files .tree > div[data-p]'), proj = t.closest('.proj[data-id]'), vt = t.closest('.vtext');
-  if (vt) items = [sel && {icon: 'copy', label: 'Copy', run: () => copy(sel)}, // #282 file viewer: Select all = its text only (not the whole page)
+  const ag = t.closest('.atrow, .gar')?.querySelector('[data-ag]') || t.closest('[data-ag]'), chg = cur && t.closest('[data-f=changes] .keys > div');
+  if (ag) items = [{icon: 'clock', label: 'Activity log', run: () => agentLog(ag.dataset.ag)}];
+  else if (chg) { const p = chg.textContent.trim().replace(/^"|"$/g, '').split(' -> ').pop(); // porcelain path, renames as "old -> new"
+    items = [{icon: 'file', label: 'Open file', run: () => openFile(absOf(p))}, {icon: 'folder', label: 'Show in folder', run: () => T.opener.revealItemInDir(absOf(p)).catch(alert)},
+      {icon: 'doc', label: 'Copy path', run: () => copy(absOf(p))}, {icon: 'doc', label: 'Copy relative path', run: () => copy(p)}]; }
+  else if (vt) items = [sel && {icon: 'copy', label: 'Copy', run: () => copy(sel)}, // #282 file viewer: Select all = its text only (not the whole page)
     {icon: 'list', label: 'Select all', run: () => { const r = document.createRange(); r.selectNodeContents(vt); getSelection().removeAllRanges(); getSelection().addRange(r); }}].filter(Boolean);
   else if (tool?._es) { const d = tool._es[0].detail || {}, f = d.file_path || d.notebook_path || d.path;
     items = [typeof d.command === 'string' && {icon: 'doc', label: 'Copy command', run: () => copy(d.command)},

@@ -668,7 +668,7 @@ const ONB_PERM = () => `<h1>Permissions</h1><p class="dim">Asked now, so nothing
       ? `<span class="pill">${icon('check')}Allowed</span>` : ONOTE ? `<span class="pill">Off</span>` : `<button class="btn primary" onclick="onbNotify()">Allow</button>`)}</div>
     ${HOST === 'macos' ? `<h3>Keychain and folders</h3><div class="box">${optRow('Keychain, Desktop, Documents, Downloads', 'Sign-in tokens live in the keychain; projects often live in these folders. Choose Always allow or OK.', OPERM
       ? `<span class="pill">${icon('check')}Done</span>` : `<button class="btn primary" onclick="onbPerms()">Allow</button>`)}</div>`
-      : `<h3>Keychain</h3><p class="dim">Sign-in tokens are kept in your system keychain. If your computer asks whether Clauracle may use it, choose Always allow.</p>`}`;
+      : `<h3>Keychain</h3><p class="dim">Sign-ins are kept in your system keychain. If asked, choose Always allow.</p>`}`;
 const ONB_NICK = () => `<h1>What should we call you?</h1><p class="dim">Optional. The nickname labels your own messages in the chat.</p>
     <input id="onick" style="width:100%" value="${esc(odemo() ? 'Alex' : S.you?.nick || (OMODE ? ghUsers?.[0] || '' : ''))}" placeholder="Nickname (default: your GitHub name)"${odemo() ? '' : ` onchange="call('set_you', {you: {...{nick: '', tags: [], prefs: ''}, ...S.you, nick: this.value}}).then(refresh)"`}>`;
 /* #586 project setup wizard: the same pages in onboarding (right after the first project) and for every project added later
@@ -773,7 +773,7 @@ function habNeeds(h = hab()) { const r = h.release || [], web = (h.makes || []).
   if (habApps(h) && (r.includes('ios') || r.includes('macos'))) n.push(['apple', 'App Store and signing']);
   if (habApps(h) && r.includes('android')) n.push(['play', 'Google Play']);
   return n; }
-const ONB_HAB = () => `<h1>How do you work?</h1><p class="dim">Plain answers, no AI. They decide which accounts to set up next and pre-fill new projects. You can change them later in Settings > Accounts.</p>${habitsHtml()}`;
+const ONB_HAB = () => `<h1>How do you work?</h1><p class="dim">These pick the accounts to set up and pre-fill new projects. Change them later in Settings > Accounts.</p>${habitsHtml()}`;
 const ONB_NEED = () => { const n = habNeeds(), h = hab(), web = (h.makes || []).includes('websites');
   const card = ([k, why]) => { const have = k === 'gh' ? [...new Set(ghUsers || [])].map(ghCard) : odemo() ? [acard(DEVK[k]?.ic || 'gh', DEVK[k]?.name || 'GitHub', 'Example')] : (S.devs || []).filter(d => d.kind === k).map(devCard);
     return `<h3>${esc(k === 'gh' ? 'GitHub' : DEVK[k].name)} <span class="pill dim">${esc(why)}</span></h3><div class="idcards">${have.join('')}<button class="btn" onclick="${odemo() ? 'onbDemo()' : k === 'gh' ? 'otherAdd(this)' : `devDlg('${k}')`}">${icon('plus')}${have.length ? 'Add another' : 'Add'}</button></div>`; };
