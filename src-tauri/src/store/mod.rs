@@ -97,6 +97,7 @@ pub struct Project {
     pub name: String,
     pub path: String,
     pub account: String,
+    pub accounts: Vec<String>, // AI accounts switched on for this project: they take over from each other in the account list's order; [] = the account's group
     pub gh: String,
     pub off: Vec<String>,        // legacy deny-list, used only while `on` is None (projects from before allow-lists)
     pub on: Option<Vec<String>>, // the connections/skills the user picked for this project; nothing else is enabled
@@ -141,7 +142,7 @@ pub struct Project {
 impl Default for Project {
     fn default() -> Self {
         Project {
-            id: String::new(), name: String::new(), path: String::new(), account: MAIN.into(), gh: String::new(),
+            id: String::new(), name: String::new(), path: String::new(), account: MAIN.into(), accounts: vec![], gh: String::new(),
             off: vec![], on: None, mode: "default".into(), model: String::new(), effort: String::new(), ponytail: true, cont: "manual".into(),
             context_limit: 50.0, session: None, prev_session: None, ready: false, questions: vec![], answers: String::new(),
             build: Build::default(), hide_env: true,
@@ -683,14 +684,20 @@ pub enum Route {
 
 /// Limit hit → another account of the relay with room, else stretch (+5, then +10 points over the set limit, never
 /// past 100) to keep going until a window resets, else pause until the earliest reset. No relay = the account alone.
-pub fn relay_route(cfg: &Config, account: &str) -> Route {
+/// The accounts that take over from each other: the project's own set (more than one switched on), else the account's group, else it alone.
+fn members<'a>(cfg: &'a Config, set: &[String], account: &str) -> Vec<&'a Account> {
+    if set.len() > 1 { return cfg.accounts.iter().filter(|a| set.contains(&a.id)).collect(); }
+    let me = account_or_main(cfg, account);
+    if me.relay.is_empty() { vec![me] } else { cfg.accounts.iter().filter(|a| a.relay == me.relay).collect() }
+}
+
+pub fn relay_route(cfg: &Config, set: &[String], account: &str) -> Route {
     if over_limit(cfg, account).is_none() {
         // a backup steps aside once an account above it in the relay has room again
-        return relay_pick(cfg, account).filter(|n| rank(cfg, n) < rank(cfg, account)).map_or(Route::Stay, Route::Switch);
+        return relay_pick(cfg, set, account).filter(|n| rank(cfg, n) < rank(cfg, account)).map_or(Route::Stay, Route::Switch);
     }
-    if let Some(n) = relay_pick(cfg, account) { return Route::Switch(n); }
-    let me = account_or_main(cfg, account);
-    let members: Vec<&Account> = if me.relay.is_empty() { vec![me] } else { cfg.accounts.iter().filter(|a| a.relay == me.relay).collect() };
+    if let Some(n) = relay_pick(cfg, set, account) { return Route::Switch(n); }
+    let members = members(cfg, set, account);
     let most = |id: &str| usage(cfg, id).values().cloned().fold(0.0, f64::max);
     for extra in [5.0, 10.0] {
         if let Some(a) = members.iter().filter(|a| over_by(cfg, &a.id, extra).is_none())
@@ -698,14 +705,13 @@ pub fn relay_route(cfg: &Config, account: &str) -> Route {
             return Route::Stretch(a.id.clone(), extra);
         }
     }
-    Route::Pause(relay_free_at(cfg, account))
+    Route::Pause(relay_free_at(cfg, set, account))
 }
 
 /// When the relay (or a lone account) has room again: each account is free once its last blocking window resets,
 /// the relay once its first account is. No reset time known → look again in an hour.
-pub fn relay_free_at(cfg: &Config, account: &str) -> f64 {
-    let me = account_or_main(cfg, account);
-    let members: Vec<&Account> = if me.relay.is_empty() { vec![me] } else { cfg.accounts.iter().filter(|a| a.relay == me.relay).collect() };
+pub fn relay_free_at(cfg: &Config, set: &[String], account: &str) -> f64 {
+    let members = members(cfg, set, account);
     let t = now();
     let free_at = |a: &Account| cfg.usage.get(&a.id).map(|w| w.iter()
         .filter(|(k, v)| v.resets_at.is_some_and(|r| r > t) && v.utilization * 100.0 >= match k.as_str() { "five_hour" => a.limits.five_hour, "seven_day" => a.limits.seven_day, _ => 100.0 })
@@ -724,12 +730,8 @@ pub fn mark_limit_hit(cfg: &mut Config, account: &str, text: &str) {
 }
 
 /// Another account of the same relay that's under its limits: the first in the relay's order (its priority).
-pub fn relay_pick(cfg: &Config, account: &str) -> Option<String> {
-    let relay = &account_or_main(cfg, account).relay;
-    if relay.is_empty() {
-        return None;
-    }
-    cfg.accounts.iter().find(|a| &a.relay == relay && a.id != account && over_limit(cfg, &a.id).is_none()).map(|a| a.id.clone())
+pub fn relay_pick(cfg: &Config, set: &[String], account: &str) -> Option<String> {
+    members(cfg, set, account).into_iter().find(|a| a.id != account && over_limit(cfg, &a.id).is_none()).map(|a| a.id.clone())
 }
 
 /// Priority inside a relay = position in the account list (the AI accounts page sets it by drag).
@@ -1025,16 +1027,19 @@ mod tests {
         record_usage(&mut cfg, "C", &ev(0.20));
         assert_eq!(over_limit(&cfg, "A").as_deref(), Some("five_hour"));
         assert_eq!(over_limit(&cfg, "B"), None);
-        assert_eq!(relay_pick(&cfg, "A").as_deref(), Some("B"), "the first in the relay's order");
-        assert_eq!(relay_pick(&cfg, "D"), None, "no relay, no switch");
+        assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("B"), "the first in the relay's order");
+        assert_eq!(relay_pick(&cfg, &[], "D"), None, "no relay, no switch");
+        let set = ["A".to_string(), "D".to_string()];
+        assert_eq!(relay_pick(&cfg, &set, "A").as_deref(), Some("D"), "the project's own set wins over the group");
+        assert_eq!(relay_route(&cfg, &set, "D"), Route::Stay, "A above D is still full");
         record_usage(&mut cfg, "B", &serde_json::json!({"status": "rejected", "rateLimitType": "seven_day", "resetsAt": soon}));
-        assert_eq!(relay_pick(&cfg, "A").as_deref(), Some("C"));
-        assert_eq!(relay_route(&cfg, "C"), Route::Stay, "A above C is still full");
+        assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("C"));
+        assert_eq!(relay_route(&cfg, &[], "C"), Route::Stay, "A above C is still full");
         cfg.usage.get_mut("A").unwrap().get_mut("five_hour").unwrap().resets_at = Some(now() - 1.0);
         assert_eq!(serde_json::from_str::<Account>(r#"{"pool":"x"}"#).unwrap().relay, "x", "#383 old key still loads");
         assert_eq!(over_limit(&cfg, "A"), None, "a reset window no longer counts");
-        assert_eq!(relay_route(&cfg, "C"), Route::Switch("A".into()), "back to the higher one once it has room");
-        assert_eq!(relay_route(&cfg, "A"), Route::Stay);
+        assert_eq!(relay_route(&cfg, &[], "C"), Route::Switch("A".into()), "back to the higher one once it has room");
+        assert_eq!(relay_route(&cfg, &[], "A"), Route::Stay);
     }
 
     #[test]
@@ -1086,14 +1091,14 @@ mod tests {
         let ev = |f: f64, w: f64, r: f64| serde_json::json!({"status": "allowed", "unifiedWindows": {
             "five_hour": {"utilization": f, "resetsAt": r}, "seven_day": {"utilization": w, "resetsAt": later}}});
         record_usage(&mut cfg, "A", &ev(0.5, 0.1, soon));
-        assert_eq!(relay_route(&cfg, "A"), Route::Stay);
+        assert_eq!(relay_route(&cfg, &[], "A"), Route::Stay);
         record_usage(&mut cfg, "A", &ev(1.0, 0.1, soon)); // A full, B over its set 90 but not 95
         record_usage(&mut cfg, "B", &ev(0.2, 0.92, soon));
-        assert_eq!(relay_route(&cfg, "A"), Route::Stretch("B".into(), 5.0));
+        assert_eq!(relay_route(&cfg, &[], "A"), Route::Stretch("B".into(), 5.0));
         record_usage(&mut cfg, "B", &ev(0.2, 0.97, soon));
-        assert_eq!(relay_route(&cfg, "A"), Route::Stretch("B".into(), 10.0));
+        assert_eq!(relay_route(&cfg, &[], "A"), Route::Stretch("B".into(), 10.0));
         record_usage(&mut cfg, "B", &ev(0.2, 1.0, soon));
-        assert_eq!(relay_route(&cfg, "A"), Route::Pause(soon), "A's 5-hour window resets first");
+        assert_eq!(relay_route(&cfg, &[], "A"), Route::Pause(soon), "A's 5-hour window resets first");
         mark_limit_hit(&mut cfg, "B", "You've hit your weekly limit");
         assert_eq!(cfg.usage["B"]["seven_day"].resets_at, Some(later), "a known reset is kept");
     }

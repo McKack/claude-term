@@ -466,7 +466,7 @@ const acct = (id, changes) => call('update_account', {id, changes}).then(() => o
 let GACC = null;
 const gAccts = () => GACC !== null ? Promise.resolve(GACC)
   : call('gcloud_accounts').then(r => GACC = r === null ? false : (Array.isArray(r) ? r.map(a => a.account) : []), () => GACC = []);
-const acard = (ic, prov, name, attrs = '', on) => `<button class="idcard${on ? ' on' : ''}" ${attrs}>${icon(ic)}<span><small>${prov}</small><b>${esc(name)}</b></span></button>`;
+const acard = (ic, prov, name, attrs = '', on, tail = '') => `<button class="idcard${on ? ' on' : ''}" ${attrs}>${icon(ic)}<span><small>${prov}</small><b>${esc(name)}</b></span>${tail}</button>`;
 // after an account is added or removed: redraw wherever it happened (setup overlay or Settings)
 const acctDraw = async () => { if (!$('onb')) return reloadSettings(); SET = await call('settings'); ghUsers = SET.gh_users; await refresh(); onbDraw(); };
 function otherCards() {
@@ -689,7 +689,7 @@ async function onbLocal() {
   catch (e) { toast(String(e), 'err'); }
 }
 const PW_AI = () => { if (odemo() || !wizP()) return wizDemo('Which AI works on it'); const p = wizP(); mp = p.id;
-  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">An account, or a group that moves on to the next account when one runs out.</p>
+  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">Switch on one or more. Several take over from each other in order when one runs out.</p>
     <div class="idcards">${aiCards(p).join('')}<button class="btn" onclick="addAcctDlg()">${icon('plus')}Add AI account</button></div>`; };
 const PW_MAIN = () => { if (odemo() || !wizP()) return wizDemo('Main AI'); const p = wizP(), a = S.accounts.find(x => x.id === p.account), m = p.model || '';
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');

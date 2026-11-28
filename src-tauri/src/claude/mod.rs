@@ -262,7 +262,7 @@ pub struct Live {
 /// the earliest reset (then an auto run resumes by itself). false = paused: start nothing.
 pub fn limit_route(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>) -> bool {
     let Some(p) = st.project(pid) else { return false };
-    let route = store::relay_route(&st.cfg.lock().unwrap(), &p.account);
+    let route = store::relay_route(&st.cfg.lock().unwrap(), &p.accounts, &p.account);
     let to = match &route {
         store::Route::Stay => return true,
         store::Route::Switch(n) | store::Route::Stretch(n, _) => n.clone(),
@@ -273,7 +273,7 @@ pub fn limit_route(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>
     let looping = { let mut h = live.hits.lock().unwrap(); h.retain(|x| t - x < 900.0); h.push(t); h.len() >= 3 };
     if looping {
         live.hits.lock().unwrap().clear();
-        let until = store::relay_free_at(&st.cfg.lock().unwrap(), &p.account);
+        let until = store::relay_free_at(&st.cfg.lock().unwrap(), &p.accounts, &p.account);
         pause(app, st, pid, live, until);
         return false;
     }
@@ -288,7 +288,7 @@ pub fn limit_route(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>
         let key = format!("{n}+{extra}");
         if *live.stretched.lock().unwrap() != key {
             let (nick, relay) = { let c = st.cfg.lock().unwrap(); let a = store::account_or_main(&c, &n); (a.nick.clone(), a.relay.clone()) };
-            let who = if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} group is") };
+            let who = if p.accounts.len() > 1 { "Every AI of this project is".to_string() } else if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} group is") };
             line(app, pid, "note", &format!("{who} at its set limit: {nick} goes on up to {extra}% past it until a limit resets."));
             *live.stretched.lock().unwrap() = key;
         }

@@ -520,6 +520,7 @@ pre.diff .ctx { color:var(--faint); }
 .idcard > svg { width:22px; height:22px; flex:none; } .idcard > span { display:flex; flex-direction:column; min-width:0; }
 .idcard small { color:var(--dim); font-size:var(--fs-xs); } .idcard b { font-weight:600; font-size:var(--fs); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .idcards > .empty { grid-column:1 / -1; }
+.idcard { position:relative; } .idmore { position:absolute; top:2px; right:2px; width:22px; height:22px; padding:0; display:none; place-items:center; border-radius:var(--r-sm); } .idcard:hover .idmore { display:grid; } .idmore:hover { background:var(--hover); } .idmore svg { width:14px; height:14px; }
 .idcard.pick { width:190px; padding:6px 10px; } .idcard.pick > span { flex:1; } .idcard.pick > svg:last-child { width:14px; height:14px; color:var(--dim); }
 /* first-run setup: one step per slide, the track slides sideways */
 #onb { position:fixed; left:0; right:0; bottom:0; z-index:40; background:var(--bg); display:flex; flex-direction:column; overflow:hidden; }

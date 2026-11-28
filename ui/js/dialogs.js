@@ -74,12 +74,18 @@ function projAccts(p) {
     + (GACC === false ? '' : kind('Google', (GACC || []).map(a => acard('google', 'Google', a, tog('gaccount', a), a === p.gaccount))))
     + kind('Developer &amp; services', (S.devs || []).map(d => acard(DEVK[d.kind]?.ic || 'key', DEVK[d.kind]?.name || d.kind, d.name, `onclick="devPick('${esc(d.id)}')"`, (p.devs || []).includes(d.id))));
 }
-// the project's AI: one card per relay and per account outside a relay; the current one opens the picker (model, effort), another one switches to it (a relay = its first account, relay_route moves on)
-function aiCards(p) { const cur = S.accounts.find(x => x.id === p.account), seen = new Set();
-  return S.accounts.filter(x => !x.relay || !seen.has(x.relay) && seen.add(x.relay)).map(a => {
-    const on = cur && (a.relay ? cur.relay === a.relay : cur.id === a.id), k = a.relay && S.accounts.filter(x => x.relay === a.relay).length;
-    const click = on ? `onclick="acctMenu(this, P(mp), setM)"` : `onclick="setM({account: '${esc(a.id)}'})"`;
-    return a.relay ? acard('sparkle', `${k} model${k === 1 ? '' : 's'}`, a.relay, click, on) : acard(prov(a).i, prov(a).l, a.nick, click, on); }); }
+// the project's AI: every account is a card, click switches it on or off; several on = they take over from each other in the account list's order
+// (Rust relay_route). No own set yet = the current account's group. "..." on the running one = model and effort.
+const aiSet = p => { const cur = S.accounts.find(x => x.id === p.account);
+  return p.accounts?.length ? p.accounts : !cur ? [] : cur.relay ? S.accounts.filter(x => x.relay === cur.relay).map(x => x.id) : [cur.id]; };
+function aiCards(p) { const set = aiSet(p), on = S.accounts.filter(a => set.includes(a.id));
+  return S.accounts.map(a => { const n = on.indexOf(a) + 1;
+    const more = a.id === p.account ? `<span class="ib idmore" title="Model and effort" onclick="event.stopPropagation(); acctMenu(this, P(mp), setM)">${icon('more')}</span>` : '';
+    return acard(prov(a).i, (on.length > 1 && n ? `#${n} ` : '') + prov(a).l + (a.relay ? ' | ' + esc(a.relay) : ''), a.nick, `onclick="aiTog('${esc(a.id)}')"`, n > 0, more); }); }
+function aiTog(id) { const p = P(mp), set = aiSet(p), has = set.includes(id);
+  if (has && set.length === 1) return toast('A project needs one AI switched on', 'err');
+  const next = S.accounts.map(a => a.id).filter(x => x === id ? !has : set.includes(x));
+  return setM({accounts: next, account: next.includes(p.account) ? p.account : next[0]}); }
 // one developer account per kind: picking copies its keys into .env and adds the Services that use them; clicking it again unassigns
 async function devPick(id) {
   const p = P(mp), d = S.devs.find(x => x.id === id), k = DEVK[d.kind], on = (p.devs || []).includes(id);
