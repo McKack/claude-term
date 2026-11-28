@@ -293,6 +293,14 @@ async function relSkip(v) {
   const c = RELC[pid]?.c; if (c?.staged) c.staged = c.staged.filter(x => x.v !== v);
   if (RELSV[pid] === v) delete RELSV[pid]; ghiStale(pid); pid === cur && tab === 'build' && drawRight();
 }
+// a failed build/deploy step's cause: the first error-looking line of its last command's output, else its last line
+function buildWhy(out = '') {
+  const ls = out.slice(out.lastIndexOf('\n$ ') + 1).split('\n').map(l => l.trim()).filter(l => l && !/^(\$ |✗ failed$)/.test(l));
+  return (ls.find(l => /^error\b|\berror(\[\w+\])?:|\bfailed\b|\bcannot\b|\bnot found\b|\bdenied\b|exception/i.test(l)) || ls.at(-1) || 'no output').slice(0, 300);
+}
+// what Copy puts on the clipboard: the cause plus the end of the output, ready to paste into a chat or an issue
+const buildCopy = (pid, step = 'build') => { const b = builds[pid] || {}, t = b.out?.slice(b.from || 0).trim().split('\n').slice(-60).join('\n') || '';
+  navigator.clipboard.writeText(`${P(pid)?.name || 'Project'}: ${step} failed: ${b.why || buildWhy(t)}\n\n${t}`).then(() => toast('Copied the error', 'ok', 0, false)); };
 // Build from the wizard: on success the build event commits + pushes what it changed (Cargo.lock…) ∵ else "Everything committed" flips red again
 const RELB = {};
 // #120: busy at once (event confirms) → spinner + bar; no 2nd click → 2nd cargo blocked on the build-dir lock
@@ -304,8 +312,8 @@ async function buildLocal(pid, tg = '') { // tg: '' = this OS + run | 'all' | wi
   if (tg === HOST) tg = ''; const all = tg === 'all', nm = TGT.flatMap(g => g[2]).find(x => x[0] === tg)?.[2];
   const b = builds[pid] ||= {out: ''}; b.from = b.out.length; b.t0 = Date.now() / 1e3; b.busy = true; b.manual = true; if (pid === cur) drawRight(); tabDots();
   addEntry(pid, {kind: 'note', text: all ? 'Building every target…' : nm ? `Building for ${nm}…` : 'Building a local copy…', pill: 'hammer', ts: new Date().toISOString()});
-  const ok = await call('run_step', {pid, step: all ? 'build' : tg ? 'build:' + tg : 'local'}).catch(() => false);
-  if (!ok) return addEntry(pid, {kind: 'note', text: 'Build failed', act: 'out', ts: new Date().toISOString()});
+  const ok = await call('run_step', {pid, step: all ? 'build' : tg ? 'build:' + tg : 'local'}).catch(e => (addEntry(pid, {kind: 'note', text: `Build failed: ${e}`, act: 'out', ts: new Date().toISOString()}), null));
+  if (!ok) return; // a false result: the build event already noted why
   if (tg) return addEntry(pid, {kind: 'note', text: all ? 'Built every target' : `Built for ${nm}`, ts: new Date().toISOString()});
   addEntry(pid, {kind: 'note', text: 'Built: starting it', ts: new Date().toISOString()});
   // own repo → swap into it, else Run; own-repo swap error shown ∵ the old Run fallback started `tauri dev`, which the single-instance guard swallowed → "nothing happened"

@@ -239,7 +239,8 @@ function gCard(btn, kind) {
         + blast(x.id, 3).map(l => `<div class="dim sel mono" style="${ell};font-size:var(--fs-xs)">${esc(l)}</div>`).join('')
         + `<div class="gact">${act('Output', `openProject('${x.id}').then(() => { rightTab('build'); jumpTo('#buildOut'); }); ${close}`)}${act(icon('stop') + 'Stop', `call('stop_build', {pid: '${x.id}'}); ${close}`, 'ghost')}</div>`).join('') || '<p class="dim">No builds running</p>'}
       ${done.length ? `<h5>Finished</h5>${done.map(({p, b}) => row(p.id, `<span class="${b.ok ? 'ok' : 'bad'}">${icon(b.ok ? 'check' : 'x')}</span>`, p.name, `<span class="dim">${gago(b.at)}</span>`)
-          + `<div class="gact">${act('Output', `openProject('${p.id}').then(() => { rightTab('build'); jumpTo('#buildOut'); }); ${close}`)}${b.ok ? (b.own ? act('Restart into it', `call('restart_into', {pid: '${p.id}'})`, 'primary') : p.build.run ? act(icon('play') + 'Run', `call('run_step', {pid: '${p.id}', step: 'run'}); ${close}`, 'primary') : '')
+          + (b.ok || !b.why ? '' : `<div class="sel mono" style="margin:0 0 4px 20px;font-size:var(--fs-xs);color:var(--err);overflow-wrap:anywhere">${esc(b.why)}</div>`)
+          + `<div class="gact">${act('Output', `openProject('${p.id}').then(() => { rightTab('build'); jumpTo('#buildOut'); }); ${close}`)}${b.ok ? '' : act('Copy', `buildCopy('${p.id}', '${b.fstep || 'build'}')`, 'ghost')}${b.ok ? (b.own ? act('Restart into it', `call('restart_into', {pid: '${p.id}'})`, 'primary') : p.build.run ? act(icon('play') + 'Run', `call('run_step', {pid: '${p.id}', step: 'run'}); ${close}`, 'primary') : '')
             : act(icon('hammer') + 'Build again', `call('run_step', {pid: '${p.id}', step: 'build'}); ${close}`, 'primary')}</div>`).join('')}` : ''}`; };
     card.innerHTML = card._h = bhtml();
     const iv = setInterval(() => { if (!card.isConnected) return clearInterval(iv); const h = bhtml(); if (card._h !== h) card.innerHTML = card._h = h; }, 1000);

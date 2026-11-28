@@ -54,9 +54,12 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
     if (d.step === 'build' && !!b.busy !== (d.done == null)) { if (!b.busy) { b.from = b.out.length - (d.line != null ? d.line.length + 1 : 0); b.t0 = Date.now() / 1e3; } b.busy = d.done == null; if (b.busy && !b.manual && !/^Smart build/.test(logs[d.pid]?.at(-1)?.text || '')) addEntry(d.pid, {kind: 'note', text: 'Building…'}); /* #363 smart note already says it */ /* after a task / resumed (#170/#175); Build button = manual */ if (d.pid === cur) tabDots(); if (d.pid === cur && tab === 'build' && b.busy) drawRight(); } /* #120: done → redraw below */
     if (d.step === 'build' && d.done) { BUILT[d.pid] = 1; if (d.pid === cur) tabDots(); } /* green dot till Build & Release is opened */
     if (d.step === 'build' && d.done != null) { b.ok = d.done; b.at = Date.now(); b.own = !!d.own; /* statusline right zone + card */
-      if (!b.manual) addEntry(d.pid, d.done ? {kind: 'note', text: 'Built!', act: d.own ? 'restart' : P(d.pid)?.build.run ? 'run' : ''} : {kind: 'note', text: 'Build failed', act: 'out'});
+      if (!b.manual && d.done) addEntry(d.pid, {kind: 'note', text: 'Built!', act: d.own ? 'restart' : P(d.pid)?.build.run ? 'run' : ''});
       b.manual = false; drawGbar(); }
     if (d.step === 'build' && d.done != null) { ghiStale(d.pid); delete RELC[d.pid]; const rb = RELB[d.pid]; delete RELB[d.pid]; (d.done && rb ? call('git_do', {pid: d.pid, action: 'commit', arg: 'Release build'}).catch(() => {}) : Promise.resolve()).then(() => d.done && relStage(d.pid)).then(() => d.pid === cur && tab === 'build' && drawRight()); } /* new build files → release check refetch; wizard build → commit (nothing to commit = Err, ignored) */
+    if (d.step !== 'run' && d.done === false && d.line !== '■ stopped') { const what = d.step[0].toUpperCase() + d.step.slice(1); b.why = buildWhy(b.out.slice(b.from || 0)); b.fstep = d.step;
+      addEntry(d.pid, {kind: 'note', text: `${what} failed: ${b.why}`, act: 'out', ts: new Date().toISOString()});
+      toast(`${P(d.pid)?.name || 'Project'}: ${what} failed: ${b.why}`, 'err', ['Copy', () => buildCopy(d.pid, d.step)], true, () => openProject(d.pid).then(() => rightTab('build'))); }
     if (d.pid === cur && tab === 'build') { const o = $('buildOut'); if (o) { o.textContent = b.out; o.scrollTop = o.scrollHeight; } } },
   login_url: () => { const m = $('loginMsg'); if (m) m.innerHTML = `Finish signing in in your browser. Didn't open? <a href="#" data-url="${esc(d.url)}">Open the sign-in page</a>`; },
   gh_code: () => { const m = $('ghMsg'); if (m) m.innerHTML = `Enter <b style="font-size:18px" class="sel mono">${esc(d.code)}</b> at <a href="#" data-url="${esc(d.url)}">github.com/login/device</a>`; T.opener.openUrl(d.url); },
