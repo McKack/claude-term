@@ -16,12 +16,15 @@ pub(crate) async fn run(app: AppHandle, st: Arc<State>, pid: String, live: Arc<L
             live.busy.store(false, SeqCst);
             emit(&app, "status", json!({"pid": pid, "busy": false}));
             if e != "reconnect" {
-                line(&app, &pid, "err", &format!("claude: {e} (retrying in 5s)"));
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                let who = { let c = st.cfg.lock().unwrap(); store::account_or_main(&c, &st_account(&c, &pid)).nick.clone() };
+                line(&app, &pid, "err", &format!("{who}: {e} (retrying in 5s)"));
+                tokio::select! { _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}, _ = live.inbox.reconnect() => {} }
             }
         }
     }
 }
+
+fn st_account(c: &Config, pid: &str) -> String { c.projects.iter().find(|p| p.id == pid).map(|p| p.account.clone()).unwrap_or_default() }
 
 /// OpenCode account: `opencode serve` instead of the CLI. Free model by default (no keys); asks come back through
 /// `control::permission` as the Bash/Edit-like tool names of the card.
@@ -45,13 +48,21 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
     *live.oc.lock().unwrap() = Some(srv.clone());
     let (tx, mut evs) = mpsc::unbounded_channel::<Value>();
     let s2 = srv.clone();
-    std::thread::spawn(move || { if let Ok(it) = s2.events() { for e in it { if tx.send(e).is_err() { break } } } });
+    // listening before the first message goes out: a turn that fails at once would end unseen and hang
+    let (up_tx, up) = oneshot::channel();
+    std::thread::spawn(move || match s2.events() {
+        Ok(it) => { let _ = up_tx.send(Ok(())); for e in it { if tx.send(e).is_err() { break } } }
+        Err(e) => { let _ = up_tx.send(Err(e)); }
+    });
+    up.await.map_err(|e| e.to_string())??;
     emit(app, "status", json!({"pid": pid, "busy": false, "connected": true}));
     let mut names = HashMap::new();
     // OpenCode has no system-prompt flag: Clauracle's rules ride in front of the session's first message
     let mut intro = Some(system_prompt(&store::proj_cfg(&st.cfg.lock().unwrap(), &p), &p).replace("mcp__clauracle__", "clauracle_")).filter(|_| !srv.resumed); // a resumed session has its rules already
     loop {
-        let content = match live.inbox.pop().await {
+        let input = live.inbox.pop().await;
+        let back = match &input { Input::Msg(t) => Input::Msg(t.clone()), Input::Rich(b) => Input::Rich(b.clone()), Input::Reconnect => Input::Reconnect };
+        let content = match input {
             Input::Msg(t) => json!(match intro.take() { Some(i) => format!("{i}\n\n---\n\n{t}"), None => t }),
             Input::Rich(b) => b,
             Input::Reconnect => return Err("reconnect".into()),
@@ -59,7 +70,7 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
         live.busy.store(true, SeqCst);
         st.with_project(pid, |p| p.working = true);
         emit(app, "status", json!({"pid": pid, "busy": true, "handover": false}));
-        srv.send(content).await?;
+        if let Err(e) = srv.send(content).await { live.inbox.front(vec![back]); return Err(e); } // not taken: first in line for the next try
         loop {
             let ev = evs.recv().await.ok_or("opencode stopped")?;
             let mut done = false;
@@ -167,8 +178,13 @@ pub(crate) fn args(st: &State, p: &Project) -> Vec<String> {
 }
 
 pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>) -> Result<(), String> {
-    let p = st.project(pid).ok_or("project removed")?;
+    let mut p = st.project(pid).ok_or("project removed")?;
     let acc = st.cfg.lock().unwrap().accounts.iter().find(|a| a.id == p.account).cloned().unwrap_or_default();
+    // switched to the other engine: it can't open this conversation (the CLI exits on an OpenCode id, over and over)
+    if p.session.as_deref().is_some_and(|s| s.starts_with("ses_") == store::is_claude(&acc)) {
+        p = st.with_project(pid, |p| { p.prev_session = p.session.take(); p.clone() }).ok_or("project removed")?;
+        line(app, pid, "note", &format!("{} starts a new conversation: it can't open the previous AI's.", acc.nick));
+    }
     // #601: the Claude CLI runs Claude accounts only; every other provider (free model, own key, local model) is OpenCode's
     if !store::is_claude(&acc) {
         store::which("opencode").ok_or("OpenCode isn't installed (Settings > Install)")?;
@@ -252,7 +268,15 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
     if !agents.is_empty() {
         init["agents"] = Value::Object(agents);
     }
-    let r = conn.request(init, 90).await?;
+    // it can exit at once (bad flag, broken install) and the user can switch AI meanwhile: neither waits out the 90s
+    let r = tokio::select! {
+        r = conn.request(init, 90) => r?,
+        s = child.wait() => return Err(format!("Claude Code stopped while starting{}", s.ok().and_then(|s| s.code()).map_or(String::new(), |c| format!(" (exit code {c})")))),
+        _ = live.inbox.reconnect() => {
+            if let Some(id) = child.id() { crate::kill_tree(id); }
+            return Err("reconnect".into());
+        }
+    };
     // /commands for the composer's autocomplete: [{name, description, argumentHint}], known before the first turn + #280 models (the CLI's own /model list)
     emit(app, "commands", json!({"pid": pid, "commands": r["commands"], "models": r["models"], "agents": r["agents"]}));
     *live.conn.lock().unwrap() = Some(conn.clone());

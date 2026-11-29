@@ -118,7 +118,11 @@ Write it the way a careful person would: reuse what the file already has before 
 keep comments short, plain sentences that say why (no symbol shorthand, no issue-number logs).
 # Unclear asks
 When an ask is unclear, work out what is meant from its screenshots and the user's text next to each image
-reference. Don't mention the confusion in your reply; just do what they meant.";
+reference. Don't mention the confusion in your reply; just do what they meant.
+# Landing pages
+A new landing page or project website, unless the user names a style or the project already has one: black and white
+(light and dark), minimal but informative, laid out like a formatted Markdown README, with an Apple Liquid Glass
+look only on floating parts (header, buttons). Real text from the project, no template filler.";
 
 const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
 
@@ -199,6 +203,16 @@ impl Inbox {
         }
         drop(q);
         self.n.notify_one();
+    }
+    /// A reconnect asked for while the engine is still starting or waiting to retry (an AI switch): taken out of the queue.
+    async fn reconnect(&self) {
+        loop {
+            {
+                let mut q = self.q.lock().unwrap();
+                if matches!(q.front(), Some(Input::Reconnect)) { q.pop_front(); return; }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await; // polled, because waiting on `n` here would eat pop()'s wake-up
+        }
     }
     async fn pop(&self) -> Input {
         loop {

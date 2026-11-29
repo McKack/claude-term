@@ -9,26 +9,46 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><a href="/"><img src="/icon.svg" alt="">Clauracle</a></header>
+<header class="glass"><a class="brand" href="/"><i class="mark"></i>Clauracle</a><nav aria-label="Site"><a href="/#features">Features</a><a href="/#install">Install</a><a href="https://github.com/McKack/claude-term">GitHub</a></nav></header>
+<i class="mark big" aria-hidden="true"></i>
 <main>
-<h1>Build with AI, one project at a time.</h1>
-<p class="lead">Clauracle is a small desktop app for building websites, software and games with AI. It runs on the tools you already have: Claude Code, OpenCode and the GitHub CLI. Your commands, skills, MCP servers and settings stay theirs.</p>
-<p><a class="btn" href="https://github.com/McKack/claude-term/releases/latest">Download</a><a class="btn ghost" href="https://github.com/McKack/claude-term">Source on GitHub</a></p>
-<p class="dim">Windows, macOS and Linux. Free and open source (GPL-3.0). If Claude Code or the GitHub CLI is missing, Clauracle offers to install it.</p>
+<h1>Clauracle</h1>
+<p class="lead">A small desktop app for building websites, software and games with AI. It runs on the tools you already have: Claude Code, OpenCode and the GitHub CLI. Your commands, skills, MCP servers and settings stay theirs.</p>
+<p class="actions"><a class="btn solid" href="https://github.com/McKack/claude-term/releases/latest">Download</a><a class="btn glass" href="https://github.com/McKack/claude-term">Source on GitHub</a></p>
+<p class="dim">Windows, macOS and Linux. Free and open source (GPL-3.0).</p>
 
-<h2>What it does</h2>
-<div class="grid">
-  <div><b>Projects first</b><p>Each project keeps its own AI session, accounts, model, permissions, skills, build steps and <code>.env</code>. Projects run side by side.</p></div>
-  <div><b>Any AI</b><p>Claude subscriptions through Claude Code; free models, your own API keys and models on your own computer through OpenCode.</p></div>
-  <div><b>Several accounts</b><p>Switch on more than one AI account per project. When one hits its limit, the next takes over.</p></div>
-  <div><b>GitHub built in</b><p>Clone, issues, pull requests and releases through <code>gh</code>, with a different GitHub account per project if you like.</p></div>
-  <div><b>Keeps going</b><p>The AI works through a task list, writes a handover and starts fresh when a task is done. Questions wait in a card instead of stopping the work.</p></div>
-  <div><b>Helper agents</b><p>Cheaper models take the lookups, builds and tests, so the expensive one spends its tokens on the hard parts.</p></div>
-  <div><b>Build and release</b><p>Build, run and deploy after each task are done by code, not by the AI. Finished builds wait as staged releases until you publish.</p></div>
-  <div><b>Chat, Editor, Terminal</b><p>Three views on the same session: talk to it, read the files it touches, or watch it work.</p></div>
-</div>
+<h2 id="features">Features</h2>
+<dl>
+  <dt>Projects first</dt><dd>Each project keeps its own AI session, accounts, model, permissions, skills, build steps and <code>.env</code>. Projects run side by side.</dd>
+  <dt>Any AI</dt><dd>Claude subscriptions through Claude Code; free models, your own API keys and models on your own computer through OpenCode.</dd>
+  <dt>Several accounts</dt><dd>Switch on more than one AI account per project. When one hits its limit, the next takes over.</dd>
+  <dt>GitHub built in</dt><dd>Clone, issues, pull requests and releases through <code>gh</code>, with a different GitHub account per project if you like.</dd>
+  <dt>Keeps going</dt><dd>The AI works through a task list, writes a handover and starts fresh when a task is done. Questions wait in a card instead of stopping the work.</dd>
+  <dt>Helper agents</dt><dd>Cheaper models take the lookups, builds and tests, so the expensive one spends its tokens on the hard parts.</dd>
+  <dt>Build and release</dt><dd>Build, run and deploy after each task are done by code, not by the AI. Finished builds wait as staged releases until you publish.</dd>
+  <dt>Three views</dt><dd>Chat, Editor and Terminal on the same session: talk to it, read the files it touches, or watch it work.</dd>
+</dl>
 
-<h2>Your data stays yours</h2>
+<h2 id="install">Install</h2>
+<p>Get the <a href="https://github.com/McKack/claude-term/releases/latest">latest release</a>. If Claude Code or the GitHub CLI is missing, Clauracle offers to install it.</p>
+<table>
+  <thead><tr><th>System</th><th>File</th></tr></thead>
+  <tbody>
+  <tr><td>Windows</td><td><code>.exe</code> installer, 64-bit</td></tr>
+  <tr><td>macOS</td><td><code>.dmg</code>, Apple silicon</td></tr>
+  <tr><td>Linux</td><td><code>.AppImage</code> or <code>.deb</code>, 64-bit</td></tr>
+  </tbody>
+</table>
+
+<h2 id="source">Build from source</h2>
+<p>Needs Node and <a href="https://rustup.rs">Rust</a>.</p>
+<pre tabindex="0"><code>git clone https://github.com/McKack/claude-term
+cd claude-term
+npm install
+npx tauri dev      # run
+npx tauri build    # installer for this system</code></pre>
+
+<h2 id="data">Your data stays yours</h2>
 <p>Clauracle has no server and no account with us. It sends nothing to its developer: no analytics, no tracking, no crash reports. Your work goes only to the AI and the services you connect. <a href="/privacy">Privacy policy</a></p>
 </main>
 <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/McKack/claude-term">GitHub</a></footer>

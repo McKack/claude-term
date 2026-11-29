@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- New landing pages and project websites get a minimal black and white look by default, laid out like a README with Liquid Glass touches, unless you name a style or the project already has one.
+- Switching a project between a Claude account and OpenCode no longer gets stuck on "no answer to initialize": the new AI starts its own conversation, and a switch takes effect at once even while an AI is starting. OpenCode errors show their reason, and OpenCode no longer opens a terminal window.
 - Website DNS: when Cloudflare refuses the token, Add DNS record says which rights it needs and offers a button to the token page, instead of showing Cloudflare's raw reply.
 - Settings > Accounts: a Recommended imports section lists logins found on this computer (service keys in your projects, such as Cloudflare, DirectAdmin, Vercel or Stripe, and servers in your SSH config), with Import to save each once as an account every project can pick.
 - Settings > Agents: an agent can run on any of the project's AIs (a free OpenCode model, a Gemini key, a local model, another Claude account), not only a Claude tier; Claude hands its work to that AI and gets the answer back.

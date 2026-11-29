@@ -4,7 +4,7 @@
 use super::Backend;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 pub struct Server { pub base: String, auth: String, pub session: String, pub resumed: bool, child: std::sync::Mutex<Child> }
 
@@ -124,19 +124,27 @@ impl Server {
     }
     /// `opencode serve` in `dir`, no session yet.
     fn spawn(dir: &str, cfg: &Value) -> Result<Server, String> {
-        let mut cmd = if cfg!(windows) { let mut c = Command::new("cmd"); c.args(["/c", "opencode"]); c } else { Command::new("opencode") };
+        // store::command: no console window on Windows
+        let mut cmd = crate::store::command(&crate::store::which("opencode").ok_or("OpenCode isn't installed (Settings > Install)")?);
         if !cfg.is_null() { cmd.env("OPENCODE_CONFIG_CONTENT", cfg.to_string()); }
         let mut child = cmd.args(["serve", "--hostname", "127.0.0.1", "--port", "0"]).current_dir(dir)
             .stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null()).spawn().map_err(|e| e.to_string())?;
         let out = child.stdout.take().ok_or("no stdout")?;
-        let (mut base, mut pw) = (String::new(), String::new());
-        for l in BufReader::new(out).lines().map_while(Result::ok).take(8) {
-            if let Some(u) = l.strip_prefix("server listening on ") { base = u.trim().into() }
+        crate::track(child.id());
+        #[cfg(windows)] { use std::os::windows::io::AsRawHandle; crate::adopt_raw(child.as_raw_handle() as usize); }
+        let mut s = Server { base: String::new(), auth: String::new(), session: String::new(), resumed: false, child: std::sync::Mutex::new(child) }; // from here any error stops it (Drop)
+        // the pipe is read to its end: closed early, OpenCode's next print would fail
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { let _ = tx.send(l); });
+        let (end, mut pw) = (std::time::Instant::now() + std::time::Duration::from_secs(30), String::new());
+        while s.base.is_empty() || pw.is_empty() {
+            let Ok(l) = rx.recv_timeout(end.saturating_duration_since(std::time::Instant::now())) else { break };
+            if let Some(u) = l.strip_prefix("server listening on ") { s.base = u.trim().into() }
             if let Some(p) = l.strip_prefix("server password ") { pw = p.trim().into() }
-            if !base.is_empty() && !pw.is_empty() { break }
         }
-        if base.is_empty() { let _ = child.kill(); return Err("opencode serve did not report its address".into()) }
-        Ok(Server { base, auth: format!("Basic {}", b64(&format!("opencode:{pw}"))), session: String::new(), resumed: false, child: std::sync::Mutex::new(child) })
+        if s.base.is_empty() { return Err("opencode serve did not report its address".into()) }
+        s.auth = format!("Basic {}", b64(&format!("opencode:{pw}")));
+        Ok(s)
     }
     /// The provider's API key as a credential, replacing the one this account made before.
     fn set_key(&self, prov: &str, key: &str, label: &str) -> Result<(), String> {
@@ -182,10 +190,13 @@ impl Server {
     }
     pub fn stop(&self) {
         let mut c = self.child.lock().unwrap();
-        #[cfg(windows)] { let _ = Command::new("taskkill").args(["/F", "/T", "/PID", &c.id().to_string()]).output(); }
+        if c.try_wait().is_ok_and(|s| s.is_some()) { return } // already ended
+        #[cfg(windows)] { let _ = crate::store::command(std::path::Path::new("taskkill")).args(["/F", "/T", "/PID", &c.id().to_string()]).output(); }
         let _ = c.kill();
+        let _ = c.wait();
     }
 }
+impl Drop for Server { fn drop(&mut self) { self.stop() } }
 
 /// Clauracle's content (a string, or Claude blocks: text and base64 images) → OpenCode's `text` + `files` (data URIs).
 fn prompt_parts(content: &Value) -> (String, Vec<Value>) {
@@ -214,6 +225,13 @@ impl Backend for Server {
 /// What `translate` produces: a stream-json message for `turn::show`, or a permission ask for `control::permission`.
 #[derive(Debug, PartialEq)]
 pub enum Out { Msg(Value), Ask { id: String, action: String, resources: Vec<String> } }
+
+/// OpenCode's error object (`{type, message, status}`) → the line the chat shows (null = it gave none).
+fn error_text(e: &Value) -> Value {
+    let Some(t) = e["message"].as_str().or(e["type"].as_str()).or(e.as_str()) else { return Value::Null };
+    let tip = if t.starts_with("Model unavailable") || t.contains("Model is unavailable") { ". Pick another model for this account." } else { "" };
+    json!(format!("OpenCode: {}{tip}", t.trim_end_matches('.')))
+}
 
 /// One OpenCode event → zero or more `Out`. `names` remembers tool call id → tool name (only `input.started` has it).
 pub fn translate(ev: &Value, sid: &str, names: &mut std::collections::HashMap<String, String>) -> Vec<Out> {
@@ -247,7 +265,7 @@ pub fn translate(ev: &Value, sid: &str, names: &mut std::collections::HashMap<St
         "session.usage.updated" => { let t = &d["tokens"]; let n: f64 = ["input", "output", "reasoning"].iter().filter_map(|k| t[*k].as_f64()).sum(); m(json!({"type": "oc_usage", "tokens": n, "cost": d["cost"]})) }
         "session.execution.succeeded" => m(json!({"type": "result", "subtype": "success", "is_error": false, "session_id": sid})),
         "session.execution.failed" | "session.execution.interrupted" =>
-            m(json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": sid, "result": d["error"]})),
+            m(json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": sid, "result": error_text(&d["error"])})),
         _ => vec![],
     }
 }
@@ -266,6 +284,12 @@ mod tests {
         let o = translate(&e("permission.asked", json!({"sessionID": "s", "id": "p1", "action": "shell", "resources": ["ls"]})), "s", &mut n);
         assert_eq!(o, vec![Out::Ask { id: "p1".into(), action: "shell".into(), resources: vec!["ls".into()] }]);
         assert!(translate(&e("session.text.ended", json!({"sessionID": "other", "text": "x"})), "s", &mut n).is_empty());
+    }
+    #[test] fn failed_turn_says_why() {
+        let r = translate(&json!({"type": "session.execution.failed", "data": {"sessionID": "s", "error": {"type": "provider.auth", "message": "Reconnect.", "status": 401}}}), "s", &mut Default::default());
+        assert!(matches!(&r[0], Out::Msg(m) if m["result"] == "OpenCode: Reconnect"), "{r:?}");
+        assert_eq!(error_text(&json!({"message": "Upstream request failed: Model is unavailable."})), "OpenCode: Upstream request failed: Model is unavailable. Pick another model for this account.");
+        assert_eq!(error_text(&json!({"type": "unknown"})), "OpenCode: unknown");
     }
     /// Real turn: `cargo test opencode_live -- --ignored --nocapture` (needs `opencode` on PATH and its free model).
     #[test] #[ignore] fn opencode_live() {
@@ -395,6 +419,8 @@ return 1"}}}), "s", &mut n);
         let dir = std::env::temp_dir().to_string_lossy().to_string();
         let s = Server::start_with(&dir, &["*"], "opencode/big-pickle", "k-test", "clauracle-test", &Value::Null, "").unwrap();
         let cred = s.call("GET", "/api/credential", None).unwrap();
+        // the fake key must not stay: it becomes OpenCode's active one and every real turn fails with 401
+        for c in cred["data"].as_array().unwrap().iter().filter(|c| c["label"] == "clauracle-test") { let _ = s.call("DELETE", &format!("/api/credential/{}", c["id"].as_str().unwrap()), None); }
         s.stop();
         assert!(cred["data"].as_array().unwrap().iter().any(|c| c["label"] == "clauracle-test" || c["integrationID"] == "claude-agent"));
     }
