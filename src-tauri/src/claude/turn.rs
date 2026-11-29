@@ -77,12 +77,18 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
             for o in opencode::translate(&ev, &srv.session, &mut names) {
                 match o {
                     opencode::Out::Msg(m) => { show(app, st, pid, &p.account, &m); done |= m["type"] == "result"; }
-                    opencode::Out::Ask { id, action, resources } => {
+                    opencode::Out::Ask { id, action, resources, meta } => {
+                        // before the project's mode and allow rules: secrets stay closed in bypass mode too
+                        if st.project(pid).is_some_and(|p| p.hide_env) {
+                            let (dir, a, r) = (p.path.clone(), action.clone(), resources.clone());
+                            let no = tokio::task::spawn_blocking(move || opencode::env_block(&dir, &a, &r, &meta)).await.map_err(|e| e.to_string())?;
+                            if let Some(why) = no { let _ = srv.reply(&id, "reject", why); continue; }
+                        }
                         let action = opencode::tool_name(&action);
                         let tool = match action.as_str() { "Write" => "Edit", a => a };
                         let input = json!({"command": resources.join(" "), "file_path": resources.first()});
                         let r = control::permission(app, st, pid, &json!({"tool_name": tool, "input": input})).await;
-                        let _ = srv.reply(&id, if r["behavior"] == "allow" { "once" } else { "reject" });
+                        let _ = srv.reply(&id, if r["behavior"] == "allow" { "once" } else { "reject" }, "");
                     }
                 }
             }

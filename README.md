@@ -22,7 +22,7 @@ Nothing else to install: if `claude` or `gh` is missing, Clauracle offers to ins
   and The Master (Opus: hard design, bugs, security). With agents on, up to three non-conflicting tasks run at once,
   each claimed on GitHub. Add your own as custom agents; *Group thread* shows what they say to each other, `@name` to reply.
 - **Token savers:** Ponytail (simplest code that works), dense comments, the cheaper helper agents,
-  `.env` hidden from Claude, build/run/deploy after each task done by code, not by the AI.
+  `.env` files closed to the AI's tools (a guard, not a wall: a script the AI runs can still read them), build/run/deploy after each task done by code, not by the AI.
 - **Side panel:** GitHub · Services (`.env` with masked values, OAuth presets) · Build & Release · Agents · Code
   (with Hot: files coloured by recent change) · Browser (open in a real browser profile).
 - **Chat / Editor / Terminal** views: Editor opens files as tabs with a Terminal and a real Shell below; Markdown is edited

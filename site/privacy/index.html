@@ -17,30 +17,33 @@
 
 <h2>The short version</h2>
 <p>Clauracle runs on your computer. We run no server for it and you have no account with us. The app sends nothing to us: no analytics, no usage statistics, no crash reports, no advertising IDs, no tracking. We never see your code, your messages or your keys.</p>
-<p>What you work on does leave your computer, but only to the AI providers and services you choose to connect, and only so the app can do what you ask.</p>
+<p>What you work on does leave your computer, but only to the AI providers and services you choose to connect, and only so the app can do what you ask. A few small requests, such as the update check, run on their own; they are listed below.</p>
 
 <h2>What stays on your computer</h2>
 <ul>
   <li>Settings, the list of your projects and accounts, and usage counters, in <code>~/.clauracle</code>.</li>
-  <li>Sign-in tokens and API keys, in your operating system's keychain (Windows Credential Manager, macOS Keychain, or the Linux secret service).</li>
-  <li>Chat history, task lists, handover notes and the text and images you attach to a request, in the app and in your project folders (attachments under <code>.git/clauracle-att</code>, which git does not upload).</li>
-  <li>Project secrets in each project's <code>.env</code> file. Clauracle hides that file from the AI.</li>
+  <li>Sign-in tokens and API keys of your AI accounts, in your operating system's keychain (Windows Credential Manager, macOS Keychain, or the Linux secret service). A key for an OpenCode account is also handed to OpenCode, which keeps its own copy.</li>
+  <li>Keys, certificates and signing files of the other services you add (for example Cloudflare, Stripe, Apple or a web host), as ordinary files in <code>~/.clauracle</code>, and copied into the <code>.env</code> of each project that uses them. They are not encrypted by the app: anyone who can read your user folder can read them.</li>
+  <li>Chat history, task lists, handover notes and the text and images you attach to a request, in the app and in your project folders (attachments under <code>.git/clauracle-att</code>, which git does not upload). Claude Code and OpenCode keep their own copies of their conversations in their own folders.</li>
+  <li>Project secrets in each project's <code>.env</code> file. By default the AI's file tools are blocked from reading it, and you can turn that off per project. It is a guard, not a wall: a script or command the AI runs may still read the file or print its values.</li>
+  <li>Cookies and site data of the built-in browser, in <code>~/.clauracle/browser</code>.</li>
+  <li>To offer an import, the app looks on your computer for service keys in your projects' <code>.env</code> files and for servers in your SSH config. What it finds is not sent anywhere.</li>
   <li>Models you download to run on your own computer.</li>
 </ul>
-<p>To remove all of it: uninstall the app, delete <code>~/.clauracle</code> and remove the Clauracle entries from your keychain. Your project folders are yours and are never deleted by uninstalling.</p>
+<p>It stays until you delete it. To remove it: uninstall the app, delete <code>~/.clauracle</code> and remove the Clauracle entries from your keychain. Your project folders, and the folders of Claude Code and OpenCode, are yours and are not deleted by uninstalling.</p>
 
 <h2>What leaves your computer, and to whom</h2>
-<p>Each of these happens only when you set it up or start it. Each service handles the data under its own privacy policy.</p>
+<p>These happen when you set them up or start them, except where it says they run on their own. Each service handles the data under its own privacy policy. Connections use HTTPS, except those to a server on your own computer or network and any address you enter yourself.</p>
 <h3>AI providers</h3>
-<p>Your messages, attached files and images, and the parts of your project the AI reads or runs (code, file contents, command output) go to the AI provider of the account the project uses: Anthropic through Claude Code for Claude accounts, or, through OpenCode, the provider you picked (for example OpenCode's free models, OpenRouter, Google, DeepSeek or your own key). A model running on your own computer sends nothing out.</p>
+<p>Your messages, attached files and images, and the parts of your project the AI reads or runs (code, file contents, command output) go to the AI provider of the account the project uses. If you switch on several AIs for a project, or pick another one for an agent, the work each of them does goes to its provider, and one can take over when another reaches its limit. Each new message may first go to the AI picked for The Manager, which sorts it and gives it a title (a Claude model unless you pick another). The providers are Anthropic through Claude Code for Claude accounts, or, through OpenCode, the provider you picked (for example OpenCode's free models, OpenRouter, Google, DeepSeek or your own key). A model running on your own computer sends nothing out.</p>
 <h3>GitHub</h3>
-<p>Through the GitHub CLI (<code>gh</code>) and git: the repositories, issues, pull requests and releases you work with, under your GitHub account. To check for updates, the app asks GitHub for the latest Clauracle release; that request carries only what any web request does (your IP address and the app name).</p>
+<p>Through the GitHub CLI (<code>gh</code>) and git: the repositories, issues, pull requests and releases you work with, under your GitHub account. On its own, the app asks GitHub for the latest Clauracle release and loads profile pictures of the GitHub users it shows. If you are signed in to <code>gh</code>, the update check is made as your GitHub account; otherwise it carries only what any web request does (your IP address and the app name).</p>
 <h3>Services you connect</h3>
 <p>If you add accounts such as Google, Apple Developer, Google Play, Steam, Vercel, Netlify, Cloudflare, Supabase, Stripe or a web host, the app calls their APIs with your keys when you build, release or deploy. When you check a website's domain, its name is looked up through Cloudflare's public DNS.</p>
 <h3>Phone notifications (optional)</h3>
 <p>If you turn on phone notifications, a short title and message (for example that a task is done or a question waits) are sent to the free ntfy.sh service under a topic name only you know. Anyone who knows the topic name can read those messages.</p>
 <h3>Downloads and catalogs</h3>
-<p>Installing tools or models fetches them from their source (for example Anthropic, GitHub, Google, Hugging Face or Ollama). Browsing the skills and MCP server catalogs sends your search to skills.sh and the MCP registry. These sites see your IP address like any download.</p>
+<p>On its own, the app installs its recommended skills once and checks installed skills for updates at most once a day, through npm and the place each skill comes from (mostly GitHub). Lists of available models are loaded from OpenRouter when a model menu needs them. Installing tools or models fetches them from their source (for example Anthropic, GitHub, Google, Hugging Face or Ollama). Browsing the skills and MCP server catalogs sends your search to skills.sh and the MCP registry. These sites see your IP address like any download.</p>
 
 <h2>This website</h2>
 <p>This site uses no cookies, no analytics and no third-party scripts. Our web host keeps standard server logs (IP address, time, page requested, browser) for security and to keep the site running, and keeps them only as long as it needs to for that.</p>

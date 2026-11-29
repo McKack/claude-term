@@ -263,9 +263,19 @@ pub fn agent_model(pick: &str) -> Option<String> { matches!(pick, "haiku" | "son
 /// Agent picked to run on another account (`acct:<id>`, any provider): in a Claude session it is a Haiku relay that hands
 /// each task to that account through the `delegate` tool and returns the answer. None for any other pick.
 pub fn relay_agent(pick: &str, description: &str, write: bool) -> Option<serde_json::Value> {
-    let id = pick.strip_prefix("acct:")?.split('#').next().filter(|i| !i.is_empty())?; // shortcut: a `#model` suffix is dropped, the account's own model runs
+    let id = pick.strip_prefix("acct:").filter(|i| !i.is_empty())?;
     Some(serde_json::json!({"description": description, "model": "haiku", "tools": ["mcp__clauracle__delegate"],
         "prompt": format!("You only pass work on. Call mcp__clauracle__delegate once with account \"{id}\", write {write}, and as task the whole task you were given, word for word. Then reply with its answer unchanged and do nothing else. If it fails, reply with the error.")}))
+}
+
+/// Account named `id`, or `id#model`: that account with its model swapped (its effort belongs to its own model).
+pub fn account_at(cfg: &Config, name: &str) -> Option<Account> {
+    let by = |n: &str| cfg.accounts.iter().find(|a| a.id.eq_ignore_ascii_case(n) || a.nick.to_lowercase() == n.to_lowercase()).cloned();
+    let name = name.trim();
+    by(name).or_else(|| {
+        let (n, m) = name.split_once('#')?;
+        by(n).map(|a| Account { model: m.into(), effort: String::new(), ..a })
+    })
 }
 
 /// Model a session gives agent `n`.
@@ -534,6 +544,12 @@ pub fn proj_cfg(cfg: &Config, p: &Project) -> Config {
     let mut c = cfg.clone();
     if let Some(m) = &p.agent_models { c.agent_models = m.clone(); }
     if let Some(e) = &p.agent_effort { c.agent_effort = e.clone(); }
+    // an agent only runs on an AI switched on for this project; the Manager may also use a local model (tasks.rs checks that one)
+    let set: Vec<String> = members(cfg, &p.accounts, &p.account).iter().map(|a| a.id.clone()).collect();
+    c.agent_models.retain(|n, v| n == "manager" || v.strip_prefix("acct:").map_or(true, |v| {
+        let id = v.split('#').next().unwrap_or("");
+        id != p.account && set.iter().any(|s| s == id)
+    }));
     if let Some(off) = &p.agents_off {
         c.off.retain(|i| !i.starts_with("agent:"));
         c.off.extend(off.iter().map(|a| format!("agent:{a}")));
@@ -707,7 +723,7 @@ pub enum Route {
 /// Limit hit → another account of the relay with room, else stretch (+5, then +10 points over the set limit, never
 /// past 100) to keep going until a window resets, else pause until the earliest reset. No relay = the account alone.
 /// The accounts that take over from each other: the project's own set (more than one switched on), else the account's group, else it alone.
-fn members<'a>(cfg: &'a Config, set: &[String], account: &str) -> Vec<&'a Account> {
+pub fn members<'a>(cfg: &'a Config, set: &[String], account: &str) -> Vec<&'a Account> {
     if set.len() > 1 { return cfg.accounts.iter().filter(|a| set.contains(&a.id)).collect(); }
     let me = account_or_main(cfg, account);
     if me.relay.is_empty() { vec![me] } else { cfg.accounts.iter().filter(|a| a.relay == me.relay).collect() }
@@ -1033,6 +1049,13 @@ mod tests {
         p.agents_off = Some(vec![]);
         assert!(!proj_cfg(&cfg, &p).off.contains(&"agent:Plan".to_string()));
         assert_eq!(proj_cfg(&cfg, &Project::default()).agent_models["mentor"], "haiku");
+        // an agent's other AI counts only where it is switched on, and never when it is the session's own; the Manager's pick is checked in tasks.rs
+        cfg.accounts.push(Account { id: "OC".into(), provider: "opencode".into(), ..Default::default() });
+        for n in ["mentor", "manager"] { cfg.agent_models.insert(n.into(), "acct:OC".into()); }
+        let has = |account: &str, set: &[&str]| proj_cfg(&cfg, &Project { account: account.into(), accounts: set.iter().map(|s| s.to_string()).collect(), ..Default::default() }).agent_models;
+        assert!(has(MAIN, &[MAIN, "OC"]).contains_key("mentor"));
+        assert!(!has(MAIN, &[MAIN]).contains_key("mentor") && !has("OC", &[MAIN, "OC"]).contains_key("mentor"));
+        assert!(has(MAIN, &[]).contains_key("manager"));
     }
 
     #[test]
@@ -1113,6 +1136,12 @@ tools: mcp__clauracle__delegate
 "), "{t}");
         assert!(t.contains("account \"OC1\", write true"), "{t}");
         assert!(relay_agent("haiku", "", true).is_none() && relay_agent("acct:", "", true).is_none());
+        assert!(relay_agent("acct:OC1#a/b", "", false).unwrap()["prompt"].as_str().unwrap().contains("account \"OC1#a/b\", write false"));
+        cfg.accounts.push(Account { id: "OC1".into(), nick: "Open 1".into(), model: "own".into(), effort: "high".into(), ..Default::default() });
+        let at = |n: &str| account_at(&cfg, n).map(|a| (a.id, a.model, a.effort));
+        assert_eq!(at(" open 1 "), Some(("OC1".into(), "own".into(), "high".into())));
+        assert_eq!(at("OC1#a/b"), Some(("OC1".into(), "a/b".into(), "".into())));
+        assert_eq!(at("x#a"), None);
     }
 
     #[test]

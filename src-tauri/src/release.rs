@@ -154,12 +154,13 @@ pub(crate) fn apple_cer_find(pid: String, dev: Option<String>) -> Option<String>
         .filter(|(t, _)| *t > since).max().map(|(_, p)| p.to_string_lossy().into())
 }
 
-/// Newest App Store Connect API key in Downloads (Apple names it AuthKey_<key id>.p8) → (key id, key text).
+/// Newest App Store Connect API key in Downloads (Apple names it AuthKey_<key id>.p8) → (key id, key text). `since` (unix secs) = only one downloaded after it.
 #[tauri::command(async)]
-pub(crate) fn apple_p8_find() -> Option<(String, String)> {
+pub(crate) fn apple_p8_find(since: Option<f64>) -> Option<(String, String)> {
+    let from = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(since.filter(|s| s.is_finite()).unwrap_or(0.0).clamp(0.0, 1e11));
     let (_, p) = std::fs::read_dir(dirs::download_dir()?).ok()?.flatten()
         .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("AuthKey_") && n.ends_with(".p8")))
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).max()?;
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).filter(|(t, _)| *t >= from).max()?;
     let id = p.file_stem()?.to_str()?.trim_start_matches("AuthKey_").to_string();
     Some((id, std::fs::read_to_string(&p).ok()?.trim().to_string()))
 }

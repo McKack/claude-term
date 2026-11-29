@@ -318,30 +318,49 @@ const agDefL = n => TIER[AGDEF[n] || AGENTS.find(a => a.name.trim() === n)?.mode
 // #586 pid = the project's own picks (None = Settings > Agents, copied on its first change); no pid = the defaults for new projects
 const agM = pid => (pid && P(pid)?.agent_models) || S.agent_models || {}, agE = pid => (pid && P(pid)?.agent_effort) || S.agent_effort || {};
 const agRedraw = () => $('onb') ? onbDraw() : openSettings();
-function agSave(pid, n, model, effort) {
-  if (!pid) return call('set_agent_model', {name: n, model, effort}).then(refresh).then(agRedraw);
-  const m = {...agM(pid)}, e = {...agE(pid)}; if (model) m[n] = model; else delete m[n];
-  if (effort === '') delete e[n]; else if (effort != null) e[n] = effort;
+// ns = every agent behind the row: they share its pick
+async function agSave(pid, ns, model, effort) {
+  if (!pid) { for (const name of ns) await call('set_agent_model', {name, model, effort}); return refresh().then(agRedraw); }
+  const m = {...agM(pid)}, e = {...agE(pid)};
+  for (const n of ns) { if (model) m[n] = model; else delete m[n]; if (effort === '') delete e[n]; else if (effort != null) e[n] = effort; }
   return call('update_project', {pid, changes: {agent_models: m, agent_effort: e}}).then(refresh).then(agRedraw); }
-function agPickCard(n, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n];
-  const la = v.startsWith('acct:') && S.accounts.find(a => 'acct:' + a.id === v);
-  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : la ? [prov(la).i, isLocal(la) ? 'Local' : prov(la).l, la.nick] : ['claude', 'Default', agDefL(n)];
-  return acard(ic, esc(top), name + (ef ? ', ' + EFFORTS[ef] : ''),`onclick="agModelMenu(this, ${esc(JSON.stringify(n))}, false, '${pid}')"`).replace('class="idcard', 'class="idcard pick').replace(/<\/button>$/, icon('down') + '</button>'); }
-const agModelBtn = (g, pid) => agPickCard(agPlug(g) || g[0].name, pid);
+// AIs an agent may run on besides its own Claude model. Same rule as Rust (store::proj_cfg, tasks.rs): switched on for the project, not the
+// session's own; the Manager also takes local models and the session's own AI when that isn't Claude. No pid (defaults) = every account.
+const agAccts = (n, pid) => S.accounts.filter(x => { const p = P(pid), own = pid && x.id === p?.account;
+  return n === 'manager' && isLocal(x) || (!pid || aiSet(p).includes(x.id)) && (!own || n === 'manager' && prov(x) !== PROVS.claude); });
+const agAcct = v => v.split('#')[0], agMod = v => v.split('#').slice(1).join('#'); // acct:<id>#<model>
+const agModL = m => m.split('/').pop();
+// the row's pick: the first of its agents that has one
+const agHas = (o, ns) => ns.map(n => o[n]).find(Boolean) || '';
+function agPickCard(n, pid = '', ns = [n]) { const v = agHas(agM(pid), ns), ef = agHas(agE(pid), ns);
+  const la = v.startsWith('acct:') && agAccts(n, pid).find(a => 'acct:' + a.id === agAcct(v));
+  const [ic, top, name] = TIER[v] ? ['claude', 'Claude', TIER[v]] : la ? [prov(la).i, isLocal(la) ? 'Local' : prov(la).l, la.nick + (agMod(v) ? ', ' + (TIER[agMod(v)] || agModL(agMod(v))) : '')] : ['claude', 'Default', agDefL(n)];
+  return acard(ic, esc(top), name + (ef ? ', ' + EFFORTS[ef] : ''),`onclick="agModelMenu(this, ${esc(JSON.stringify(n))}, '${pid}', ${esc(JSON.stringify(ns))})"`).replace('class="idcard', 'class="idcard pick').replace(/<\/button>$/, icon('down') + '</button>'); }
+const agModelBtn = (g, pid) => agPickCard(agPlug(g) || g[0].name, pid, g.map(x => x.name.replace(/^clauracle:(?=(apprentice|mentor|master)$)/, '')));
 // the anchor's spot, kept: a re-render replaces the button, the menu reopens where it was
 const anchorOf = b => { const r = b.getBoundingClientRect(); return {getBoundingClientRect: () => r}; };
-/* Model (the agent's default, a Claude tier or another AI of the project) and Effort, one menu. */
-function agModelMenu(b, n, hot, pid = '') { const v = agM(pid)[n] || '', ef = agE(pid)[n] || '', tier = TIER[v] ? v : '';
-  const save = (model, effort) => agSave(pid, n, model, effort), la = S.accounts.find(a => 'acct:' + a.id === v);
-  menuAt(b, [{icon: 'sparkle', label: 'Model', hint: TIER[tier] || la?.nick || agDefL(n), items: [{label: agDefL(n) + ' (default)', check: !tier && !la, run: () => save('')},
-      ...Object.entries(TIER).filter(([k]) => k !== AGDEF[n]).map(([k, l]) => ({label: l, check: tier === k, run: () => save(k)})),
-      // the Manager may also run on a model on this computer (falls back to Haiku when it fails); other agents on any AI the project has switched on, but the session's own
-      ...S.accounts.filter(x => n === 'manager' ? isLocal(x) : (!pid || aiSet(P(pid)).includes(x.id)) && x.id !== P(pid)?.account)
-        .flatMap((x, i) => [...(i ? [] : ['-']), {icon: prov(x).i, label: x.nick, hint: isLocal(x) ? 'local' : prov(x).l, check: v === 'acct:' + x.id, run: () => save('acct:' + x.id)}])]},
-    ...(n === 'manager' || v.startsWith('acct:') ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}])]); }
+/* the composer's own AI picker (aiMenu), for an agent: the AIs switched on for the project, then Model and Effort of the pick. The session's
+   own Claude account = no account pick, just a Claude tier; any other AI = acct:<id>, with #<model> when a model is picked too. */
+async function agModelMenu(b, n, pid = '', ns = [n]) { const v = agHas(agM(pid), ns), ef = agHas(agE(pid), ns), as = agAccts(n, pid), at = anchorOf(b);
+  const own = pid && S.accounts.find(a => a.id === P(pid)?.account && prov(a) === PROVS.claude), la = as.find(a => 'acct:' + a.id === agAcct(v)), mo = la ? agMod(v) : '';
+  const isC = a => prov(a) === PROVS.claude, again = () => agModelMenu(at, n, pid, ns), save = (model, effort) => agSave(pid, ns, model, effort).then(again);
+  const base = la ? 'acct:' + la.id : '', pickM = m => save(base + (m ? '#' + m : ''), '');
+  const tiers = (def, cur, run) => [{label: def, check: !cur, run: () => run('')}, ...Object.entries(TIER).map(([k, l]) => ({label: l, check: cur === k, run: () => run(k)}))];
+  const oc = la?.provider === 'opencode' ? await ocModels() : [];
+  const model = !la ? {hint: TIER[v] || agDefL(n), items: tiers(agDefL(n) + ' (default)', TIER[v] ? v : '', k => save(k))}
+    : isC(la) ? {hint: TIER[mo] || (n === 'manager' ? 'Haiku' : 'Default'), items: tiers(n === 'manager' ? 'Haiku (default)' : 'Default', mo, pickM)}
+    : oc.length ? {hint: agModL(mo || la.model || OCDEF), items: oc.map(x => ({check: x.v === (mo || la.model || OCDEF), label: x.l, hint: x.free ? 'free' : x.v.split('/')[0], run: () => pickM(x.v)}))} : null;
+  const tail = [...(model ? ['-', {icon: 'sparkle', label: 'Model', ...model}] : []),
+    ...(n === 'manager' || la ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}]),
+    '-', ...(!pid ? [{title: 'Used in projects that have it switched on'}] : $('onb') ? [] : [{icon: 'gear', label: 'Choose this project\'s AIs…', run: () => { openManager(pid); jumpTo('[data-f=p-acct]'); }}])];
+  aiMenu(b, !la ? own ? 'acct:' + own.id : '' : isC(la) || oc.length ? base : v, (x, r) => { const a = S.accounts.find(y => 'acct:' + y.id === agAcct(x));
+    // a Recent row of a Claude account carries the model it ran with; agents take its tier
+    if (!x || a === own) return save(TIER[r?.m] ? r.m : '', r && n !== 'manager' ? r.e || '' : undefined);
+    return ollamaReady(a.provider, agMod(x)).then(() => save(x + (TIER[r?.m] ? '#' + r.m : ''), ''), e => sure(String(e), 'OK', '')); },
+    {solo: true, only: [...(own ? [own.id] : []), ...as.map(a => a.id)], keep: true, tail, tiers: own ? [] : [{label: 'The session\'s Claude account', v: '', icon: 'claude'}]}); }
 /* One account/model picker: search, Recent (last 3 picks), then Accounts › (tiers on the session's own account first), Relays ›,
    Cloud › provider › its accounts + models scoring MINPICK or more, Local ›. Values: tier | acct:<id> | acct:<id>#<model> | relay:<name>.
-   Anything in a relay carries the relay's name as a faded hint. o: tiers (top of Accounts), solo (relay members only under Relays), only (just these account ids, no groups or downloads), tail (items at the bottom). */
+   Anything in a relay carries the relay's name as a faded hint. o: tiers (top of Accounts), solo (relay members only under Relays), only (just these account ids, no groups or downloads), tail (items at the bottom), keep (picks don't change Recent). */
 const MINPICK = 65, isLocal = a => !!prov(a).local || a.provider === 'ollama' && !/[:-]cloud$/.test(a.model || '');
 // Recent rows: {v, m, e} (m/e = model and effort used with a Claude account); older entries were plain values
 const aiRecent = () => { try { return JSON.parse(localStorage.aiRecent || '[]').map(r => typeof r === 'string' ? {v: r} : r); } catch { return []; } };
@@ -352,7 +371,7 @@ const localModels = () => LOCALC ??= call('local_models').catch(() => (LOCALC = 
 async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase(); const tiers = o.tiers || [], mine = a => o.only ? o.only.includes(a.id) : !o.solo || !a.relay;
   // a downloaded local model is added as an account when picked (instant: the file is there)
   const go = (v, r) => v.startsWith('local:') ? call('local_add', {nick: v.split(':')[2], model: v.split(':')[1]}).then(a => refresh().then(() => go('acct:' + a.id)), e => sure(String(e), 'OK', ''))
-    : (aiUsed(v, r || o.mx?.(v)), pick(v, r));
+    : (o.keep || aiUsed(v, r || o.mx?.(v)), pick(v, r));
   const it = x => ({...x, check: cur === x.v, run: () => go(x.v)});
   const acct = a => it({label: a.nick, v: 'acct:' + a.id, hint: [a.model?.split('/').pop(), a.relay].filter(Boolean).join(' | '), icon: prov(a).i});
   const claude = S.accounts.filter(a => prov(a) === PROVS.claude && mine(a)), local = S.accounts.filter(a => isLocal(a) && mine(a)), cloud = S.accounts.filter(a => prov(a) !== PROVS.claude && !isLocal(a) && mine(a));
@@ -525,8 +544,8 @@ const DEVGUIDE = {
     {t: 'Signing certificate', how: 'Make signing request saves <span class="mono">devid.csr</span> in Downloads and opens Apple: pick <b>Developer ID Application</b>, G2 Sub-CA, upload the file and download the certificate. Clauracle picks it up from Downloads and fills the fields.',
       x: () => `<span class="row"><button class="btn sm primary" onclick="devCsr()">Make signing request</button><button class="btn sm" onclick="devCer()">Load .cer…</button></span>`, keys: ['APPLE_SIGNING_IDENTITY', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD']},
     {t: 'App-specific password', how: 'In Sign-In and Security › <b>App-Specific Passwords</b>, add one named Clauracle. Fill in your Apple ID email and paste the password.', url: 'https://account.apple.com/account/manage', keys: ['APPLE_ID', 'APPLE_PASSWORD']},
-    {t: 'App Store Connect API key', how: 'Integrations › Team Keys › <b>+</b>, access App Manager, then <b>Download</b> the .p8 (Apple offers it once). Load it here, then copy the <b>Issuer ID</b> shown above the keys.',
-      url: 'https://appstoreconnect.apple.com/access/integrations/api', x: () => `<span class="row"><button class="btn sm" onclick="devP8()">Load .p8 from Downloads</button></span>`, keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY']}],
+    {t: 'App Store Connect API key', how: 'Get the key opens Apple: Integrations › Team Keys › <b>+</b>, access App Manager, then <b>Download</b> the .p8 (Apple offers it once). Clauracle picks it up from Downloads and fills two fields. Then copy the <b>Issuer ID</b> shown above the keys.',
+      x: () => `<span class="row"><button class="btn sm primary" onclick="devAsc()">Get the key</button><button class="btn sm" onclick="devP8()">Load newest .p8 from Downloads</button></span>`, keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'], check: 1}],
   play: [{t: 'Make the service account', how: 'Pick a Google account and its Cloud project: Clauracle makes the account with gcloud and saves its JSON key here.',
       x: () => { setTimeout(devGcp); return `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`; }, keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
     {t: 'Invite it in Play Console', how: 'Users and permissions › <b>Invite new users</b>: paste the email from step 1 (it is copied) and give it the release rights.', url: 'https://play.google.com/console/users-and-permissions'}],
@@ -554,8 +573,8 @@ async function devCheck(b) {
 const devFor = (el, kind) => menuAt(el, [...(S.devs || []).filter(d => d.kind === kind).map(d => ({label: d.name, icon: DEVK[kind].ic, run: () => devUseIn(cur, d.id)})),
   ...((S.devs || []).some(d => d.kind === kind) ? ['-'] : []), {label: `New ${DEVK[kind].name} login…`, icon: 'plus', run: () => devDlg(kind, '', cur)}]);
 // the open project's saved account of this kind as a dropdown: pick another, or set up a new one
-const devSel = kind => { const d = (S.devs || []).find(x => x.kind === kind && (P(cur)?.devs || []).includes(x.id));
-  return `<button class="selbtn" onclick="devFor(this, '${kind}')">${d ? esc(d.name) : `Pick ${DEVK[kind].name} account…`}</button>`; };
+const devSel = (kind, svc) => { const d = (S.devs || []).find(x => x.kind === kind && (P(cur)?.devs || []).includes(x.id));
+  return `<button class="selbtn" onclick="devFor(this, '${kind}')">${d ? esc(d.name) : `Pick ${DEVK[kind].name} account…`}</button>${d && svc && guideOf(svc, svcMiss(svc)) === kind ? `<button class="btn sm" onclick="svcGet('${svc}')">${icon('key')}Get the keys</button>` : ''}`; };
 async function devUseIn(pid, id) {
   const p = P(pid), d = S.devs.find(x => x.id === id), k = DEVK[d.kind];
   try { const n = await call('dev_use', {pid, id});
@@ -636,7 +655,20 @@ async function devCer() {
 async function devCerLoad(id, cer) { try { const who = await call('apple_p12', {pid: '', cer, dev: id}); await devReload(id); devWait('Signing certificate loaded: ' + who); } catch (e) { devErr(e); } }
 async function devP8() {
   const r = await call('apple_p8_find').catch(() => null); if (!r) return devErr('No AuthKey_….p8 in Downloads yet: make the key at Apple and download it');
-  $('dk-ASC_KEY_ID').value = r[0]; $('dk-ASC_PRIVATE_KEY').value = r[1]; devTick(); devErr(''); devWait('API key loaded: fill ASC_ISSUER_ID (shown above the keys at Apple)'); $('dk-ASC_ISSUER_ID').focus();
+  devP8Load(r);
+}
+function devP8Load([id, key]) {
+  $('dk-ASC_KEY_ID').value = id; $('dk-ASC_PRIVATE_KEY').value = key; devTick(); devErr('');
+  devWait(`Key ${id} loaded. ${$('dk-ASC_ISSUER_ID').value ? 'Press Check it works.' : 'Now paste the Issuer ID (shown above the keys at Apple), then press Check it works.'}`); $('dk-ASC_ISSUER_ID').focus();
+}
+// opens Apple's key page and takes the .p8 downloaded after that (an older one may belong to something else)
+function devAsc() {
+  const dl = $('dlg2'), at = dl.firstElementChild, t0 = Date.now(); T.opener.openUrl('https://appstoreconnect.apple.com/access/integrations/api'); devErr(''); devWait('Watching Downloads for the new key…');
+  clearInterval(devAsc.t);
+  const t = devAsc.t = setInterval(async () => { // stops on find, dialog closed or redrawn, or 20 min
+    if (!dl.open || dl.firstElementChild !== at || Date.now() - t0 > 20 * 60e3) return clearInterval(t);
+    const r = await call('apple_p8_find', {since: t0 / 1000}).catch(() => null);
+    if (r && devAsc.t === t && dl.firstElementChild === at) { clearInterval(t); devAsc.t = 0; devP8Load(r); } }, 3000);
 }
 // Google accounts from gcloud, then that account's Cloud projects (the open project's own one picked first)
 async function devGcp() {

@@ -3,6 +3,9 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Services: where keys are missing, Get the keys opens the same step-by-step guide as the account's own setup, at the right step (App Store Connect, Google Play, Steam, Stripe, Vercel, website hosting, DNS). The App Store Connect key is picked up from Downloads as soon as it is there, and Check it works tests it with Apple.
+- Keep .env away from Clauracle now covers AIs that run through OpenCode, and tasks handed to another account: reading, searching or editing the file and shell commands that name it are refused in every permission mode. Project scripts that use the values still run, and .env.example stays readable for OpenCode.
+- Agents: an agent's AI is picked in the same menu as the composer's (search, accounts, cloud and local models), The Manager included, also with its own model on that AI; a pick covers every helper behind its row, and an AI the project hasn't switched on is never used.
 - New landing pages and project websites get a minimal black and white look by default, laid out like a README with Liquid Glass touches, unless you name a style or the project already has one.
 - Switching a project between a Claude account and OpenCode no longer gets stuck on "no answer to initialize": the new AI starts its own conversation, and a switch takes effect at once even while an AI is starting. OpenCode errors show their reason, and OpenCode no longer opens a terminal window.
 - Website DNS: when Cloudflare refuses the token, Add DNS record says which rights it needs and offers a button to the token page, instead of showing Cloudflare's raw reply.

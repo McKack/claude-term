@@ -92,6 +92,21 @@ fn local_manager_live() {
     }
 }
 
+/// Real: the Manager prompt on OpenCode's free model, as a project with it switched on would run it (needs `opencode`).
+#[test]
+#[ignore]
+fn manager_opencode_live() {
+    let acc = store::Account { id: "OpenCode".into(), provider: "opencode".into(), ..Default::default() };
+    let dir = store::home().to_string_lossy().to_string();
+    for (m, want) in [("thanks, that looks great", "remark"), ("the save button in settings does nothing, make it save the form", "task")] {
+        let t0 = std::time::Instant::now();
+        let s = answer(&claude::delegate::opencode_once(&acc, "", None, &dir, &manager_prompt(m, true), false, true).unwrap());
+        let (k, rest) = triage(s.trim_matches('`').trim());
+        eprintln!("{m:?} -> {k} | {:?} ({:.1}s)", rest.lines().next().unwrap_or(""), t0.elapsed().as_secs_f32());
+        assert_eq!(k, want);
+    }
+}
+
 /// The filed issue: the model's short title only. The user's exact words and images stay in the local ask file until the
 /// session that works the task writes a neutral description into the issue. No title (model down) = a placeholder, never raw words.
 pub(crate) fn ask_issue(title: Option<&str>, raw: &str) -> String {
@@ -160,14 +175,16 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
         let (st2, p2, raw) = (st.inner().clone(), p.clone(), arg.clone());
         let dir = store::home(); // = ~/.clauracle (joining again gives a missing dir, os error 267)
         let triaged = chat && imgs.is_empty() && may_triage(&arg); // a message with images, or a long one, is always a task
-        let (model, local) = { // The Manager (Settings > Agents) picks the model; the old "Message check" choice still counts until it is set
+        let (model, other) = { // The Manager (Settings > Agents) picks the model; the old "Message check" choice still counts until it is set
             let cfg = store::proj_cfg(&st.cfg.lock().unwrap(), &p);
             let pick = cfg.agent_models.get("manager");
-            let local = pick.and_then(|v| v.strip_prefix("acct:")).and_then(|id| cfg.accounts.iter().find(|a| a.id == id && is_local(a))).cloned();
+            // another AI: a local model, or one switched on for this project
+            let set: Vec<String> = store::members(&cfg, &p.accounts, &p.account).iter().map(|a| a.id.clone()).collect();
+            let other = pick.and_then(|v| v.strip_prefix("acct:")).and_then(|id| store::account_at(&cfg, id)).filter(|a| is_local(a) || set.contains(&a.id));
             (match pick {
                 Some(pick) => store::agent_model(pick),
                 None => Some(cfg.triage_model.trim().to_string()).filter(|m| !m.is_empty()),
-            }.unwrap_or_else(|| "haiku".into()), local)
+            }.unwrap_or_else(|| "haiku".into()), other)
         };
         // #572 The Manager shows as working in the Agents tab while it checks (first words of the message, no secrets beyond what the user typed)
         let what: String = arg.split_whitespace().take(8).collect::<Vec<_>>().join(" ");
@@ -175,9 +192,13 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
         let (app2, pid2) = (app.clone(), pid.clone());
         let r = tauri::async_runtime::spawn_blocking(move || {
             let prompt = manager_prompt(&raw, triaged);
-            // a local model that fails (not loaded, Ollama off) hands the call to Haiku: an ask is never held up by it
-            local.and_then(|a| local_chat(&app2, &pid2, &a, &prompt).ok()).map_or_else(
-                || claude_pt(&st2, &p2, &["--model", &model], &dir, vec![], &prompt, Some(std::time::Duration::from_secs(30))), Ok)
+            let haiku = |p: &store::Project, model: &str| claude_pt(&st2, p, &["--model", model], &dir, vec![], &prompt, Some(std::time::Duration::from_secs(30)));
+            // another AI that fails (not loaded, offline, out of credit) hands the call to Haiku: an ask is never held up by it
+            other.and_then(|a| if is_local(&a) { local_chat(&app2, &pid2, &a, &prompt).ok() }
+                else if store::is_claude(&a) { haiku(&store::Project { account: a.id.clone(), ..p2.clone() }, if a.model.is_empty() { "haiku" } else { &a.model }).ok() }
+                else { tauri::async_runtime::block_on(async { tokio::time::timeout(std::time::Duration::from_secs(45),
+                    claude::delegate::one_shot(&app2, &a, &dir.to_string_lossy(), &p2, &prompt, false)).await }).ok()?.ok().map(|t| answer(&t)).filter(|t| !t.is_empty()) })
+                .map_or_else(|| haiku(&p2, &model), Ok)
         }).await.map_err(|e| e.to_string())?;
         claude::emit(&app, "manager", json!({"pid": pid, "doing": null}));
         // A failure or an unclear reply counts as a task (placeholder title): an ask is never dropped.

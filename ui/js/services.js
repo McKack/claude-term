@@ -29,12 +29,12 @@ const SERVICES = {
   // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold)
   // Mac signing is no service: the project's Apple Developer card is the whole setup (appleOf, release checklist sign row)
   appstore: {name: 'App Store Connect', note: 'iOS / macOS releases', keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'],
-    steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Clauracle reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
+    steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Clauracle reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple', 'appstore')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
       'Profile|Profiles › + › App Store Connect: pick the App ID and certificate, download the profile', 'App record|Make the app record with the same Bundle ID'],
     links: [['Register App ID', 'https://developer.apple.com/account/resources/identifiers/add/bundleId'], ['Certificates', 'https://developer.apple.com/account/resources/certificates/add'], ['Profiles', 'https://developer.apple.com/account/resources/profiles/add'],
       ['Apps', 'https://appstoreconnect.apple.com/apps'], ['API keys', 'https://appstoreconnect.apple.com/access/integrations/api']]},
   play: {name: 'Google Play', note: 'Android releases', keys: ['PLAY_SERVICE_ACCOUNT_JSON'],
-    steps: ['App|Make the app', {n: 'Google Play account', k: 'PLAY_SERVICE_ACCOUNT_JSON', t: 'Pick the Google Play account. Its service account is made once in that account (Clauracle runs gcloud and saves the JSON key), then every project reuses it', a: () => devSel('play')},
+    steps: ['App|Make the app', {n: 'Google Play account', k: 'PLAY_SERVICE_ACCOUNT_JSON', t: 'Pick the Google Play account. Its service account is made once in that account (Clauracle runs gcloud and saves the JSON key), then every project reuses it', a: () => devSel('play', 'play')},
       'Invite the service account|Play Console › **Users and permissions** › **Invite new users**: paste the service account email (copied when it was made), give it release rights'],
     links: [['Play Console', 'https://play.google.com/console']]},
   // #40: keys/steps/links follow the picked host (HOSTS) → getters; host/domain/pages live in p.site (siteHtml)
@@ -206,7 +206,8 @@ async function drawServices() {
       + (x.links ? `<div class="btnrow">${x.links.map(([l, u]) => `<button class="btn sm" data-url="${esc(u)}">${esc(l)}</button>`).join('')}</div>` : '')
       + (id === 'appstore' ? bundleRow() : '')
       + `<div class="keys">${x.keys.map(k => `<div><span>${k}</span>${envKeys.have.has(k) ? '<small class="ok">set</small>' : '<small class="faint">missing</small>'}</div>`).join('')}</div>`
-      + (miss.length ? `<button class="btn primary block" onclick="fillKeys('${id}')">${icon('key')}Fill in ${miss.length} key${miss.length > 1 ? 's' : ''}</button>` : ''),
+      + (guideOf(id, miss) ? `<button class="btn primary block" onclick="svcGet('${id}')">${icon('key')}Get the keys step by step</button>` : '')
+      + (miss.length ? `<button class="btn${guideOf(id, miss) ? '' : ' primary'} block" onclick="fillKeys('${id}')">${icon('key')}Fill in ${miss.length} key${miss.length > 1 ? 's' : ''}</button>` : ''),
       (id === 'website' && !siteReady() || id === 'dns' && !siteOf().dns ? '<span class="pill dim">set up</span>'
         : `<span class="pill${miss.length ? ' dim' : ''}">${miss.length ? `${x.keys.length - miss.length}/${x.keys.length}` : 'ready'}</span>`)
       + `<button class="ib" title="Remove from this project" onclick="svcRemove('${id}')">${icon('trash')}</button>`); }).join('')
@@ -217,6 +218,15 @@ async function drawServices() {
   SVCDOT[cur] = ids.some(id => !svcDone(id)); tabDots();
   envJump(files);
 }
+// the account kind whose setup guide gets these missing keys of a service (the one the project uses first), if any
+const guideOf = (id, ks) => { const on = k => S.devs?.some(d => d.kind === k && (P(cur).devs || []).includes(d.id));
+  const fit = Object.keys(DEVK).filter(k => DEVK[k].svc.includes(id) && DEVGUIDE[k] && ks.some(x => DEVK[k].keys.includes(x))); return fit.find(on) || fit[0]; };
+const svcMiss = id => SERVICES[id].keys.filter(k => !envKeys.have.has(k));
+// that guide, opened at the step that gets them (the project's account, else the first one, else a new one); Save copies the keys into the project
+async function svcGet(id) { const kind = guideOf(id, svcMiss(id)); if (!kind) return fillKeys(id);
+  const of = (S.devs || []).filter(d => d.kind === kind), d = of.find(d => (P(cur).devs || []).includes(d.id)) || of[0];
+  await devDlg(kind, d?.id || '', cur);
+  const k = svcMiss(id).find(k => DEVK[kind].keys.includes(k)); document.querySelector(`#dlg2 li[data-keys~="${k}"]`)?.scrollIntoView({block: 'start'}); }
 // opened from a .env file in the tree (previewFile): open Secrets, scroll to + mark that file
 function envJump(files) {
   if (!envAt) return;
@@ -309,7 +319,7 @@ function fillKeys(id, only) {
       ? `<textarea data-k="${k}" rows="3" class="mono"></textarea>` : `<input data-k="${k}" class="mono">`)).join('')}
     ${field('File', `<select id="fkFile">${options(Object.fromEntries((files.length ? files : ['.env']).map(f => [f, f])), files[0] || '.env')}</select>`)}</div>
     <p id="fkMsg" class="err" style="font-size:var(--fs)"></p>
-    <div class="btns"><button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" onclick="saveKeys()">Save</button></div>`);
+    <div class="btns">${guideOf(id, miss) ? `<button class="btn ghost" onclick="closeTop(); svcGet('${id}')">${icon('key')}Step by step…</button><span class="grow"></span>` : ''}<button class="btn ghost" onclick="closeTop()">Cancel</button><button class="btn primary" onclick="saveKeys()">Save</button></div>`);
   topDlg().querySelector('[data-k]')?.focus();
 }
 async function saveKeys() {

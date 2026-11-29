@@ -100,7 +100,7 @@ connection: close
         let mut names = Default::default();
         'o: for ev in evs { for o in crate::claude::opencode::translate(&ev, &s.session, &mut names) {
             match o {
-                crate::claude::opencode::Out::Ask { id, .. } => { s.reply(&id, "once").unwrap() }
+                crate::claude::opencode::Out::Ask { id, .. } => { s.reply(&id, "once", "").unwrap() }
                 crate::claude::opencode::Out::Msg(m) => { if m["type"] == "result" { break 'o } }
             } } }
         s.stop();

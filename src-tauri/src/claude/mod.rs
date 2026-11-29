@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, oneshot, Notify};
 mod backend;
 pub(crate) mod opencode;
 mod mcpserve;
-mod delegate;
+pub(crate) mod delegate;
 pub(crate) use backend::Backend;
 mod turn;
 pub use turn::*;

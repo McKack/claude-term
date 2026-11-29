@@ -637,6 +637,67 @@ pub(crate) fn dev_remove(st: St, id: String) {
     if let Some(p) = store::dev_file(&id) { let _ = std::fs::remove_file(p); }
 }
 
+/// The two numbers of an ECDSA signature (DER, as openssl writes it), 32 bytes each, as a token carries them.
+fn ec_raw(der: &[u8]) -> Option<Vec<u8>> {
+    let mut at = 2;
+    let mut out = vec![];
+    for _ in 0..2 {
+        if *der.get(at)? != 2 { return None }
+        let n = *der.get(at + 1)? as usize;
+        let v = der.get(at + 2..at + 2 + n)?;
+        let v = &v[v.iter().take_while(|b| **b == 0).count()..];
+        if v.len() > 32 { return None }
+        out.extend(std::iter::repeat(0).take(32 - v.len()).chain(v.iter().copied()));
+        at += 2 + n;
+    }
+    Some(out)
+}
+
+/// App Store Connect token (ES256, 5 minutes), signed by openssl like the Mac signing files.
+fn asc_token(kid: &str, issuer: &str, pem: &str, now: u64) -> R<String> {
+    let url = |b: &[u8]| crate::claude::opencode::b64(b).replace('+', "-").replace('/', "_").replace('=', "");
+    let head = json!({"alg": "ES256", "kid": kid, "typ": "JWT"}).to_string();
+    let body = json!({"iss": issuer, "iat": now, "exp": now + 300, "aud": "appstoreconnect-v1"}).to_string();
+    let msg = format!("{}.{}", url(head.as_bytes()), url(body.as_bytes()));
+    // openssl reads the key from a file only: a folder of its own, removed right after
+    let d = std::env::temp_dir().join(format!("clauracle-asc-{}-{}", std::process::id(), store::new_id()));
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)); }
+    let f = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let sign = || -> R<Vec<u8>> {
+        std::fs::write(f("key"), pem.replace("\\n", "\n").trim().to_string() + "\n").map_err(|e| e.to_string())?;
+        std::fs::write(f("msg"), &msg).map_err(|e| e.to_string())?;
+        let o = store::run("openssl", &["dgst", "-sha256", "-sign", &f("key"), "-out", &f("sig"), &f("msg")], None, &[]);
+        if !o.ok { return Err(if o.stderr.contains("not found") { "openssl isn't installed, so the key can't be checked here".into() } else { "ASC_PRIVATE_KEY isn't a readable .p8 key: load it again".to_string() }) }
+        ec_raw(&std::fs::read(f("sig")).map_err(|e| e.to_string())?).ok_or("ASC_PRIVATE_KEY isn't an App Store Connect key".into())
+    };
+    let r = sign();
+    let _ = std::fs::remove_dir_all(&d);
+    Ok(format!("{msg}.{}", url(&r?)))
+}
+
+#[test]
+fn asc_token_signs() {
+    let d = std::env::temp_dir().join(format!("clauracle-asct-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let k = d.join("k.pem").to_string_lossy().into_owned();
+    let made = store::run("openssl", &["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", &k], None, &[]);
+    let pem = std::fs::read_to_string(&k).unwrap_or_default();
+    std::fs::remove_dir_all(&d).ok();
+    if !made.ok { return } // no openssl on this computer
+    for p in [pem.clone(), pem.replace('\n', "\\n")] { // a .env may hold the line breaks written out
+        let t = asc_token("KID", "iss", &p, 1000).unwrap();
+        let parts: Vec<&str> = t.split('.').collect();
+        assert!(parts.len() == 3 && parts[2].len() == 86 && !t.contains(['=', '+', '/']), "{t}"); // 64 bytes
+    }
+    assert!(asc_token("KID", "iss", "nonsense", 1000).is_err());
+    let (mut der, mut want) = (vec![0x30, 0x45, 2, 33, 0], vec![0xff; 32]);
+    der.extend([0xff; 32]); der.extend([2, 2, 1, 2]); // a padded number and a short one
+    want.extend([0; 30]); want.extend([1, 2]);
+    assert_eq!(ec_raw(&der), Some(want));
+    assert_eq!(ec_raw(&der[..20]), None);
+}
+
 /// Tries the token typed in the account dialog against the service's API → what it can see, or why it was refused.
 #[tauri::command(async)]
 pub(crate) fn dev_check(kind: String, keys: Vec<(String, String)>) -> R<String> {
@@ -653,6 +714,16 @@ pub(crate) fn dev_check(kind: String, keys: Vec<(String, String)>) -> R<String> 
         "vercel" => { let v = api("https://api.vercel.com/v2/user", "VERCEL_TOKEN")?; Ok(format!("Works. Signed in as {}", v["user"]["username"].as_str().unwrap_or("?"))) }
         "stripe" => { let v = api("https://api.stripe.com/v1/balance", "STRIPE_SECRET_KEY")?; Ok(format!("Works, {} mode", if v["livemode"] == true { "live" } else { "test" })) }
         "cloudflare" => { let v = api("https://api.cloudflare.com/client/v4/user/tokens/verify", "CLOUDFLARE_API_TOKEN")?; Ok(format!("Works. Token is {}", v["result"]["status"].as_str().unwrap_or("?"))) }
+        "apple" => {
+            let t = asc_token(&get("ASC_KEY_ID")?, &get("ASC_ISSUER_ID")?, &get("ASC_PRIVATE_KEY")?, store::now() as u64)?;
+            let v: Value = ureq::get("https://api.appstoreconnect.apple.com/v1/apps?limit=10&fields[apps]=name").timeout(std::time::Duration::from_secs(20)).set("Authorization", &format!("Bearer {t}")).call()
+                .map_err(|e| match e {
+                    ureq::Error::Status(401, _) => "Apple refused these three: check the Issuer ID, and that the .p8 is a Team Key made under Integrations (a Sign in with Apple key has the same file name)".to_string(),
+                    ureq::Error::Status(403, _) => "Apple knows this key but it may not list apps: give it App Manager access, or accept a pending agreement in App Store Connect".to_string(),
+                    ureq::Error::Status(c, _) => format!("Apple answered {c}"), e => e.to_string() })?
+                .into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))?;
+            let n: Vec<&str> = v["data"].as_array().into_iter().flatten().filter_map(|a| a["attributes"]["name"].as_str()).collect();
+            Ok(if n.is_empty() { "Works. No apps in App Store Connect yet".into() } else { format!("Works. Apps: {}", n.join(", ")) }) }
         _ => Err("no check for this account".into()),
     }
 }

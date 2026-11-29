@@ -109,6 +109,9 @@ pub fn cli_settings(cfg: &Config, p: &Project) -> serde_json::Value {
     serde_json::json!({"deniedMcpServers": denied, "enabledPlugins": plugins, "permissions": {"allow": allow}})
 }
 
+/// Claude's file tools on secrets files, while the project's `hide_env` is on.
+pub const ENV_DENY: [&str; 4] = ["Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)", "Bash(cat *.env*)"];
+
 pub fn restrictions(cfg: &Config, p: &Project) -> (Vec<String>, Option<Vec<String>>) {
     let enabled = |id: &str| is_on(cfg, p, id);
     let has = |l: &[String], id: &str| l.iter().any(|x| x == id);
@@ -125,7 +128,7 @@ pub fn restrictions(cfg: &Config, p: &Project) -> (Vec<String>, Option<Vec<Strin
         deny.extend([format!("Agent({a})"), format!("Task({a})")]);
     }
     if p.hide_env {
-        deny.extend(["Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)", "Bash(cat *.env*)"].map(String::from));
+        deny.extend(ENV_DENY.map(String::from));
     }
     let skills = cfg.catalog.iter().filter(|i| i.kind == "skill");
     let allow = (p.on.is_some() || skills.clone().any(|i| !enabled(&i.id)))

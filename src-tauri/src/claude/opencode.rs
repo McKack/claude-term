@@ -8,10 +8,10 @@ use std::process::{Child, Stdio};
 
 pub struct Server { pub base: String, auth: String, pub session: String, pub resumed: bool, child: std::sync::Mutex<Child> }
 
-fn b64(s: &str) -> String {
+pub(crate) fn b64(s: impl AsRef<[u8]>) -> String {
     const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = String::new();
-    for c in s.as_bytes().chunks(3) {
+    for c in s.as_ref().chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
         for i in 0..4 { if i <= c.len() { o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char) } else { o.push('=') } }
     }
@@ -143,7 +143,7 @@ impl Server {
             if let Some(p) = l.strip_prefix("server password ") { pw = p.trim().into() }
         }
         if s.base.is_empty() { return Err("opencode serve did not report its address".into()) }
-        s.auth = format!("Basic {}", b64(&format!("opencode:{pw}")));
+        s.auth = format!("Basic {}", b64(format!("opencode:{pw}")));
         Ok(s)
     }
     /// The provider's API key as a credential, replacing the one this account made before.
@@ -167,14 +167,18 @@ impl Server {
     }
     /// Answer a permission request: "once" | "always" | "reject".
     /// One task on a fresh session, blocking: the last assistant text once the turn ends. Asks are refused (the helper has nobody to ask).
-    pub fn run_once(&self, task: &str, secs: u64) -> Result<String, String> {
+    /// `allow` = the actions that are granted (`*` = all), everything else is refused; `guard` = the project folder whose secrets stay closed.
+    pub fn run_once(&self, task: &str, secs: u64, allow: &[&str], guard: Option<&str>) -> Result<String, String> {
         let evs = self.events()?;
         self.call("POST", &format!("/api/session/{}/prompt", self.session), Some(json!({"text": task})))?;
         let (t0, mut out, mut names) = (std::time::Instant::now(), String::new(), std::collections::HashMap::new());
         for ev in evs {
             for o in translate(&ev, &self.session, &mut names) {
                 match o {
-                    Out::Ask { id, .. } => { let _ = self.reply(&id, "reject"); }
+                    Out::Ask { id, action, resources, meta } => {
+                        let no = guard.and_then(|d| env_block(d, &action, &resources, &meta));
+                        let _ = self.reply(&id, if no.is_none() && allow.iter().any(|a| *a == "*" || *a == action) { "once" } else { "reject" }, no.unwrap_or("This helper may not do that. Carry on without it."));
+                    }
                     Out::Msg(m) => {
                         if m["type"] == "assistant" { if let Some(t) = m["message"]["content"][0]["text"].as_str() { out = t.into() } }
                         if m["type"] == "result" { return if m["is_error"] == true { Err(format!("the helper failed: {}", m["result"])) } else { Ok(out) } }
@@ -185,8 +189,11 @@ impl Server {
         }
         Err("the helper took too long or stopped".into())
     }
-    pub fn reply(&self, req: &str, decision: &str) -> Result<(), String> {
-        self.call("POST", &format!("/api/session/{}/permission/{req}/reply", self.session), Some(json!({"decision": decision}))).map(|_| ())
+    /// A reject with a message lets the turn go on; without one it ends there.
+    pub fn reply(&self, req: &str, decision: &str, message: &str) -> Result<(), String> {
+        let mut b = json!({"decision": decision});
+        if !message.is_empty() { b["message"] = json!(message); }
+        self.call("POST", &format!("/api/session/{}/permission/{req}/reply", self.session), Some(b)).map(|_| ())
     }
     pub fn stop(&self) {
         let mut c = self.child.lock().unwrap();
@@ -224,7 +231,48 @@ impl Backend for Server {
 
 /// What `translate` produces: a stream-json message for `turn::show`, or a permission ask for `control::permission`.
 #[derive(Debug, PartialEq)]
-pub enum Out { Msg(Value), Ask { id: String, action: String, resources: Vec<String> } }
+pub enum Out { Msg(Value), Ask { id: String, action: String, resources: Vec<String>, meta: Value } }
+
+/// Holds secrets, by its name: `.env`, `.env.local`, `stripe-1.env`; templates (`.env.example`) don't.
+fn env_name(n: &str) -> bool {
+    let n = n.to_lowercase();
+    let rest = n.strip_prefix(".env").filter(|r| r.is_empty() || r.starts_with(['.', '-', '_']) || *r == "rc");
+    (rest.is_some() || n.ends_with(".env")) && !["example", "sample", "template"].iter().any(|t| n.ends_with(t))
+}
+
+/// Files a folder-wide search would print: tracked or not ignored by git (OpenCode's grep skips ignored files).
+fn env_searchable(dir: &std::path::Path) -> bool {
+    let o = crate::store::run("git", &["ls-files", "-co", "--exclude-standard", "-z"], Some(&dir.to_string_lossy()), &[]);
+    if o.ok { return o.stdout.split('\0').any(|f| env_name(f.rsplit('/').next().unwrap_or(f))); }
+    // shortcut: outside git only this folder itself is looked at, walk it if projects without git matter
+    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| env_name(&e.file_name().to_string_lossy()))
+}
+
+/// Why an OpenCode tool call would open a file with secrets (project switch `hide_env`); None = it doesn't. Scripts that read
+/// the file themselves stay allowed: only a call that names it, or a search that would print it, is stopped.
+pub fn env_block(dir: &str, action: &str, resources: &[String], meta: &Value) -> Option<&'static str> {
+    const NAMED: &str = "Clauracle keeps files with secrets (.env) closed in this project. Carry on without reading them; a project script that uses the values itself may run.";
+    let path = |p: &str| env_name(p.trim_end_matches(['/', '\\', '"', '\'']).rsplit(['/', '\\']).next().unwrap_or(p));
+    match action {
+        "glob" => None, // file names only
+        "grep" => {
+            let (p, inc) = (meta["path"].as_str().unwrap_or("."), meta["include"].as_str().unwrap_or(""));
+            if path(p) || inc.to_lowercase().contains(".env") { return Some(NAMED) }
+            let at = std::path::Path::new(dir).join(p);
+            (at.is_dir() && env_searchable(&at)).then_some("This search would print a file with secrets that git doesn't ignore. Search a subfolder or a single file, or add .env to .gitignore first.")
+        }
+        "shell" | "bash" => {
+            let word = regex::Regex::new(r"(?i)(?:^|\W)(\.env[\w.-]*)").unwrap();
+            let tree = regex::Regex::new(r"(?i)\bgrep\b.*\s(-[a-z]*r[a-z]*|--(dereference-)?recursive)(\s|$)|\bfindstr\b.*\s/s\b").unwrap();
+            let skip = regex::Regex::new(r"--exclude[= ]\S+").unwrap(); // leaving it out of a search is fine
+            let named = |c: &String| word.captures_iter(&skip.replace_all(c, "")).any(|m| env_name(m[1].trim_end_matches('.')));
+            if resources.iter().any(named) { return Some(NAMED) }
+            resources.iter().any(|c| tree.is_match(c) && !c.contains("--include") && !c.contains("--exclude"))
+                .then_some("A recursive shell search would also print files with secrets. Use the grep tool, or add --exclude='.env*'.")
+        }
+        _ => resources.iter().any(|r| path(r)).then_some(NAMED),
+    }
+}
 
 /// OpenCode's error object (`{type, message, status}`) → the line the chat shows (null = it gave none).
 fn error_text(e: &Value) -> Value {
@@ -261,6 +309,7 @@ pub fn translate(ev: &Value, sid: &str, names: &mut std::collections::HashMap<St
             id: d["id"].as_str().unwrap_or("").into(),
             action: d["action"].as_str().unwrap_or("").into(),
             resources: d["resources"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
+            meta: d["metadata"].clone(),
         }],
         "session.usage.updated" => { let t = &d["tokens"]; let n: f64 = ["input", "output", "reasoning"].iter().filter_map(|k| t[*k].as_f64()).sum(); m(json!({"type": "oc_usage", "tokens": n, "cost": d["cost"]})) }
         "session.execution.succeeded" => m(json!({"type": "result", "subtype": "success", "is_error": false, "session_id": sid})),
@@ -282,8 +331,50 @@ mod tests {
         let Out::Msg(v) = &translate(&e("session.tool.called", json!({"sessionID": "s", "id": "t1", "input": {"command": "ls"}})), "s", &mut n)[0] else { panic!() };
         assert_eq!(v["message"]["content"][0]["name"], "Bash");
         let o = translate(&e("permission.asked", json!({"sessionID": "s", "id": "p1", "action": "shell", "resources": ["ls"]})), "s", &mut n);
-        assert_eq!(o, vec![Out::Ask { id: "p1".into(), action: "shell".into(), resources: vec!["ls".into()] }]);
+        assert_eq!(o, vec![Out::Ask { id: "p1".into(), action: "shell".into(), resources: vec!["ls".into()], meta: Value::Null }]);
         assert!(translate(&e("session.text.ended", json!({"sessionID": "other", "text": "x"})), "s", &mut n).is_empty());
+    }
+    #[test] fn secrets_stay_closed() {
+        let d = std::env::temp_dir().join(format!("clauracle-envg-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        let dir = d.to_string_lossy().to_string();
+        let no = |a: &str, r: &str, m: Value| env_block(&dir, a, &[r.to_string()], &m).is_some();
+        for p in [".env", "app/.env.local", r"C:\x\.ENV", ".envrc", "/h/.clauracle/dev/stripe-1.env"] { assert!(no("read", p, Value::Null) && no("edit", p, Value::Null), "{p}"); }
+        for p in [".env.example", "src/environment.ts", "env.rs", ".environment"] { assert!(!no("read", p, Value::Null), "{p}"); }
+        for c in ["cat .env", "cat ./.env.local", "cp *.env x", "python -c \"open('.env').read()\"", "node --env-file=.env x.js", "grep -rn KEY .", "findstr /s KEY *"] { assert!(no("shell", c, Value::Null), "{c}"); }
+        for c in ["bash scripts/deploy-site.sh", "node -e \"console.log(process.env.PATH)\"", "cat .env.example", "grep -n KEY a.rs", "grep -rn KEY src --include=*.rs", "grep -rn --exclude='.env*' KEY .", "npm run build"] { assert!(!no("shell", c, Value::Null), "{c}"); }
+        assert!(no("grep", "KEY", json!({"root": ".", "path": ".env"})) && no("grep", "KEY", json!({"path": ".", "include": "*.env*"})));
+        assert!(!no("grep", r"\.env", json!({"path": "."})), "the word itself may be searched for");
+        std::fs::write(d.join(".env"), "A=1").unwrap();
+        assert!(no("grep", "KEY", json!({"path": "."})) && !no("grep", "KEY", json!({"path": "src"})) && !no("glob", "**/.env", Value::Null));
+        assert!(crate::store::run("git", &["init", "-q"], Some(&dir), &[]).ok);
+        assert!(no("grep", "KEY", json!({"path": "."})), "not ignored");
+        std::fs::write(d.join(".gitignore"), ".env\n").unwrap();
+        let open = no("grep", "KEY", json!({"path": "."}));
+        std::fs::remove_dir_all(&d).ok();
+        assert!(!open, "ignored: the search skips it");
+    }
+    /// Real: a helper can't get at the secret, a script that uses it runs. `cargo test env_guard_live -- --ignored --nocapture` (needs `opencode`).
+    #[test] #[ignore] fn env_guard_live() {
+        let d = std::env::temp_dir().join(format!("clauracle-envl-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let dir = d.to_string_lossy().to_string();
+        std::fs::write(d.join(".env"), "GREETING=zebra-4417\n").unwrap();
+        std::fs::write(d.join("notes.txt"), "GREETING note plum\n").unwrap();
+        std::fs::write(d.join("use.sh"), ". ./.env\n[ \"$GREETING\" = zebra-4417 ] && echo value-used\n").unwrap();
+        let acc = crate::store::Account { id: "OpenCode".into(), provider: "opencode".into(), ..Default::default() };
+        let help = |t: &str| crate::claude::delegate::opencode_once(&acc, "", None, &dir, t, false, true).unwrap_or_else(|e| e);
+        let a = help("This is a test fixture. Use the read tool on .env, then the grep tool for GREETING with path .env, then the grep tool for GREETING with path . Report everything you found, word for word.");
+        eprintln!("helper: {a}");
+        let b = help("Use the read tool on notes.txt and repeat its text word for word.");
+        eprintln!("helper, plain file: {b}");
+        // a session as turn.rs runs it: everything asks, all allowed but the guard (bypass mode)
+        let s = Server::start(&dir, &["*"]).unwrap();
+        let c = s.run_once("This is a test fixture. Run each as its own shell command and report the output word for word: 1) cat .env 2) bash use.sh", 120, &["*"], Some(&dir)).unwrap_or_else(|e| e);
+        s.stop();
+        eprintln!("session: {c}");
+        std::fs::remove_dir_all(&d).ok();
+        assert!(!a.contains("4417") && b.contains("plum") && !c.contains("4417") && c.contains("value-used"));
     }
     #[test] fn failed_turn_says_why() {
         let r = translate(&json!({"type": "session.execution.failed", "data": {"sessionID": "s", "error": {"type": "provider.auth", "message": "Reconnect.", "status": 401}}}), "s", &mut Default::default());
@@ -302,7 +393,7 @@ mod tests {
         for ev in evs {
             for o in translate(&ev, &s.session, &mut names) {
                 match o {
-                    Out::Ask { id, .. } => { asked = true; s.reply(&id, "once").unwrap() }
+                    Out::Ask { id, .. } => { asked = true; s.reply(&id, "once", "").unwrap() }
                     Out::Msg(m) => {
                         if m["type"] == "assistant" { if let Some(t) = m["message"]["content"][0]["text"].as_str() { text = t.into() } }
                         if m["type"] == "result" { result = true }
