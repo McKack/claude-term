@@ -450,8 +450,8 @@ function aiPage() {
     list + `<div class="grid2" style="grid-template-columns:120px 1fr">
       <span>Models folder</span><span class="row"><input id="lmDir" class="grow mono" value="${esc(S.local_dir || '')}" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Choose…</button></span>
       <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`, `<button class="btn sm" title="Add group" onclick="relayAdd()">${icon('plus')}Group</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
-    + `${fold('a-gh', 'All other accounts and services' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
-      `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
+    + `${fold('a-gh', 'All other accounts and services' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe, DirectAdmin, Cloudflare). Keys found in the .env of a project show here to import. Projects pick theirs in the project manager, and one account can serve any number of projects.'),
+      devFoundHtml() + `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
       new Set(ghUsers).size + (GACC || []).length + (S.devs || []).length || '', `<button class="ib" title="Add an account" onclick="event.preventDefault(); otherAdd(this)">${icon('plus')}</button>`, true)}
     ${fold('a-habits', 'How you work' + infoI('What you usually make and where it goes. Decides which accounts onboarding asks for, and pre-fills new projects.'), habitsHtml(), '', '', false)}
     ${fold('a-lessons', 'Lessons' + infoI('Never-again rules, one per line. Every session in every project gets them.'), `    <textarea id="lessons" class="mono" style="width:100%;min-height:90px;font-size:var(--fs-sm)" placeholder="e.g. tauri build: cargo on PATH same cmd, else 'cargo metadata' fails"
@@ -469,6 +469,18 @@ const gAccts = () => GACC !== null ? Promise.resolve(GACC)
   : call('gcloud_accounts').then(r => GACC = r === null ? false : (Array.isArray(r) ? r.map(a => a.account) : []), () => GACC = []);
 const acard = (ic, prov, name, attrs = '', on, tail = '') => `<button class="idcard${on ? ' on' : ''}" ${attrs}>${icon(ic)}<span><small>${prov}</small><b>${esc(name)}</b></span>${tail}</button>`;
 // after an account is added or removed: redraw wherever it happened (setup overlay or Settings)
+// keys in a project's .env that no saved account holds (Rust dev_found: names only, never values), offered as one-click imports; scanned once per run
+let FOUND = null;
+function devFoundHtml() {
+  if (!FOUND) FOUND = call('dev_found', {kinds: Object.entries(DEVK).map(([k, v]) => [k, v.keys])})
+    .then(r => { FOUND = r; const el = $('devFound'); if (el) el.outerHTML = devFoundHtml(); }, () => FOUND = []);
+  const xs = Array.isArray(FOUND) ? FOUND : [];
+  return `<div id="devFound">${xs.map((f, i) => `<div class="row" style="gap:8px;margin:0 0 8px">${icon(DEVK[f.kind].ic)}<span class="grow">${DEVK[f.kind].name} ${f.keys.length > 1 ? 'keys' : 'key'} found in ${esc(f.names.join(', '))}</span>`
+    + `<button class="btn sm" data-tip="Save as an account here, so every project can pick it" onclick="devImport(${i})">Import</button></div>`).join('')}</div>`;
+}
+async function devImport(i) { const f = FOUND[i];
+  try { await call('dev_import', {kind: f.kind, keys: f.keys, pids: f.pids, name: f.names[0]}); FOUND = null; await refresh(); acctDraw(); toast(`${DEVK[f.kind].name} saved as an account, used by ${f.names.join(', ')}`, 'ok'); }
+  catch (e) { toast(String(e), 'err'); } }
 const acctDraw = async () => { if (!$('onb')) return reloadSettings(); SET = await call('settings'); ghUsers = SET.gh_users; await refresh(); onbDraw(); };
 function otherCards() {
   if (GACC === null) gAccts().then(() => $('onb') ? onbDraw() : page === 'ai' && $('dlg').open && openSettings());

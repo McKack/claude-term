@@ -689,6 +689,46 @@ pub(crate) fn play_sa(id: String, account: String, gcp: String) -> R<String> {
     Ok(email)
 }
 
+/// Keys of a kind (`kinds` = the page's DEVK: kind, its key names) sitting in a project's .env that no saved account
+/// holds yet → [{kind, keys, pids, names}], one entry per distinct set of values. Values never leave Rust.
+// shortcut: only project .env files; CLI logins (wrangler, vercel, netlify) keep OAuth tokens in their own formats, add them when asked
+pub(crate) fn dev_scan(cfg: &store::Config, kinds: &[(String, Vec<String>)]) -> Vec<Value> {
+    let saved: Vec<(String, Vec<(String, String)>)> = cfg.devs.iter().map(|d| (d.kind.clone(), dev_keys(d.id.clone()))).collect();
+    let mut found: Vec<(String, Vec<(String, String)>, Vec<String>, Vec<String>)> = vec![];
+    for p in &cfg.projects {
+        let Ok(t) = std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")) else { continue };
+        let env = store::env_parse(t.trim_start_matches('\u{feff}'));
+        for (kind, keys) in kinds {
+            let have: Vec<(String, String)> = keys.iter().filter_map(|k| env.iter().find(|(x, v)| x == k && !v.trim().is_empty()).map(|(x, v)| (x.clone(), v.trim().to_string()))).collect();
+            let mine = |id: &String| cfg.devs.iter().any(|d| &d.id == id && &d.kind == kind);
+            if have.is_empty() || p.devs.iter().any(mine) { continue; }
+            if saved.iter().any(|(k, kv)| k == kind && have.iter().all(|h| kv.contains(h))) { continue; }
+            match found.iter_mut().find(|f| &f.0 == kind && f.1 == have) {
+                Some(f) => { f.2.push(p.id.clone()); f.3.push(p.name.clone()); }
+                None => found.push((kind.clone(), have, vec![p.id.clone()], vec![p.name.clone()])),
+            }
+        }
+    }
+    found.into_iter().map(|(kind, kv, pids, names)| json!({"kind": kind, "keys": kv.iter().map(|(k, _)| k).collect::<Vec<_>>(), "pids": pids, "names": names})).collect()
+}
+
+#[tauri::command(async)]
+pub(crate) fn dev_found(st: St, kinds: Vec<(String, Vec<String>)>) -> Vec<Value> { dev_scan(&st.cfg.lock().unwrap(), &kinds) }
+
+/// Saves the keys found in the first of `pids`' .env as a new account of `kind`, picked by all of `pids`.
+#[tauri::command]
+pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<String>, name: String) -> R<store::DevAcct> {
+    let p = st.project(pids.first().ok_or("no project")?).ok_or("no such project")?;
+    let env = store::env_parse(std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}'));
+    let kv: Vec<(String, String)> = keys.iter().filter_map(|k| env.iter().find(|(x, _)| x == k).cloned()).collect();
+    if kv.is_empty() { return Err("those keys are no longer in the project's .env".into()); }
+    let d = dev_save(st.clone(), String::new(), kind, name, kv)?;
+    let mut cfg = st.cfg.lock().unwrap();
+    for p in cfg.projects.iter_mut().filter(|p| pids.contains(&p.id)) { if !p.devs.contains(&d.id) { p.devs.push(d.id.clone()); } }
+    store::save(&cfg);
+    Ok(d)
+}
+
 /// Copy the account's keys into the project's .env (they win over what is there). Returns how many were written.
 #[tauri::command]
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
@@ -697,4 +737,22 @@ pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
     let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.as_str(), Some(v.as_str()))).collect();
     if !kv.is_empty() { store::env_put(&std::path::Path::new(&p.path).join(".env"), &kv)?; }
     Ok(kv.len())
+}
+
+#[test]
+fn dev_scan_groups_and_skips() {
+    let d = std::env::temp_dir().join(format!("clauracle-devscan-{}", std::process::id()));
+    let mut cfg = store::Config::default();
+    for (i, env) in ["CLOUDFLARE_API_TOKEN=t1\nDA_URL=https://h:2222\nDA_USER=u\n", "CLOUDFLARE_API_TOKEN=\"t1\"\n", "CLOUDFLARE_API_TOKEN=t1\n"].iter().enumerate() {
+        let p = d.join(format!("p{i}")); std::fs::create_dir_all(&p).unwrap(); std::fs::write(p.join(".env"), env).unwrap();
+        cfg.projects.push(store::Project { id: format!("p{i}"), name: format!("P{i}"), path: p.to_string_lossy().into(), ..Default::default() });
+    }
+    cfg.devs.push(store::DevAcct { id: "zz-none-cloudflare".into(), kind: "cloudflare".into(), name: "x".into() });
+    cfg.projects[2].devs.push("zz-none-cloudflare".into()); // already picked an account of that kind
+    let kinds = vec![("cloudflare".to_string(), vec!["CLOUDFLARE_API_TOKEN".to_string()]), ("directadmin".to_string(), vec!["DA_URL".into(), "DA_USER".into(), "DA_KEY".into()])];
+    let f = dev_scan(&cfg, &kinds);
+    std::fs::remove_dir_all(&d).ok();
+    assert_eq!(f.len(), 2, "{f:?}");
+    assert_eq!(f[0], json!({"kind": "cloudflare", "keys": ["CLOUDFLARE_API_TOKEN"], "pids": ["p0", "p1"], "names": ["P0", "P1"]}));
+    assert_eq!(f[1]["keys"], json!(["DA_URL", "DA_USER"]));
 }
