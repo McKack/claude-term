@@ -3,7 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
-- Settings > Accounts: service keys found in a project's settings file (Cloudflare, DirectAdmin, Vercel, Stripe and others) show under All other accounts and services, with Import to save them once for every project.
+- Settings > Accounts: a Recommended imports section lists logins found on this computer (service keys in your projects, such as Cloudflare, DirectAdmin, Vercel or Stripe, and servers in your SSH config), with Import to save each once as an account every project can pick.
 - Settings > Agents: an agent can run on any of the project's AIs (a free OpenCode model, a Gemini key, a local model, another Claude account), not only a Claude tier; Claude hands its work to that AI and gets the answer back.
 - The AI picker in the status bar and project settings lists only the AIs switched on for the project; "Choose this project's AIs…" at its bottom opens where you switch more on.
 - Settings > Agents: The Manager (sorts chat messages and titles new tasks) can run on a model on this computer (a downloaded model or a local Ollama model); if it fails, Haiku takes the call.

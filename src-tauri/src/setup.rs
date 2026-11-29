@@ -712,14 +712,68 @@ pub(crate) fn dev_scan(cfg: &store::Config, kinds: &[(String, Vec<String>)]) -> 
     found.into_iter().map(|(kind, kv, pids, names)| json!({"kind": kind, "keys": kv.iter().map(|(k, _)| k).collect::<Vec<_>>(), "pids": pids, "names": names})).collect()
 }
 
+/// Servers in an ssh `config` (concrete Host names, not git hosts) → (alias, SSH server account keys). The key pair is the
+/// host's IdentityFile or the first default one; a passphrase-protected key is left out (Clauracle can't use it unattended).
+// shortcut: Port, ProxyJump and Include are ignored; a server on another port needs SITE_SSH_HOST edited by hand
+pub(crate) fn ssh_hosts(dir: &std::path::Path) -> Vec<(String, Vec<(String, String)>)> {
+    let Ok(t) = std::fs::read_to_string(dir.join("config")) else { return vec![] };
+    let mut hosts: Vec<(String, std::collections::HashMap<String, String>)> = vec![];
+    let mut cur: Vec<usize> = vec![];
+    for l in t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let (k, v) = l.split_once(|c: char| c.is_whitespace() || c == '=').map(|(k, v)| (k.to_lowercase(), v.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim().trim_matches('"').to_string())).unwrap_or_default();
+        match k.as_str() {
+            "host" => { cur = v.split_whitespace().filter(|h| !h.contains(['*', '?', '!'])).map(|h| { hosts.push((h.to_string(), Default::default())); hosts.len() - 1 }).collect(); }
+            "match" => cur.clear(),
+            _ => for &i in &cur { hosts[i].1.entry(k.clone()).or_insert_with(|| v.clone()); },
+        }
+    }
+    let home = dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let usable = |pk: &str| { let body: String = pk.lines().filter(|l| !l.starts_with("-----")).collect();
+        if pk.contains("OPENSSH PRIVATE KEY") { body.starts_with("b3BlbnNzaC1rZXktdjEAAAAABG5vbmU") } else { !pk.contains("ENCRYPTED") } }; // "openssh-key-v1" + cipher "none"
+    hosts.into_iter().filter_map(|(alias, o)| {
+        let host = o.get("hostname").cloned().unwrap_or_else(|| alias.clone());
+        if ["github.com", "gitlab.com", "bitbucket.org", "ssh.dev.azure.com"].iter().any(|g| host.eq_ignore_ascii_case(g)) { return None; }
+        let mut kv = vec![("SITE_SSH_HOST".to_string(), host)];
+        if let Some(u) = o.get("user") { kv.push(("SITE_SSH_USER".into(), u.clone())); }
+        let ids: Vec<std::path::PathBuf> = match o.get("identityfile") {
+            Some(f) => vec![f.strip_prefix("~/").or_else(|| f.strip_prefix("~\\")).map_or_else(|| std::path::PathBuf::from(f), |r| home.join(r))],
+            None => ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|n| dir.join(n)).collect(),
+        };
+        if let Some((pk, pubk)) = ids.iter().find_map(|f| Some((std::fs::read_to_string(f).ok()?, std::fs::read_to_string(f.with_extension(match f.extension() { Some(e) => format!("{}.pub", e.to_string_lossy()), None => "pub".into() })).ok()))) {
+            if usable(&pk) {
+                kv.push(("SITE_SSH_PRIVATE_KEY".into(), pk.trim_end().to_string()));
+                if let Some(p) = pubk { kv.push(("SITE_SSH_PUBLIC_KEY".into(), p.trim().to_string())); }
+            }
+        }
+        Some((alias, kv))
+    }).collect()
+}
+fn ssh_dir() -> std::path::PathBuf { dirs::home_dir().unwrap_or_default().join(".ssh") }
+
 #[tauri::command(async)]
-pub(crate) fn dev_found(st: St, kinds: Vec<(String, Vec<String>)>) -> Vec<Value> { dev_scan(&st.cfg.lock().unwrap(), &kinds) }
+pub(crate) fn dev_found(st: St, kinds: Vec<(String, Vec<String>)>) -> Vec<Value> {
+    let cfg = st.cfg.lock().unwrap().clone();
+    let mut f = dev_scan(&cfg, &kinds);
+    // servers from ~/.ssh/config that no saved SSH server account points at yet
+    let have: Vec<String> = cfg.devs.iter().filter(|d| d.kind == "ssh").flat_map(|d| dev_keys(d.id.clone())).filter(|(k, _)| k == "SITE_SSH_HOST").map(|(_, v)| v.to_lowercase()).collect();
+    for (alias, kv) in ssh_hosts(&ssh_dir()) {
+        let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone()).unwrap_or_default();
+        if have.contains(&get("SITE_SSH_HOST").to_lowercase()) { continue; }
+        let who = if get("SITE_SSH_USER").is_empty() { get("SITE_SSH_HOST") } else { format!("{}@{}", get("SITE_SSH_USER"), get("SITE_SSH_HOST")) };
+        f.push(json!({"kind": "ssh", "keys": kv.iter().map(|(k, _)| k).collect::<Vec<_>>(), "pids": [], "names": [alias], "ssh": alias, "who": who}));
+    }
+    f
+}
 
 /// Saves the keys found in the first of `pids`' .env as a new account of `kind`, picked by all of `pids`.
 #[tauri::command]
-pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<String>, name: String) -> R<store::DevAcct> {
-    let p = st.project(pids.first().ok_or("no project")?).ok_or("no such project")?;
-    let env = store::env_parse(std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}'));
+pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<String>, name: String, ssh: Option<String>) -> R<store::DevAcct> {
+    // an ssh config server (ssh = its Host name), or keys from the first project's .env
+    let env = match &ssh {
+        Some(a) => ssh_hosts(&ssh_dir()).into_iter().find(|(x, _)| x == a).map(|(_, kv)| kv).ok_or("that server is no longer in your ssh config")?,
+        None => { let p = st.project(pids.first().ok_or("no project")?).ok_or("no such project")?;
+            store::env_parse(std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}')) }
+    };
     let kv: Vec<(String, String)> = keys.iter().filter_map(|k| env.iter().find(|(x, _)| x == k).cloned()).collect();
     if kv.is_empty() { return Err("those keys are no longer in the project's .env".into()); }
     let d = dev_save(st.clone(), String::new(), kind, name, kv)?;
@@ -755,4 +809,21 @@ fn dev_scan_groups_and_skips() {
     assert_eq!(f.len(), 2, "{f:?}");
     assert_eq!(f[0], json!({"kind": "cloudflare", "keys": ["CLOUDFLARE_API_TOKEN"], "pids": ["p0", "p1"], "names": ["P0", "P1"]}));
     assert_eq!(f[1]["keys"], json!(["DA_URL", "DA_USER"]));
+}
+
+#[test]
+fn ssh_hosts_reads_config() {
+    let d = std::env::temp_dir().join(format!("clauracle-ssh-{}", std::process::id())).join(".ssh");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("config"), "# mine\nHost web prod\n  HostName example.org\n  User deploy\n  IdentityFile ~/.ssh/site\nHost github.com\n  User git\nHost *\n  User nobody\nHost locked\n  IdentityFile ~/.ssh/locked\n").unwrap();
+    std::fs::write(d.join("site"), "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\n-----END OPENSSH PRIVATE KEY-----\n").unwrap();
+    std::fs::write(d.join("site.pub"), "ssh-ed25519 AAAA me\n").unwrap();
+    std::fs::write(d.join("locked"), "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHI\n-----END OPENSSH PRIVATE KEY-----\n").unwrap();
+    let h = ssh_hosts(&d);
+    std::fs::remove_dir_all(d.parent().unwrap()).ok();
+    let names: Vec<&str> = h.iter().map(|(a, _)| a.as_str()).collect();
+    assert_eq!(names, ["web", "prod", "locked"], "git hosts and wildcards are skipped");
+    let k = |i: usize| h[i].1.iter().map(|(k, v)| format!("{k}={}", v.lines().next().unwrap_or(""))).collect::<Vec<_>>().join(" ");
+    assert_eq!(k(0), "SITE_SSH_HOST=example.org SITE_SSH_USER=deploy SITE_SSH_PRIVATE_KEY=-----BEGIN OPENSSH PRIVATE KEY----- SITE_SSH_PUBLIC_KEY=ssh-ed25519 AAAA me");
+    assert_eq!(k(2), "SITE_SSH_HOST=locked", "a passphrase-protected key is left out");
 }
