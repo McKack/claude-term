@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Website DNS: when Cloudflare refuses the token, Add DNS record says which rights it needs and offers a button to the token page, instead of showing Cloudflare's raw reply.
 - Settings > Accounts: a Recommended imports section lists logins found on this computer (service keys in your projects, such as Cloudflare, DirectAdmin, Vercel or Stripe, and servers in your SSH config), with Import to save each once as an account every project can pick.
 - Settings > Agents: an agent can run on any of the project's AIs (a free OpenCode model, a Gemini key, a local model, another Claude account), not only a Claude tier; Claude hands its work to that AI and gets the answer back.
 - The AI picker in the status bar and project settings lists only the AIs switched on for the project; "Choose this project's AIs…" at its bottom opens where you switch more on.

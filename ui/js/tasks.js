@@ -616,5 +616,5 @@ async function siteAuto(h, b, svc = 'website') {
     if (h === 'sshkey') { copy(v); toast('Deploy key in .env, public key copied: paste it where the next step says', 'ok'); }
     else toast(h === 'ghpages' ? 'GitHub Pages on' : 'Filled: ' + v, 'ok');
     stepSet(svc, SERVICES[svc].steps.findIndex(y => y.h === h)); drawRight(); }
-  catch (e) { toast(String(e), 'err'); drawServices(); }
+  catch (e) { const f = fixOf(String(e)); toast(String(e), 'err', f?.url ? [f.label, () => fixGo(f.url)] : undefined); drawServices(); }
 }

@@ -349,12 +349,13 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             let cf = |m: &str, path: &str, body: Option<Value>| -> R<Value> {
                 let rq = ureq::request(m, &format!("https://api.cloudflare.com/client/v4/{path}")).set("Authorization", &tok);
                 let rs = match body { Some(b) => rq.set("Content-Type", "application/json").send_string(&b.to_string()), None => rq.call() };
-                rs.map_err(err)?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+                // a refused token: say which rights it lacks instead of Cloudflare's JSON
+                rs.map_err(|e| match e { ureq::Error::Status(401 | 403, _) => format!("Cloudflare refused this token for {d}: it needs Zone > DNS > Edit and Zone > Zone > Read on that zone. Edit the token at Cloudflare (or make a new one and update the Cloudflare account), then try again."), e => err(e) })?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
             };
             // the zone = the longest tail of the address that is a zone on this account (app.example.com → example.com)
             let mut zid = None;
             for z in dns_zones(&d) {
-                let r = cf("GET", &format!("zones?name={z}"), None).map_err(|e| format!("Cloudflare: {e} (the token needs Zone › DNS › Edit and Zone › Zone › Read)"))?;
+                let r = cf("GET", &format!("zones?name={z}"), None).map_err(|e| if e.starts_with("Cloudflare refused") { e } else { format!("Cloudflare: {e} (the token needs Zone › DNS › Edit and Zone › Zone › Read)") })?;
                 if let Some(id) = r["result"][0]["id"].as_str() { zid = Some(id.to_string()); break; }
             }
             let zid = zid.ok_or(format!("{d} isn't on this Cloudflare account (or the token can't see it)"))?;
