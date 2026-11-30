@@ -126,7 +126,7 @@ function siteHtml() {
 // Pubbi's own upload of site/; it becomes the project's Deploy step when none is set
 async function siteDeploy(b) {
   const pid = cur; b.disabled = true; b.innerHTML = '<span class="spin"></span>Deploying…';
-  try { const v = await call('site_auto', {pid, host: 'dadeploy'}); toast('Deployed ' + v, 'ok', ['Open it', () => T.opener.openUrl(siteUrl('landing', P(pid)))]);
+  try { const v = await call('site_auto', {pid, host: 'dadeploy'}); toast('Deployed ' + v, 'ok', ['Open it', () => siteGo(siteUrl('landing', P(pid)))]);
     if (!P(pid).build.deploy && pid === cur) { await setP({build: {...P(pid).build, deploy: 'clauracle:site'}}); await refresh(); } }
   catch (e) { const [t, act] = siteFix(String(e), 'dadeploy', b, 'website'); toast(t, 'err', act); }
   if (pid === cur) drawServices();

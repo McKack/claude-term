@@ -31,6 +31,8 @@ fn local(u: &tauri::Url) -> bool {
     u.as_str() == "about:blank" || matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
+fn early(app: &AppHandle, u: &tauri::Url) -> Option<String> { if local(u) { return None } crate::release::site_early(app.state(), u.to_string()) }
+
 /// The project's view, made on first use. `at` None = outside the window (the AI works while the tab is closed).
 fn ensure(app: &AppHandle, pid: &str, url: &tauri::Url, at: Option<[f64; 4]>) -> R<(Webview, bool)> {
     let e = |e: tauri::Error| e.to_string();
@@ -67,6 +69,7 @@ pub(crate) fn web_view(app: AppHandle, pid: String, url: String, rect: Option<[f
     let Some([x, y, w, h]) = rect else { return Ok(()) };
     let u: tauri::Url = url.parse().map_err(|_| "bad address")?;
     if !web_ok(&u) { return Err("http(s) links only".into()); }
+    if nav { if let Some(why) = early(&app, &u) { return Err(why) } }
     let (v, new) = ensure(&app, &pid, &u, rect)?;
     if !new {
         v.set_position(P::new(x, y)).map_err(e)?;
@@ -362,6 +365,8 @@ async fn act(app: &AppHandle, st: &Arc<State>, pid: &str, a: &Value) -> Result<V
         let s = a["url"].as_str().unwrap_or("").trim();
         let u: tauri::Url = if s.contains("://") { s.to_string() } else { format!("http://{s}") }.parse().map_err(|_| "bad address")?;
         allowed_site(app, st, pid, &u).await?;
+        let (a3, u3) = (app.clone(), u.clone());
+        if let Some(why) = tauri::async_runtime::spawn_blocking(move || early(&a3, &u3)).await.map_err(|e| e.to_string())? { return Err(why) }
         let (app2, pid2, u2) = (app.clone(), pid.to_string(), u.clone());
         // off this thread: making a webview waits for the window's thread
         let (v, new) = tauri::async_runtime::spawn_blocking(move || { let _one = lock(&ONE); ensure(&app2, &pid2, &u2, None) }).await.map_err(|e| e.to_string())??;

@@ -108,7 +108,7 @@ document.addEventListener('contextmenu', e => {
     p.t = setTimeout(() => CTXP === p && p.show([]), 300); return;
   }
   const a = t.closest('a[href], [data-url]'), url = a && (a.dataset.url || a.href), img = t.closest('img');
-  const media = [url && (a.dataset.url || !/^(javascript|#)/.test(a.getAttribute('href') || '')) && {icon: 'globe', label: 'Open link', run: () => T.opener.openUrl(url)}, url && cur && /^https?:/.test(url) && {icon: 'globe', label: 'Open in the Browser tab', hint: 'Alt+click', run: () => webOpen(url)}, url && {icon: 'copy', label: 'Copy link', run: () => copy(url)},
+  const media = [url && (a.dataset.url || !/^(javascript|#)/.test(a.getAttribute('href') || '')) && {icon: 'globe', label: 'Open link', run: () => siteGo(url)}, url && cur && /^https?:/.test(url) && {icon: 'globe', label: 'Open in the Browser tab', hint: 'Alt+click', run: () => webOpen(url)}, url && {icon: 'copy', label: 'Copy link', run: () => copy(url)},
     img && {icon: 'image', label: 'Copy image', run: () => fetch(img.src).then(r => r.blob()).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
       return new Promise(r => c.toBlob(r)); }).then(b => navigator.clipboard.write([new ClipboardItem({'image/png': b})])).then(() => toast('Image copied', 'ok'), err => toast('Copy failed: ' + err, 'err'))}, // → png ∵ clipboard only takes image/png
     img && /^https?:/.test(img.src) && {icon: 'doc', label: 'Copy image address', run: () => copy(img.src)}].filter(Boolean);

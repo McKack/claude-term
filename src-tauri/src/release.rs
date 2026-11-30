@@ -2,7 +2,7 @@
 use crate::*;
 
 // ---- updates: Pubbi's own GitHub releases; via gh when signed in (the repo may be private), else plain HTTPS ----
-pub(crate) const REPO: &str = "McKack/claude-term";
+pub(crate) const REPO: &str = "McKack/pubbi";
 pub(crate) fn latest_release() -> Value {
     match store::gh_users().first() {
         Some(u) => store::gh_json(&["api", &format!("repos/{REPO}/releases/latest")], u, None),
@@ -216,7 +216,7 @@ pub(crate) fn bundle_id(st: St, pid: String) -> R<serde_json::Value> {
     let seg = |s: &str| s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
     let mut parts = url.trim().trim_end_matches(".git").rsplit(['/', ':']);
     let (name, owner) = (parts.next().map(seg).unwrap_or_default(), parts.next().map(seg).unwrap_or_default());
-    // app name: last part of the current ID (keeps "pubbi" over repo "claude-term") → repo name → folder
+    // app name: last part of the current ID (keeps the name when the repo or folder has another) → repo name → folder
     let name = found.as_ref().and_then(|f| f.1.rsplit('.').next().map(seg)).filter(|s| !s.is_empty())
         .unwrap_or(if name.is_empty() { seg(&root.file_name().unwrap_or_default().to_string_lossy()) } else { name });
     // #40: website domain (pubbi.arctim.no) wins → reversed (no.arctim.pubbi); a bare domain gets the app name appended
@@ -354,7 +354,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
         "cfdns" | "dadns" => { // DNS record for the website address on Cloudflare or DirectAdmin (#602: any host, or none: the target is typed). DNS only, so the host can get its certificate
             let d = p.site["domain"].as_str().filter(|d| !d.is_empty()).ok_or("set the website address first")?.to_string();
             let (ty, content) = site_target(&p, &get)?;
-            let added = format!("{d} → {content}. If you opened the address before, your network can say it doesn't exist for up to 30 minutes");
+            let added = format!("{d} → {content}");
             if host == "dadns" {
                 let (d, zone) = da_site(&p, &get)?;
                 let (_, ns) = dns_zone(&zone)?.ok_or_else(|| no_dns(&zone))?;
@@ -366,7 +366,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
                 let name = if d == zone { format!("{d}.") } else { d[..d.len() - zone.len() - 1].to_string() };
                 let value = if ty == "A" { content } else { format!("{content}.") };
                 da(&get, "CMD_API_DNS_CONTROL", &[("action", "add"), ("domain", &zone), ("type", ty), ("name", &name), ("value", &value)])?;
-                return Ok(added);
+                return Ok(added + &here_note(&d));
             }
             let tok = get("CLOUDFLARE_API_TOKEN")?;
             let cf = |tok: &str, m: &str, path: &str, body: Option<Value>| -> R<Value> {
@@ -405,7 +405,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
                 let ns: Vec<&str> = zone["name_servers"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
                 return Err(format!("The record is on Cloudflare, but {} doesn't use Cloudflare yet: where the domain was bought, set its nameservers to {}", zone["name"].as_str().unwrap_or(&d), ns.join(" and ")));
             }
-            Ok(if old.is_some() { format!("{d} → {content} (already there)") } else { added })
+            Ok(if old.is_some() { format!("{d} → {content} (already there)") } else { added } + &here_note(&d))
         }
         "dadeploy" => site_upload(&p),
         "dassl" => { // Let's Encrypt for the whole domain, every name that resolves; only once the new name answers
@@ -546,6 +546,47 @@ fn doh_parse(t: &str, ty: &str) -> Vec<String> {
     let n = match ty { "A" => 1, "NS" => 2, "CNAME" => 5, _ => 28 };
     let v: Value = serde_json::from_str(t).unwrap_or_default();
     v["Answer"].as_array().map(|a| a.iter().filter(|x| x["type"] == n).filter_map(|x| x["data"].as_str()).map(|x| x.trim_end_matches('.').to_lowercase()).collect()).unwrap_or_default()
+}
+
+/// A project's own address that has no DNS record yet: why it must not be looked up on this computer now.
+#[tauri::command(async)]
+pub(crate) fn site_early(st: St, url: String) -> Option<String> {
+    let own: Vec<String> = st.cfg.lock().unwrap().projects.iter().flat_map(|p| ["domain", "domain2"].map(|k| p.site[k].as_str().unwrap_or("").to_string())).collect();
+    early_of(&own, &url)
+}
+fn early_of(own: &[String], url: &str) -> Option<String> {
+    static UP: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]); // seen with a record: not asked again
+    let h = url.parse::<tauri::Url>().ok()?.host_str()?.to_lowercase();
+    if !own.contains(&h) || UP.lock().unwrap().contains(&h) { return None }
+    if doh(&h, "A").ok()?.is_empty() && doh(&h, "AAAA").ok()?.is_empty() {
+        return Some(format!("{h} has no DNS record yet. Opened now, this network would remember it as missing for up to 30 minutes: do the project's DNS steps first"));
+    }
+    UP.lock().unwrap().push(h);
+    None
+}
+
+/// Real lookups over HTTPS: cargo test early_live -- --ignored
+#[cfg(test)]
+#[test]
+#[ignore]
+fn early_live() {
+    let own = ["pubbi.arctim.no", "no-such-name-7341.example.com"].map(String::from);
+    assert_eq!(early_of(&own, "https://pubbi.arctim.no/privacy/"), None);
+    assert!(early_of(&own, "https://no-such-name-7341.example.com/").unwrap().contains("no DNS record yet"));
+    assert_eq!(early_of(&own, "https://other-missing-7341.example.com/"), None, "not a project's own address");
+}
+
+/// After the record is made: does this computer see it too? Asked only once the record is public (an early look is what makes it miss).
+fn here_note(d: &str) -> String {
+    use std::net::ToSocketAddrs;
+    for _ in 0..5 {
+        if doh(d, "A").is_ok_and(|a| !a.is_empty()) {
+            return if (d, 443).to_socket_addrs().is_ok() { String::new() }
+                else { ". It is in place, but this network still remembers it as missing: up to 30 minutes here, it works elsewhere now".into() };
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    ". It is made but not public yet: wait a few minutes before opening it".into()
 }
 
 /// The registered domain of an address and the nameservers it uses; None = it has none.

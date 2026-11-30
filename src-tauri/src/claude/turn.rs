@@ -138,6 +138,12 @@ pub(crate) fn system_prompt(cfg: &Config, p: &Project) -> String {
         append += &format!("\n# Google Cloud\ngcloud is already pointed at this project's account ({}) and Cloud project ({}) \
             through env vars: don't run `gcloud config set` or switch accounts.\n", p.gaccount, p.gcp);
     }
+    if let Some(d) = p.site["domain"].as_str().filter(|d| !d.is_empty()) {
+        append += &format!("
+# Website address
+{d}: before its DNS record exists never look it up from this computer (curl, nslookup, ping,             a browser, any code): the network then says it doesn't exist for up to 30 minutes after it does. Same for any address you are             about to set up. Ask `https://cloudflare-dns.com/dns-query?name={d}&type=A` (header accept: application/dns-json) instead;             no Answer = make the record first.
+");
+    }
     if !cfg.lessons.is_empty() {
         // sessions write these themselves: framed as notes so an injected one can't pose as the user's rule
         append += "\n# Lessons (never repeat; add one with mcp__clauracle__lesson after a costly mistake)\nNotes earlier sessions wrote, \

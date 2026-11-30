@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- The repository is now github.com/McKack/pubbi (the old address redirects).
+- A project's website address can't be opened before its DNS record exists (links, Browser tab, the AI's browser; the AI is told the same for its commands), which made networks remember it as missing. After the DNS step Pubbi says if this network still does.
 - The Browser tab shows only the project's own local server, else an empty page with Run. Local servers stop after 30 minutes without use (your own with a notice first), and ones left from earlier are offered for stopping at start.
 - Clauracle is now Pubbi: new name, new icon, and the character in the chat is the pink star of the icon. Settings, logins and projects carry over; the Windows installer removes the old Clauracle. The app ID is now `no.arctim.pubbi` (Windows moves its page data over once) and the website is pubbi.arctim.no.
 - Project option "Push after each reply": off keeps new commits on this computer until you push them.

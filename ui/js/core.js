@@ -178,7 +178,9 @@ function sure1(text, ok = 'OK', cancel = 'Cancel', html, danger) { // danger: th
     d.querySelectorAll('button').forEach(b => b.onclick = () => d.close(b.value)); d.showModal(); d.querySelector(danger ? '.ghost, .danger' : '.primary').focus(); }); // danger: Enter lands on Cancel
 }
 const say = text => sure(String(text), 'OK', '');
-document.addEventListener('click', e => { const u = e.target.closest('[data-url]')?.dataset.url; if (u && (e.ctrlKey || !e.target.closest('[contenteditable=true]'))) { /* in an editor a click places the caret; Ctrl+click opens */ e.preventDefault(); e.altKey && cur && /^https?:/.test(u) ? webOpen(u) : T.opener.openUrl(u); } });
+document.addEventListener('click', e => { const u = e.target.closest('[data-url]')?.dataset.url; if (u && (e.ctrlKey || !e.target.closest('[contenteditable=true]'))) { /* in an editor a click places the caret; Ctrl+click opens */ e.preventDefault(); e.altKey && cur && /^https?:/.test(u) ? webOpen(u) : siteGo(u); } });
+// a project's own address without a DNS record yet stays shut (Rust site_early says why)
+const siteGo = async u => { const why = S.projects?.some(p => p.site?.domain && u.includes(p.site.domain) || p.site?.domain2 && u.includes(p.site.domain2)) && await call('site_early', {url: u}).catch(() => null); why ? toast(why, 'warn') : T.opener.openUrl(u); };
 // plain addresses in the chat become links: [start, shown text, url] per address
 const URL_RX = /\bhttps?:\/\/[^\s<>"'`|]+|\bwww\.[\w-]+\.[^\s<>"'`|]+|\b(?:localhost|127\.0\.0\.1):\d+[^\s<>"'`|]*/gi;
 const urlsIn = s => [...s.matchAll(URL_RX)].map(m => { let u = m[0];
