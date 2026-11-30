@@ -687,7 +687,7 @@ fn asc_token_signs() {
 pub(crate) fn dev_check(kind: String, keys: Vec<(String, String)>) -> R<String> {
     let get = |k: &str| keys.iter().find(|(x, _)| x == k).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty()).ok_or(format!("fill {k} first"));
     let api = |url: &str, key: &str| -> R<Value> {
-        ureq::get(url).set("Authorization", &format!("Bearer {}", get(key)?)).call()
+        ureq::get(url).timeout(std::time::Duration::from_secs(20)).set("Authorization", &format!("Bearer {}", get(key)?)).call()
             .map_err(|e| match e { ureq::Error::Status(401 | 403, _) => "the service refused this key: copy it again".to_string(), ureq::Error::Status(c, _) => format!("the service answered {c}"), e => e.to_string() })?
             .into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
     };

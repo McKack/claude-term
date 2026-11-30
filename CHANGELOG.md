@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Keys in the Browser tab: Clauracle saves a key you show or copy on a service's key page into .env and tests it where it can (Stripe test keys, Clerk, Supabase, Resend, Netlify, Google, GitHub, Discord, Vercel, Cloudflare). The AI only hears the name and whether it works, and gets nothing from a page while a key is on it.
+- Fixed: a .env that can't be read is never overwritten; the git-ignored check also works for a project inside a bigger repo.
 - Onboarding and project setup are a conversation: Clauracle Bot says each step, the app's own cards sit under it, earlier steps stay above with Change.
 - Clauracle can put its own controls into the chat (AI accounts, main AI, helpers, build commands, project setup, other accounts); only you change them.
 - Fixed: using the Browser tab, a helper account or the app's window no longer shows as "Preparing handover".

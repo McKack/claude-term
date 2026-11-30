@@ -423,6 +423,6 @@ pub fn conflicts(dir: &str, user: &str) -> Vec<serde_json::Value> {
 }
 
 pub fn git_ignored(dir: &str, file: &str) -> Option<bool> {
-    if !Path::new(dir).join(".git").exists() { return None; }
+    if !Path::new(dir).ancestors().any(|d| d.join(".git").exists()) { return None; } // the project can be a folder inside a repo
     Some(run("git", &["check-ignore", "-q", file], Some(dir), &[]).ok)
 }

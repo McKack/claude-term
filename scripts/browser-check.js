@@ -1,6 +1,7 @@
 // The `browser` tool in the real app: serves a test page, drives it as a local page and as a foreign site (this PC's LAN address).
 // Usage: cargo build --manifest-path src-tauri/Cargo.toml, then  node scripts/browser-check.js
-const http = require("http"), os = require("os"), path = require("path"), {spawn} = require('child_process');
+const fs = require("fs"), http = require("http"), os = require("os"), path = require("path"), {spawn} = require('child_process');
+const TK = 'clk_' + 'q7W2e9R4t6Y1u3I5o8P0aa', CP = 'ABC' + 'd3f4g5h6j7k8l9m1n2p3q'; // made up, for `take`
 const KEY = 'sk_test_' + 'a1B2c3D4e5F6g7H8'; // made up
 const html = `<!doctype html><title>Check</title><h1>Hello</h1><button onclick="document.title='clicked'">Plain</button>
 <input placeholder="Nick" oninput="out.textContent='typed ' + this.value"><p id="out"></p><input type="password" placeholder="Pass" value="hunter2">
@@ -8,7 +9,9 @@ const html = `<!doctype html><title>Check</title><h1>Hello</h1><button onclick="
 <button style="position:fixed;left:0;top:300px">Covered</button><div id="lid" style="position:fixed;left:0;top:280px;width:300px;height:80px;background:#ddd"></div>
 <form method="post"><input name="q" placeholder="Post"><button>Go on</button></form><button onclick="done.textContent='MADE'">Create new secret key</button>
 <script>console.error('boom'); document.cookie = 'who=' + location.hostname</script>`;
-const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(q.method === 'POST' ? 'POSTED' : q.url === '/key' ? `<title>Key</title><p>Your key ${KEY}</p>` : html); });
+const P = {'/take': `<title>Take</title><p>Your key ${TK}</p>`, '/copy': `<title>Copy</title><p id="k">${CP}</p><script>setTimeout(() => { getSelection().selectAllChildren(k); dispatchEvent(new ClipboardEvent('copy', {bubbles: true})); }, 5000)</script>`};
+const D = path.join(os.tmpdir(), 'clauracle-take-check'); fs.rmSync(D, {recursive: true, force: true}); fs.mkdirSync(D);
+const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(P[q.url] ? P[q.url] : q.method === 'POST' ? 'POSTED' : q.url === '/key' ? `<title>Key</title><p>Your key ${KEY}</p>` : html); });
 srv.listen(0, '0.0.0.0', () => {
   const port = srv.address().port, lan = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal)?.address;
   const L = `http://localhost:${port}/`, F = `http://${lan}:${port}/`;
@@ -37,9 +40,21 @@ srv.listen(0, '0.0.0.0', () => {
     r = await T('click', {ref: ref(t, 'Go on')}); ok('post form button refused', /is the user's/.test(r), r);
     t = await T('read'); ok('nothing was paid or made', !/PAID|MADE|POSTED/.test(t), t); ok('eval refused', /Failed/.test(await T('eval', {js: '1'})), '');
     r = await T('click', {ref: ref(t, 'Plain')}); ok('plain button still works', /^clicked "Plain"/.test(r), r);
-    r = await T('click', {ref: ref(t, 'Key page')}); ok('key hidden from text', /secret hidden/.test(r) && !r.includes('${KEY}'), r);
+    r = await T('click', {ref: ref(t, 'Key page')}); ok('key hidden from text', /A key is on this page/.test(r) && !r.includes('${KEY}'), r);
     r = await T('shot'); ok('no picture of a key', /no picture/.test(r), r);
-    r = await T('back'); ok('back', true);
+    for (const w of ['sk_test_a', 'zzz']) { r = await T('wait', {text: w}); ok('wait tells nothing on a key page: ' + w, /A key is on this page/.test(r), r); }
+    r = await T('click', {ref: 0}); ok('click refused on a key page', /A key is on this page/.test(r), r);
+    r = await T('take', {key: 'STRIPE_SECRET_KEY'}); ok('take refuses a foreign page', /only taken from dashboard.stripe.com/.test(r), r);
+    r = await T('take', {key: 'PATH'}); ok('take refuses unknown names', /take. knows/.test(r) && !/CLCHECK/.test(r), r);
+    r = await T('open', {url: '${F}take'}); ok('shown key seals the page', /A key is on this page/.test(r) && !r.includes('${TK}'), r);
+    r = await T('take', {key: 'CLCHECK_KEY'}); ok('shown key taken', /CLCHECK_KEY is in .env/.test(r) && !r.includes('${TK}'), r);
+    r = await T('open', {url: '${F}copy'}); ok('copy page: shape hidden', !r.includes('${CP}') && /hidden/.test(r), r);
+    r = await T('shot'); ok('no picture of a copy page', /no picture/.test(r), r);
+    r = await T('take', {key: 'CLCHECK_COPY'}); ok('copied key taken', /CLCHECK_COPY is in .env/.test(r) && !r.includes('${CP}'), r);
+    r = await T('open', {url: '${L}take'}); ok('taken key hidden on a local page too', !r.includes('${TK}') && /hidden/.test(r), r);
+    r = await T('shot'); ok('no picture of it there', /no picture/.test(r), r);
+    r = await T('eval', {js: 'document.body.innerText'}); ok('and from eval', !r.includes('${TK}') && /hidden/.test(r), r);
+    r = await T('open', {url: '${F}'}); r = await T('back'); ok('back', true);
     await T('open', {url: '${L}'}); const c1 = await T('eval', {js: 'document.cookie'}); const c2 = JSON.stringify(await call('browser_try', {pid: 'livechecktwo', a: {action: 'open', url: '${L}key'}}).then(() => call('browser_try', {pid: 'livechecktwo', a: {action: 'eval', js: 'document.cookie'}}))); ok('own cookies per project', /who/.test(c1) && !/who/.test(c2), c1 + c2);
     await call('web_view', {pid, url: '${L}', rect: [50, 100, 500, 400], zoom: 1, nav: false}); await new Promise(r => setTimeout(r, 600)); r = await T('shot'); ok('screenshot with the tab open', /^image/.test(r), r);
     await call('web_view', {pid, url: '${L}', rect: null, zoom: 1, nav: false}); r = await T('shot'); ok('and after closing it', /^image/.test(r), r);
@@ -47,5 +62,6 @@ srv.listen(0, '0.0.0.0', () => {
     NOTES = NOTES.filter(n => n.pid !== pid); notesSave(); // the page shares the real list
     return out.join('\\n'); })()`;
   const p = spawn(process.execPath, [path.join(__dirname, 'live.js'), js], {stdio: 'inherit', windowsHide: true});
-  p.on('exit', c => { srv.close(); process.exit(c); });
+  p.on('exit', c => { srv.close(); const e = fs.existsSync(D + '/.env') ? fs.readFileSync(D + '/.env', 'utf8') : ''; fs.rmSync(D, {recursive: true, force: true});
+    console.log(e.trim() === `CLCHECK_KEY=${TK}\nCLCHECK_COPY=${CP}` ? 'ok   .env holds both keys, nothing else' : 'FAIL .env: ' + e.replace(/=.*/g, '=...')); process.exit(c); });
 });

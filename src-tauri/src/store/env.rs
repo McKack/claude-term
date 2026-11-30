@@ -79,7 +79,11 @@ pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> 
 
 /// .env keys set from a FRESH read right before writing (callers used text read before a slow network call → lost edits)
 pub fn env_put(path: &std::path::Path, kv: &[(&str, Option<&str>)]) -> Result<(), String> {
-    let mut t = std::fs::read_to_string(path).unwrap_or_default();
+    let mut t = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{} can't be read, not changed: {e}", path.display())), // never overwrite what we couldn't read
+    };
     for (k, v) in kv { t = env_set(&t, k, *v); }
     write_atomic(path, t.as_bytes()).map_err(|e| e.to_string())
 }
