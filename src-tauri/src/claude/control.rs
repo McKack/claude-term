@@ -172,7 +172,7 @@ try {
     .filter(e => e.getClientRects().length).find(e => (e.innerText || e.value || e.dataset.tip || e.title || e.placeholder || '').trim().toLowerCase().includes(t)); }
   else if (a.x != null) el = document.elementFromPoint(a.x, a.y);
   if ((a.sel || a.text || a.x != null) && !el) out.push('Nothing matched.');
-  else if (el && el.closest('.card.qs, .card:has([data-a])')) out.push('Refused: permission/question cards are the user\'s.');
+  else if (el && el.closest('.card.qs, .card:has([data-a]), .part .pbody')) out.push('Refused: permission/question cards and controls in the chat are the user\'s.');
   else if (el) { el.scrollIntoView({block: 'nearest'});
     if (a.type != null) { el.focus(); el.value = a.type; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }
     else el[a.right ? 'dispatchEvent' : 'click'](new MouseEvent('contextmenu', {bubbles: true, clientX: el.getBoundingClientRect().x + 4, clientY: el.getBoundingClientRect().y + 4}));
@@ -187,7 +187,9 @@ try {
 call('ui_reply', {id: ID, text: out.join('\n')}); })()"#;
 
 /// What `show` may put in the chat (the same keys as PARTS in ui/js/parts.js).
-const PARTS: [&str; 6] = ["ai", "model", "agents", "build", "setup", "accounts"];
+const PARTS: [&str; 7] = ["ai", "model", "agents", "build", "setup", "accounts", "confirm"];
+/// What a confirm button may do (the same keys as DOS in ui/js/parts.js): the page writes its label and effect, never the AI.
+const DOS: [&str; 5] = ["run", "build", "deploy", "push", "service"];
 
 pub(crate) fn tool_list() -> Value {
     let q = json!({"type": "object", "required": ["questions"], "properties": {"questions": {"type": "array", "items": {
@@ -214,9 +216,11 @@ pub(crate) fn tool_list() -> Value {
         {"name": "show", "description": "Put one of Pubbi's own controls into the chat, so the user sets something right there instead of \
           looking for it in Settings. You pick which one; only the user changes it, and you are not told what they did. ai = which AI accounts \
           work on this project; model = the main AI's model and effort; agents = the helpers and their AIs; build = build, run and deploy \
-          commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts. `text` = one short \
+          commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts; confirm = a \
+          button that does one thing once the user presses it (`action`: run, build, deploy = the project's own command; push = the current \
+          branch to GitHub; service = add `service`, e.g. stripe, to the project). Prefer it over asking in words for these. `text` = one short \
           plain line above it, saying what to do.", "inputSchema": {"type": "object", "required": ["part"], "properties": {
-            "part": {"type": "string", "enum": PARTS}, "text": {"type": "string"}}}},
+            "part": {"type": "string", "enum": PARTS}, "action": {"type": "string", "enum": DOS}, "service": {"type": "string"}, "text": {"type": "string"}}}},
         {"name": "lesson", "description": "Record a never-again rule after a mistake that cost time (yours or a tool's \
           quirk), so every future session avoids it. One line, compressed: fragments, symbols (→ = ≠ ∵), ≤ 120 chars. \
           Not for task notes or project facts.", "inputSchema": {"type": "object", "required": ["rule"],
@@ -365,7 +369,9 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 let a = &m["params"]["arguments"];
                 let Some(part) = a["part"].as_str().filter(|p| PARTS.contains(p)) else { return text(&format!("Unknown part. One of: {}", PARTS.join(", "))) };
                 let line: String = a["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect();
-                emit(app, "part", json!({"pid": pid, "part": part, "text": line}));
+                let act = a["action"].as_str().unwrap_or("");
+                if part == "confirm" && !DOS.contains(&act) { return text(&format!("A confirm button needs `action`. One of: {}", DOS.join(", "))) }
+                emit(app, "part", json!({"pid": pid, "part": part, "text": line, "action": act, "service": a["service"].as_str().unwrap_or("")}));
                 text("Shown in the chat. The user takes it from there; go on with what doesn't depend on it.")
             }
             Some("lesson") => {
@@ -438,5 +444,7 @@ fn every_part_exists_in_the_page() {
     let js = include_str!("../../../ui/js/parts.js");
     let map = &js[js.find("const PARTS").unwrap()..js.find("// page function").unwrap()];
     for p in PARTS { assert!(map.contains(&format!("{p}: [")), "{p} is missing in parts.js"); }
+    let dos = &js[js.find("const DOS").unwrap()..js.find("const doOf").unwrap()];
+    for p in DOS { assert!(dos.contains(&format!("{p}: ")), "{p} is missing in parts.js"); }
     assert!(tool_list()["tools"].as_array().unwrap().iter().any(|t| t["name"] == "show" && t["inputSchema"]["properties"]["part"]["enum"].as_array().unwrap().len() == PARTS.len()));
 }

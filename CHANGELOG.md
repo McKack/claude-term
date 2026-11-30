@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Browser tab: your steps get a clear pink frame with a label, now also the sign-in field and where a key is shown or copied, and Pubbi keeps waiting while you sign in.
+- Pubbi can put a confirm button in the chat for run, build, deploy, push or adding a service: it says exactly what it does, only the user can press it, and it turns into the result.
 - The repository is now github.com/McKack/pubbi (the old address redirects).
 - A project's website address can't be opened before its DNS record exists (links, Browser tab, the AI's browser; the AI is told the same for its commands), which made networks remember it as missing. After the DNS step Pubbi says if this network still does.
 - The Browser tab shows only the project's own local server, else an empty page with Run. Local servers stop after 30 minutes without use (your own with a notice first), and ones left from earlier are offered for stopping at start.
