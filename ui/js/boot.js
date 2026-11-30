@@ -233,7 +233,7 @@ function drawAtp() {
   const subs = iq ? [] : [['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']], ...P().mode === 'plan' ? [['Plan', ['PLAN.md']]] : []].map(([n, fs]) => {
     const prim = fs.includes(pl[0]?.file); return {n, fs, prim, its: prim ? q : pl.filter(o => fs.includes(o.file)).flatMap(o => o.items)}; });
   const full = subs.filter(s => s.its.length), sub = full.find(s => s.n === PSUB[cur]) || full.find(s => s.n === 'Tasks') || full.find(s => s.prim) || full[0] || subs[0];
-  const sd = iq ? [] : subDone(cur, subs, sub), tf = sub?.prim ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
+  const sd = iq ? [] : subDone(cur, subs, sub), tf = !sub || sub.prim ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
   const addIn = iq ? '' : `<div class="row"><input id="newTask" class="grow" placeholder="${{Plan: 'New plan step', Tasks: 'New task', Handover: 'Task to do later'}[sub.n]}" onkeydown="if(event.key==='Enter')planAdd(this.value, ${esc(JSON.stringify(tf))})"><button class="ib" title="Add" onclick="planAdd($('newTask').value, ${esc(JSON.stringify(tf))})">${icon('plus')}</button></div>`;
   const wt = iq ? teamTasks(cur).filter(isIdea).map(x => `#${x.number} ${x.title}`) : S.waits?.[cur] || [];
   const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'TASKS.md › Waiting on the user'}: Clauracle noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,

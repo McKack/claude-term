@@ -79,7 +79,7 @@ pub(crate) const PONYTAIL_PLUGIN: &str = "ponytail@ponytail";
 /// Picked for this project? (global `off` wins; Clauracle's own skills always on; legacy `on` None = all but `off`)
 pub(crate) fn is_on(cfg: &Config, p: &Project, id: &str) -> bool {
     let has = |l: &[String], id: &str| l.iter().any(|x| x == id);
-    !has(&cfg.off, id) && (id.starts_with("skill:clauracle:") || match &p.on {
+    !has(&cfg.off, id) && (id.starts_with("skill:clauracle:") || (id == "skill:unslop-anything" && !p.unslop.is_empty()) || match &p.on {
         Some(on) => has(on, id),
         None => !has(&p.off, id),
     })

@@ -3,6 +3,9 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Screenshots on landing pages Clauracle makes scale: sized in the page itself, with a readable crop for phones.
+- Fixed the Plan panel stopping with an error in projects whose tasks are GitHub issues and that also have plan files.
+- Unslop is built in (unslop-anything by erKam Yaman, MIT, installed from its source): after UI work Clauracle finds what looks AI-made. Choose per project in Skills or Options: Off, Scan, Review, Treat, or Treat in one of four styles. Off until you pick a level.
 - Landing pages Clauracle makes sell now: a short headline, 1 to 3 screenshots of a sample session at the top, a few bold selling points instead of a feature list, and only what the product really does. Clauracle's own page is the first.
 - Fixed the terminal window that came with Clauracle after it restarted into its own new build, and several causes of the window freezing (one for good: handing a task to an account name that doesn't exist).
 - AIs: only the ones switched on for a project, and only within the group, take over from each other. Models on this computer come last. An OpenCode account has a Lowest score (75): a project only moves on to models with at least that score, agents use the lower ones first.

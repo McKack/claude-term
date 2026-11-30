@@ -158,10 +158,17 @@ async function makeLocal() {
    A tick = on for this project. Own skills with a shared first word (hyperframes-…) get a folder of their own. */
 // kind + name = how the catalog lists it; a, b = ext_add arguments (skill: repo, skill id; mcp: server name, npm package).
 // auto = installs itself on first run; the rest install on a click (Godot only makes sense with Godot on the machine).
+// Unslop's choices = the skill's own commands and styles (project setting `unslop`; its rule: turn.rs unslop_rule)
+const UNSLOP = {'': ['Off', 'Never runs by itself'], scan: ['Scan', 'Quick check of the code, changes nothing'], review: ['Review', 'Full diagnosis with a score, changes nothing'],
+  treat: ['Treat', 'Fixes what looks AI-made, keeps your look'], 'style:material-you': ['Treat as Material You', 'Android apps, Material 3'],
+  'style:ios-native': ['Treat as iOS native', 'iPhone and iPad apps'], 'style:monochrome': ['Treat as Monochrome', 'Black and white, for tools'],
+  'style:editorial': ['Treat as Editorial', 'Serif headlines, for reading']};
+// pick = the levels of sw (menu instead of a switch), def = the one a click-to-install picks.
 // sw = a project switch the row flips instead of the allow-list (Ponytail is added to every prompt while on); more = skills installed along with it.
 const APPSKILLS = [
   {kind: 'skill', name: 'ponytail', label: 'Ponytail', icon: 'feather', hint: 'The simplest code that works', a: 'DietrichGebert/ponytail', b: 'ponytail', auto: 1, sw: 'ponytail',
     more: ['ponytail-audit', 'ponytail-debt', 'ponytail-gain', 'ponytail-help', 'ponytail-review']},
+  {kind: 'skill', name: 'unslop-anything', label: 'Unslop', icon: 'eye', hint: 'After UI work: finds and fixes what looks AI-made', a: 'erkamyaman/unslop-anything', b: 'unslop-anything', auto: 1, sw: 'unslop', pick: UNSLOP, def: 'treat'},
   {kind: 'skill', name: 'impeccable', label: 'Impeccable', icon: 'brush', hint: 'Design polish, critique and audit', a: 'pbakaus/impeccable', b: 'impeccable', auto: 1},
   {kind: 'skill', name: 'verification-before-completion', label: 'Verify before done', icon: 'check2', hint: 'Superpowers: run the check before saying it works', a: 'obra/superpowers', b: 'verification-before-completion', auto: 1},
   {kind: 'mcp', name: 'playwright', label: 'Playwright', icon: 'monitor', hint: 'Opens the site it built, clicks through it, takes screenshots', a: 'playwright', b: '@playwright/mcp@latest', auto: 1},
@@ -174,12 +181,12 @@ async function skillSet(ids, on) { const p = P(), items = on ? [...new Set([...o
 async function skillGet(a) { toast(`Installing ${a.label}…`, 'info');
   try { const before = new Set(SET.catalog.map(c => c.id)); for (const b of [a.b, ...(a.more || [])]) await call('ext_add', {kind: a.kind, a: a.a, b});
     SET.catalog = await call('refresh_catalog'); const add = SET.catalog.map(c => c.id).filter(id => !before.has(id));
-    if (a.sw) await setP({[a.sw]: true}); else if (add.length) await skillSet(add, true); toast(`${a.label} installed, on for ${P().name}`, 'ok'); }
+    if (a.sw) await setP({[a.sw]: a.def ?? true}); else if (add.length) await skillSet(add, true); toast(`${a.label} installed, on for ${P().name}`, 'ok'); }
   catch (e) { toast(`${a.label}: ${e}`, 'err'); } }
 function skillItems() { const p = P(), last = i => i.label.split(':').pop(), sk = SET.catalog.filter(i => i.kind === 'skill' && !SET.off.includes(i.id));
   const row = i => ({check: skillOn(p, i.id), label: last(i), run: () => skillSet([i.id], !skillOn(p, i.id))});
-  const own = APPSKILLS.map(a => { const i = appItem(a), sw = a.sw && {check: !!p[a.sw], run: () => setP({[a.sw]: !p[a.sw]})};
-    return i && !SET.off.includes(i.id) ? {...row(i), ...sw, icon: a.icon, label: a.label, hint: a.hint} : {check: false, icon: 'plus', label: a.label, hint: a.hint + '. Click to install', run: () => skillGet(a)}; });
+  const own = APPSKILLS.map(a => { const i = appItem(a), sw = a.pick ? {check: !!p[a.sw], hot: !!p[a.sw], run: undefined, items: Object.entries(a.pick).map(([k, [label, hint]]) => ({check: (p[a.sw] || '') === k, label, hint, run: () => setP({[a.sw]: k})}))} : a.sw && {check: !!p[a.sw], run: () => setP({[a.sw]: !p[a.sw]})};
+    return i && !SET.off.includes(i.id) ? {...row(i), ...sw, icon: a.icon, label: a.label, hint: a.pick?.[p[a.sw] || '-']?.[0] || a.hint} : {check: false, icon: 'plus', label: a.label, hint: a.hint + '. Click to install', run: () => skillGet(a)}; });
   const rest = sk.filter(i => !builtin(i.id) && !APPSKILLS.some(a => a.kind === 'skill' && last(i) === a.name)), stem = i => i.label.split('-')[0];
   const folder = i => i.label.includes(':') ? i.label.split(':')[0] : rest.filter(x => !x.label.includes(':') && stem(x) === stem(i)).length > 1 ? stem(i) : 'Your skills';
   const groups = {}; rest.forEach(i => (groups[folder(i)] ||= []).push(i));

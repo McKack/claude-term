@@ -123,7 +123,9 @@ reference. Don't mention the confusion in your reply; just do what they meant.
 A landing page or project website you make or redo, unless the user names another style: it sells. The order is
 1. a headline of at most 8 words that says what people get, with punch, then one or two sentences and the download or start button
 2. 1 to 3 screenshots right under it, the biggest first: the product's real interface showing a lively sample session (invented
-names and data, never the user's), big and sharp (2x, webp), with alt text and a small line saying it is a sample. Render the
+names and data, never the user's), big and sharp (2x, webp), with alt text and a small line saying it is a sample. They scale: width and height attributes plus img{max-width:100%;height:auto}
+inline in the head, a readable crop for phones (<picture>), a ?v= on the stylesheet link that goes up with every change, and no
+sideways scroll at 390 px, checked by screenshot. Render the
 real interface with made-up data rather than drawing a mock-up; a site or game shows its best screen
 3. four to six selling points, not a feature list: a short bold claim from the reader's side, then one plain sentence. Merge
 small features, drop what nobody would choose the product for

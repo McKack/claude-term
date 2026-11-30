@@ -150,7 +150,42 @@ pub(crate) fn system_prompt(cfg: &Config, p: &Project) -> String {
         append += "\n\n";
         append += md.splitn(3, "---").nth(2).unwrap_or(&md).trim();
     }
+    // Unslop is installed the same way; only a pointer goes in (the skill is long and loads when there is UI to look at)
+    if !cfg.off.iter().any(|x| x == "skill:unslop-anything") {
+        if let Some(dir) = dirs::home_dir().map(|h| h.join(".claude/skills/unslop-anything")).filter(|d| d.join("SKILL.md").is_file()) {
+            append += &unslop_rule(&p.unslop, &dir.to_string_lossy().replace('\\', "/"));
+        }
+    }
     append
+}
+
+/// The project's Unslop level as a rule; "" for off or a level this version doesn't know.
+fn unslop_rule(level: &str, dir: &str) -> String {
+    let (cmd, then) = match level {
+        "scan" => ("scan".to_string(), "Report the hits that hold up in a few lines. Change nothing for them."),
+        "review" => ("review".into(), "Report the score and the findings in a few lines. Change nothing for them."),
+        "treat" => ("treat".into(), "Fix what it finds. This setting is the go-ahead for light cases; a heavy case or anything under Ask first waits for the user's answer."),
+        _ => match level.strip_prefix("style:").filter(|s| ["material-you", "ios-native", "monochrome", "editorial"].contains(s)) {
+            Some(s) => (format!("style {s}"), "Fix what it finds in that style, the brand kept. Ask before the style changes screens outside this task."),
+            None => return String::new(),
+        },
+    };
+    format!("\n\n# Unslop\nThe user turned this on: when a task adds or changes screens, pages or other visible UI, finish it with the \
+        unslop-anything skill's `{cmd}` on the screens this task changed, no others (Skill tool; without that tool read {dir}/SKILL.md, \
+        its <skill-dir> is {dir}). {then} No UI changed = skip it and don't mention it. A look the user asked for wins over the skill. \
+        Don't save its visit report in the project.\n")
+}
+
+#[cfg(test)]
+mod unslop_tests {
+    use super::unslop_rule;
+    #[test]
+    fn unslop_levels() {
+        assert_eq!(unslop_rule("", "/s"), "");
+        assert_eq!(unslop_rule("style:nope", "/s"), "");
+        assert!(unslop_rule("scan", "/s").contains("`scan`") && unslop_rule("review", "/s").contains("Change nothing"));
+        assert!(unslop_rule("treat", "/s").contains("/s/SKILL.md") && unslop_rule("style:monochrome", "/s").contains("`style monochrome`"));
+    }
 }
 
 pub(crate) fn args(st: &State, p: &Project) -> Vec<String> {

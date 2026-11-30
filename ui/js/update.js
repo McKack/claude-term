@@ -32,7 +32,7 @@ function drawChrome() {
   $('pname').textContent = p.name; brandProj();
   $('tCont').title = 'Clear & continue: ' + MODES[p.cont][0];
   $('tCont').classList.toggle('on', p.cont !== 'off');
-  $('tSkill').classList.toggle('on', !!p.ponytail || (p.on || []).some(id => id.startsWith('skill:') && !id.startsWith('skill:clauracle:'))); // any skill picked for this project
+  $('tSkill').classList.toggle('on', !!p.ponytail || !!p.unslop || (p.on || []).some(id => id.startsWith('skill:') && !id.startsWith('skill:clauracle:'))); // any skill picked for this project
   $('tWeb').hidden = !webFor(p.account);
   $('tWeb').classList.toggle('on', S.web !== false);
   $('tWeb').title = `Web search: ${S.web !== false ? 'on' : 'off'}, in every project (click to switch)`;

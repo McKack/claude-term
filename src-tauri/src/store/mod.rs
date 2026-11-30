@@ -106,6 +106,7 @@ pub struct Project {
     pub model: String, // "" = the CLI's default
     pub effort: String, // --effort low|medium|high|xhigh|max; "" = the CLI's default
     pub ponytail: bool,
+    pub unslop: String, // unslop-anything after UI work: "" = off | scan | review | treat | style:<name>
     pub cont: String,         // continue mode: manual | auto | auto_answer
     pub context_limit: f64,   // % of context; past it the session prepares a handover
     pub session: Option<String>,
@@ -144,7 +145,7 @@ impl Default for Project {
     fn default() -> Self {
         Project {
             id: String::new(), name: String::new(), path: String::new(), account: MAIN.into(), accounts: vec![], gh: String::new(),
-            off: vec![], on: None, mode: "default".into(), model: String::new(), effort: String::new(), ponytail: true, cont: "manual".into(),
+            off: vec![], on: None, mode: "default".into(), model: String::new(), effort: String::new(), ponytail: true, unslop: String::new(), cont: "manual".into(),
             context_limit: 50.0, session: None, prev_session: None, ready: false, questions: vec![], answers: String::new(),
             build: Build::default(), hide_env: true,
             owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![],
@@ -1236,6 +1237,17 @@ tools: mcp__clauracle__delegate
         p.on = Some(vec!["mcp:gh".into(), "skill:a".into()]);
         cfg.off = vec!["skill:a".into()]; // switched off globally wins over a pick
         assert_eq!(restrictions(&cfg, &p), (vec!["mcp__rea".to_string()], Some(vec!["clauracle:ponytail".to_string()])));
+    }
+
+    #[test]
+    fn unslop_level_allows_its_skill() {
+        let mut cfg = Config { catalog: vec![Item { id: "skill:unslop-anything".into(), kind: "skill".into(), ..Default::default() }], ..Default::default() };
+        let mut p = Project { hide_env: false, on: Some(vec![]), ..Default::default() };
+        assert_eq!(restrictions(&cfg, &p).1, Some(vec![]), "off: not allowed");
+        p.unslop = "treat".into();
+        assert_eq!(restrictions(&cfg, &p).1, Some(vec!["unslop-anything".to_string()]));
+        cfg.off = vec!["skill:unslop-anything".into()];
+        assert_eq!(restrictions(&cfg, &p).1, Some(vec![]), "switched off everywhere wins");
     }
 
     #[test]
