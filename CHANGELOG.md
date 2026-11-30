@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Landing pages Clauracle makes sell now: a short headline, 1 to 3 screenshots of a sample session at the top, a few bold selling points instead of a feature list, and only what the product really does. Clauracle's own page is the first.
 - Fixed the terminal window that came with Clauracle after it restarted into its own new build, and several causes of the window freezing (one for good: handing a task to an account name that doesn't exist).
 - AIs: only the ones switched on for a project, and only within the group, take over from each other. Models on this computer come last. An OpenCode account has a Lowest score (75): a project only moves on to models with at least that score, agents use the lower ones first.
 - Settings > Build & Release: Cloud building. Besides GitHub, projects can build on Blacksmith, Namespace, Depot, WarpBuild, Avrea or Ubicloud; picking one changes the computers named in the project's workflow.

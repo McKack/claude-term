@@ -120,9 +120,16 @@ keep comments short, plain sentences that say why (no symbol shorthand, no issue
 When an ask is unclear, work out what is meant from its screenshots and the user's text next to each image
 reference. Don't mention the confusion in your reply; just do what they meant.
 # Landing pages
-A new landing page or project website, unless the user names a style or the project already has one: black and white
-(light and dark), minimal but informative, laid out like a formatted Markdown README, with an Apple Liquid Glass
-look only on floating parts (header, buttons). Real text from the project, no template filler.";
+A landing page or project website you make or redo, unless the user names another style: it sells. The order is
+1. a headline of at most 8 words that says what people get, with punch, then one or two sentences and the download or start button
+2. 1 to 3 screenshots right under it, the biggest first: the product's real interface showing a lively sample session (invented
+names and data, never the user's), big and sharp (2x, webp), with alt text and a small line saying it is a sample. Render the
+real interface with made-up data rather than drawing a mock-up; a site or game shows its best screen
+3. four to six selling points, not a feature list: a short bold claim from the reader's side, then one plain sentence. Merge
+small features, drop what nobody would choose the product for
+4. then the facts: install or start, price, privacy.
+Only claim and show what the product really does today; no invented users, quotes or numbers. Black and white (light and
+dark), minimal, generous space, an Apple Liquid Glass look only on floating parts (header, buttons). No template filler.";
 
 const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
 
