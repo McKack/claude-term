@@ -27,6 +27,10 @@ pub(crate) async fn mcp_any(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
         let c = crate::browser::run(app, st, pid, &m["params"]["arguments"]).await;
         return json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": c}});
     }
+    if m["method"] == "tools/call" && m["params"]["name"] == "service" {
+        let t = crate::connect::run(app, st, pid, &m["params"]["arguments"]).await;
+        return json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text", "text": t}]}});
+    }
     if m["params"]["name"] != "ui" { return mcp(app, st, pid, live, m) }
     let a = &m["params"]["arguments"];
     // js runs with the page's full powers (every app command): only Pubbi's own repo gets it, for self-tests
@@ -34,6 +38,16 @@ pub(crate) async fn mcp_any(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
         "Refused: `js` only works in Pubbi's own project. Use sel/text/x,y to click and `show` to read.".to_string()
     } else { ui_tool(app, a).await };
     json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text", "text": t}]}})
+}
+
+/// Asks whatever the project's mode and allow rules say; the card offers no lasting answer.
+pub(crate) async fn ask_always(app: &AppHandle, st: &Arc<State>, pid: &str, tool: &str, input: Value) -> Result<(), String> {
+    let (ask_id, (tx, rx)) = (store::new_id(), oneshot::channel());
+    st.asks.lock().unwrap().insert(ask_id.clone(), tx);
+    emit(app, "ask", json!({"pid": pid, "id": ask_id, "tool": tool, "input": input, "once": true}));
+    let a = rx.await.unwrap_or(json!({"allow": false}));
+    if a["allow"] == true { return Ok(()) }
+    Err(a["note"].as_str().filter(|n| !n.is_empty()).unwrap_or("The user denied this.").to_string())
 }
 
 pub(crate) async fn permission(app: &AppHandle, st: &Arc<State>, pid: &str, req: &Value) -> Value {
@@ -187,7 +201,7 @@ try {
 call('ui_reply', {id: ID, text: out.join('\n')}); })()"#;
 
 /// What `show` may put in the chat (the same keys as PARTS in ui/js/parts.js).
-const PARTS: [&str; 7] = ["ai", "model", "agents", "build", "setup", "accounts", "confirm"];
+const PARTS: [&str; 8] = ["ai", "model", "agents", "build", "setup", "accounts", "confirm", "connect"];
 /// What a confirm button may do (the same keys as DOS in ui/js/parts.js): the page writes its label and effect, never the AI.
 const DOS: [&str; 5] = ["run", "build", "deploy", "push", "service"];
 
@@ -213,12 +227,13 @@ pub(crate) fn tool_list() -> Value {
           as in Pubbi's account list; an unknown name returns the list.", "inputSchema": {"type": "object", "required": ["account", "task"],
           "properties": {"account": {"type": "string"}, "task": {"type": "string"}, "write": {"type": "boolean"}}}},
         crate::browser::tool(),
+        crate::connect::tool(),
         {"name": "show", "description": "Put one of Pubbi's own controls into the chat, so the user sets something right there instead of \
           looking for it in Settings. You pick which one; only the user changes it, and you are not told what they did. ai = which AI accounts \
           work on this project; model = the main AI's model and effort; agents = the helpers and their AIs; build = build, run and deploy \
           commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts; confirm = a \
           button that does one thing once the user presses it (`action`: run, build, deploy = the project's own command; push = the current \
-          branch to GitHub; service = add `service`, e.g. stripe, to the project). Prefer it over asking in words for these. `text` = one short \
+          branch to GitHub; service = add `service`, e.g. stripe, to the project); connect = connect or make the account of `service` (stripe). Prefer it over asking in words for these. `text` = one short \
           plain line above it, saying what to do.", "inputSchema": {"type": "object", "required": ["part"], "properties": {
             "part": {"type": "string", "enum": PARTS}, "action": {"type": "string", "enum": DOS}, "service": {"type": "string"}, "text": {"type": "string"}}}},
         {"name": "lesson", "description": "Record a never-again rule after a mistake that cost time (yours or a tool's \
@@ -371,6 +386,7 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 let line: String = a["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect();
                 let act = a["action"].as_str().unwrap_or("");
                 if part == "confirm" && !DOS.contains(&act) { return text(&format!("A confirm button needs `action`. One of: {}", DOS.join(", "))) }
+                if part == "connect" && crate::connect::svc(a["service"].as_str().unwrap_or("")).is_none() { return text("connect needs `service`: stripe") }
                 emit(app, "part", json!({"pid": pid, "part": part, "text": line, "action": act, "service": a["service"].as_str().unwrap_or("")}));
                 text("Shown in the chat. The user takes it from there; go on with what doesn't depend on it.")
             }

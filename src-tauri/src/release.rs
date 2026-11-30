@@ -385,7 +385,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             };
             let Some(zone) = find(&tok)? else {
                 let devs: Vec<_> = st.cfg.lock().unwrap().devs.iter().filter(|a| a.kind == "cloudflare").cloned().collect();
-                let has = |id: &str| setup::dev_keys(id.into()).iter().any(|(k, v)| k == "CLOUDFLARE_API_TOKEN" && !v.is_empty() && *v != tok && matches!(find(v), Ok(Some(_))));
+                let has = |id: &str| setup::dev_file_keys(id).iter().any(|(k, v)| k == "CLOUDFLARE_API_TOKEN" && !v.is_empty() && *v != tok && matches!(find(v), Ok(Some(_))));
                 if let Some(a) = devs.iter().find(|a| has(&a.id)) { return Err(format!("{d} is on your Cloudflare account {}: use that account in this project, then try again", a.name)); }
                 return Err(match dns_zone(&d)? {
                     None => no_dns(&d),

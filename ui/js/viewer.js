@@ -350,7 +350,8 @@ function send() {
   // No guessing here: everything goes to Rust task_do, which keeps a local copy of the ask and decides task / question /
   // remark / status (anything with an image is always a task). Only /ask, slash commands and one- or two-word replies skip it.
   const isQ = ask, slash = !a.length && /^\s*\/[\w:-]+/.test(t); // a /command goes to the CLI as typed: never wrapped, triaged or slipped into a running turn
-  const file = issueOn(pid) && !isQ && !/^\s*\//.test(t) && (a.length || t.trim().split(/\s+/).length >= 3) && !FILED_RE.test(t) && !QNOTE_RE.test(t);
+  const step = !a.length && !ed && !isQ ? stepReply(pid, t) : null;
+  const file = issueOn(pid) && !isQ && !step && !/^\s*\//.test(t) && (a.length || t.trim().split(/\s+/).length >= 3) && !FILED_RE.test(t) && !QNOTE_RE.test(t);
   // #101: bubble shows now (⏱ while filing); the chain re-checks below
   // #103: queued (turn running) → bubble now too, ⏱ Queued; QB ties it to its queue item
   const hold = qWait(pid); /* #422 open questions (≠ auto_answer) → queued only, flushed once they're answered */ if (hold) toast('Queued: answer the open question first', 'info');
@@ -361,11 +362,11 @@ function send() {
   sendChain[pid] = (sendChain[pid] || Promise.resolve()).then(async () => {
     // One path: file first, then deliver (the bubble already shows). cls = not a task (question / remark / status): never filed
     const f = file ? await fileAsk(pid, t, a, fm.id) : 0, cls = typeof f === 'string' ? f : '', n = cls ? 0 : f;
-    const now = n && fileNow(pid, t, n), text = isQ || cls === 'question' ? t + QNOTE : cls === 'remark' ? t + RNOTE : cls === 'status' ? t + SNOTE : n ? t + filedNote(n, now, URGENT_RE.test(t))
+    const now = n && fileNow(pid, t, n), text = step ? t + STEPNOTE(step) : isQ || cls === 'question' ? t + QNOTE : cls === 'remark' ? t + RNOTE : cls === 'status' ? t + SNOTE : n ? t + filedNote(n, now, URGENT_RE.test(t))
       : file ? t + UNFILED : t;
     const q = queue[pid] ||= [], qw = qWait(pid);
     // Continue waiting: a typed prompt goes to Claude to triage into the Queue, and the work runs (toTasks)
-    if (!qw && !slash && contWaiting(pid) && !ed && !a.length) { keepDraft(pid, true); if (opt.log) { reBub(opt, text, a); tick(opt, 'sent'); } return toTasks(pid, [text], opt.log); } // #460 keeps the bubble already shown
+    if (!qw && !slash && !step && contWaiting(pid) && !ed && !a.length) { keepDraft(pid, true); if (opt.log) { reBub(opt, text, a); tick(opt, 'sent'); } return toTasks(pid, [text], opt.log); } // #460 keeps the bubble already shown
     const m = {text, atts: a, work: now ? n : 0};
     if (!qw && !slash && busy[pid] && !RESTARTING && !a.length && !ed && await call('send_mid', {pid, text, work: m.work || null}).catch(() => false)) { // CLI feel: reaches Pubbi mid-turn
       if (m.work) P(pid).work = m.work; if (opt?.log) { reBub(opt, text, a); tick(opt, 'read'); } }

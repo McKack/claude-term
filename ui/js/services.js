@@ -258,6 +258,7 @@ const guideOf = (id, ks) => { const on = k => S.devs?.some(d => d.kind === k && 
 const svcMiss = id => SERVICES[id].keys.filter(k => !envKeys.have.has(k));
 // that guide, opened at the step that gets them (the project's account, else the first one, else a new one); Save copies the keys into the project
 async function svcGet(id) { const kind = guideOf(id, svcMiss(id)); if (!kind) return fillKeys(id);
+  if (CONNECTS[kind]) return chatConnect(kind); // in the chat: the Browser tab does the steps
   const of = (S.devs || []).filter(d => d.kind === kind), d = of.find(d => (P(cur).devs || []).includes(d.id)) || of[0];
   await devDlg(kind, d?.id || '', cur);
   const k = svcMiss(id).find(k => DEVK[kind].keys.includes(k)); document.querySelector(`#dlg2 li[data-keys~="${k}"]`)?.scrollIntoView({block: 'start'}); }

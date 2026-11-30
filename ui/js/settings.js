@@ -557,7 +557,7 @@ const DEVK = {
   // shared services: one account's keys serve many projects (per-app keys like a webhook secret stay in the project)
   vercel: {name: 'Vercel', ic: 'cloud', svc: ['vercel'], url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], hint: 'Hosting'},
   supabase: {name: 'Supabase', ic: 'layers', svc: ['supabase'], url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], hint: 'Database'},
-  stripe: {name: 'Stripe', ic: 'shield', svc: ['stripe'], url: 'https://dashboard.stripe.com/apikeys', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], hint: 'Payments'},
+  stripe: {name: 'Stripe', ic: 'shield', svc: ['stripe'], url: 'https://dashboard.stripe.com/apikeys', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_AGENT_KEY'], hint: 'Payments'},
   // web hosting over the DirectAdmin API (Login Key); DNS on Cloudflare is its own service (#602)
   directadmin: {name: 'DirectAdmin', ic: 'globe', svc: ['website'], url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_URL', 'DA_USER', 'DA_KEY'], hint: 'Web hosting'},
   cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'},
@@ -587,7 +587,8 @@ const DEVGUIDE = {
   supabase: [{t: 'Sign in to Supabase', how: 'Sign in, or make a free account. Your projects are linked later, per project, with this token.', url: 'https://supabase.com/dashboard/sign-in'},
     {t: 'Make an access token', how: 'Click <b>Generate new token</b>, name it Pubbi, then copy the token that starts with <span class="mono">sbp_</span> (shown once).', url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], check: 1}],
   stripe: [{t: 'Open your API keys', how: 'Sign in to the Stripe dashboard. The <b>Test mode</b> switch at the top picks test or live keys.', url: 'https://dashboard.stripe.com/apikeys'},
-    {t: 'Copy both keys', how: 'Copy the <b>Publishable key</b> (<span class="mono">pk_</span>), then click Reveal on the <b>Secret key</b> (<span class="mono">sk_</span>) and copy it.', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], check: 1}],
+    {t: 'Copy both keys', how: 'Copy the <b>Publishable key</b> (<span class="mono">pk_</span>), then click Reveal on the <b>Secret key</b> (<span class="mono">sk_</span>) and copy it.', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], check: 1},
+    {t: 'Agent key (optional)', how: 'Lets the AI make products, prices and links. <b>Create restricted key</b>, choose access for an AI agent, then copy the key that starts with <span class="mono">rk_</span>. Kept in the keychain, never in a project.', keys: ['STRIPE_AGENT_KEY']}],
   directadmin: [{t: 'Your panel', how: 'The address you sign in to DirectAdmin at, with its port (e.g. <span class="mono">https://server.example.com:2222</span>), and your user name.', keys: ['DA_URL', 'DA_USER']},
     {t: 'Make a Login Key', how: 'In the panel: Account Manager › <b>Login Keys</b> › Create, allow the <span class="mono">CMD_API_*</span> commands, then copy the key.', url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_KEY']}],
   cloudflare: [{t: 'Make a DNS token', how: 'The page opens with DNS edit rights filled in: click <b>Continue to summary</b>, then <b>Create Token</b> and copy it (shown once).', url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], check: 1}],
@@ -596,6 +597,9 @@ const DEVGUIDE = {
       x: () => `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button></span><span class="row" style="margin-top:6px"><input id="dkPw" type="password" placeholder="Server password" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`, keys: ['SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY']}]};
 for (const [id, k] of Object.entries(DEVK)) if (k.cloud) DEVGUIDE[id] = [{t: `Switch ${k.name} on for GitHub`, how: `Sign in with GitHub and install ${k.name}'s GitHub App where your projects are. ${k.cloud}`, url: k.url},
   {t: 'Where it is on', how: 'The GitHub organization (or account) you installed it for.', keys: k.keys}];
+// no account yet: where to make one (shown first in the account dialog)
+const DEVNEW = {stripe: 'https://dashboard.stripe.com/register', vercel: 'https://vercel.com/signup', supabase: 'https://supabase.com/dashboard/sign-up', cloudflare: 'https://dash.cloudflare.com/sign-up',
+  play: 'https://play.google.com/console/signup', apple: 'https://developer.apple.com/programs/enroll/', steam: 'https://partner.steamgames.com/newpartner/'};
 // a step's number turns into a check once all its fields are filled
 const devTick = () => document.querySelectorAll('#dlg2 .stepper > li[data-keys]').forEach((li, i) => { const ks = li.dataset.keys.split(' ').filter(Boolean);
   li.querySelector('.sn').innerHTML = ks.length && ks.every(x => $('dk-' + x)?.value.trim()) ? icon('check') : li.dataset.n; });
@@ -636,6 +640,7 @@ async function devDlg(kind, id = '', use = '') { // use = project id that takes 
   const steps = [...g, ...(rest.length ? [{t: g.length ? 'Other keys' : 'Keys', keys: rest}] : [])];
   dl.innerHTML = `<div class="small-dlg"><h2>${d ? 'Edit' : 'Add'} ${k.name} account${infoI('Saved once on this computer. A project that picks this account in Settings › Projects › Accounts gets these keys in its .env.')}</h2>
     ${field('Name', `<input id="dkName" value="${esc(d?.name || '')}" placeholder="e.g. My studio">`)}
+    ${!d && DEVNEW[kind] ? `<p class="dim">No ${k.name} account yet? <button class="btn sm" data-url="${DEVNEW[kind]}">${icon('plus')}Make one</button></p>` : ''}
     <ol class="stepper" style="margin-top:14px" oninput="devTick()">${steps.map((s, i) => `<li data-n="${i + 1}" data-keys="${(s.keys || []).join(' ')}"><span class="sn">${i + 1}</span><b>${s.t}</b>
       ${s.how ? `<div class="under">${s.how}</div>` : ''}${s.url ? `<div class="btnrow"><button class="btn sm" data-url="${esc(s.url)}">${icon('globe')}Open ${esc(new URL(s.url).host.replace(/^www\./, ''))}</button></div>` : ''}
       ${s.x ? `<div class="btnrow">${s.x()}</div>` : ''}${(s.keys || []).map(x => field(`<span class="mono">${x}</span>`, inp(x))).join('')}

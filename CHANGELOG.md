@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Short replies about a step you were asked to do (signing in, copying a key) go straight to the AI instead of becoming tasks.
+- Stripe accounts: connect one once (or be guided through making one) in the Browser tab, pick it in any project, and the AI works in it through Stripe's own MCP. Its agent key stays in the keychain, test mode is free to use, live is off per project and every change there asks. Account setup for other services links to their sign-up.
 - Browser tab: your steps get a clear pink frame with a label, now also the sign-in field and where a key is shown or copied, and Pubbi keeps waiting while you sign in.
 - Pubbi can put a confirm button in the chat for run, build, deploy, push or adding a service: it says exactly what it does, only the user can press it, and it turns into the result.
 - The repository is now github.com/McKack/pubbi (the old address redirects).

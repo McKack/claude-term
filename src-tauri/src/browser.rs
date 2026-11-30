@@ -136,11 +136,12 @@ const light = (e, say) => { const L = window.__cllit; if (L && L.e === e && L.bo
   addEventListener('click', hit, true); Object.defineProperty(window, '__cllit', {value: {e, box, end, say}, configurable: true, enumerable: false}); put(); };
 const shown = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled && getComputedStyle(e).visibility !== 'hidden'; };
 // the sign-in field to fill next: a visible password, or the address field of a page that is about signing in
-const loginAt = () => { const q = s => [...document.querySelectorAll(s)].filter(shown), pw = q('input[type=password]'), on = pw.length || /log-?in|sign-?in|logg-?inn|\/auth|sso/i.test(location.pathname);
+const loginAt = () => { const q = s => [...document.querySelectorAll(s)].filter(shown), pw = q('input[type=password]'), on = pw.length || /log-?in|sign-?in|logg-?inn|sign-?up|register|\/auth|sso/i.test(location.pathname);
   const all = [...q('input[type=email],input[autocomplete~=username],input[name*=email i],input[name*=user i]'), ...pw]; return on ? all.find(e => !e.value) || all[0] || null : null; };
 // where a key is shown or copied: Reveal, else Copy, in the row named like the key or holding its masked start, else the masked key itself
 const keyAt = () => { const want = new RegExp(a.words, 'i'), btn = [...document.querySelectorAll('button,[role=button],a,summary')].filter(shown), tx = e => name(e) + ' ' + (e.getAttribute('data-testid') || '') + ' ' + (e.title || '');
   const row = e => { let r = e, n = 0; for (let p = e.parentElement; p && n < 6 && p !== document.body; p = p.parentElement, n++) { r = p; if (want.test(p.innerText || '') && (p.innerText || '').length < 600) return [p, n]; } return want.test(tx(e)) ? [r, 0] : null; };
+  if (a.make) { const b = btn.find(e => want.test(tx(e)) && /\b(create|generate|new|add)\b/i.test(tx(e))); if (b) return [b, 'make a key for Pubbi here']; const c = [...btn].reverse().find(e => /\b(copy|kopier)/i.test(tx(e)) && row(e)); return c ? [c, 'press to copy the key'] : null; }
   for (const rx of [/\b(reveal|show|view|display|vis|avslør)\b/i, /\b(copy|kopier)/i]) { const c = btn.filter(e => rx.test(tx(e))).map(e => [e, row(e)]).filter(x => x[1]).sort((x, y) => x[1][1] - y[1][1]); if (c.length) return [c[0][0], rx.test('copy') ? 'press to copy the key' : 'press to show the key']; }
   const m = a.start && [...document.querySelectorAll('code,span,div,td,p,input,button')].filter(e => shown(e) && !e.children.length && T(e.value || e.textContent).startsWith(a.start)).pop(); if (m) return [m, 'copy this key'];
   const mk = btn.find(e => /\b(create|generate|new|add)\b.{0,24}\b(key|token|secret)/i.test(tx(e))); return mk ? [mk, 'make a key here'] : null; };
@@ -179,7 +180,7 @@ switch (a.do) {
     addEventListener('copy', e => { const f = document.activeElement; add(e.clipboardData?.getData('text/plain') || ('value' in (f || {}) && f.selectionStart != null ? f.value.slice(f.selectionStart, f.selectionEnd) : '') || String(getSelection())); }); }
     return {host: location.hostname, path: location.pathname, proto: location.protocol, copied: window.__clcopy, all: (document.body?.innerText || '') + '\n' + [...document.querySelectorAll('input,textarea')].map(e => e.value).join('\n')};
   // points the user at their step; what comes back is one of our own words, never the page's
-  case 'guide': { const l = !a.local && loginAt(); if (l) { light(l, 'sign in here'); return 'login'; } const k = a.words && keyAt(); if (k) { light(...k); return 'key'; } return ''; }
+  case 'guide': { const l = !a.local && loginAt(); if (l) { light(l, /register|sign-?up|enroll/i.test(location.pathname) ? 'make your account here' : 'sign in here'); return 'login'; } const k = a.words && keyAt(); if (k) { light(...k); return 'key'; } return ''; }
   case 'lit': { const L = window.__cllit, e = L?.e, r = e?.getBoundingClientRect(); return e ? e.tagName + ' ' + (e.id || e.type) + ' ' + L.say + (r.top >= 0 && r.bottom <= innerHeight ? ' in' : ' out') : 'none'; }
   case 'unlight': window.__cllit?.end(); return '';
   case 'all': return (document.body?.innerText || '') + '\n' + [...document.querySelectorAll('input,textarea')].map(e => e.value).join('\n');
@@ -234,7 +235,7 @@ fn redact(s: &str) -> String {
     secret_rx().replace_all(&hide_taken(s), "(secret hidden)").into_owned()
 }
 /// Values saved by `take`, on any page (first: a shape match could cut one and leave its tail).
-fn hide_taken(s: &str) -> String { lock(&TAKEN).iter().fold(s.to_string(), |s, k| s.replace(k.as_str(), "(secret hidden)")) }
+pub(crate) fn hide_taken(s: &str) -> String { lock(&TAKEN).iter().fold(s.to_string(), |s, k| s.replace(k.as_str(), "(secret hidden)")) }
 /// On a key page also whatever has the shape of that page's key.
 fn redact_on(u: &tauri::Url, s: &str) -> String {
     redact(&KEYS.iter().filter(|k| k.how != How::Public && k.at(u)).fold(hide_taken(s), |s, k| regex::Regex::new(&format!(r"\b{}", k.rx)).unwrap().replace_all(&s, "(secret hidden)").into_owned()))
@@ -243,9 +244,9 @@ fn redact_on(u: &tauri::Url, s: &str) -> String {
 /// Values `take` saved in this run: whatever page shows one again is closed to the AI.
 static TAKEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// A key `take` may fill, and the only pages it may come from: a page never chooses the name.
-struct Key { name: &'static str, host: &'static str, path: &'static str, rx: &'static str, how: How, check: &'static str }
+pub(crate) struct Key { pub name: &'static str, host: &'static str, path: &'static str, rx: &'static str, pub how: How, check: &'static str }
 #[derive(PartialEq, Clone, Copy)]
-enum How {
+pub(crate) enum How {
     /// not secret (client ids, publishable keys)
     Public,
     /// a shape of its own, found in the page's text
@@ -259,6 +260,8 @@ const fn key(name: &'static str, host: &'static str, path: &'static str, rx: &'s
 const KEYS: &[Key] = &[
     key("STRIPE_SECRET_KEY", "dashboard.stripe.com", "/(apikeys|workbench|developers)", r"sk_test_[A-Za-z0-9]{20,}", How::Seen, "stripe"),
     key("STRIPE_PUBLISHABLE_KEY", "dashboard.stripe.com", "/(apikeys|workbench|developers)", r"pk_test_[A-Za-z0-9]{20,}", How::Public, ""),
+    // for the service's MCP only (connect.rs): copied by the user, since another restricted key may be shown there
+    key("STRIPE_AGENT_KEY", "dashboard.stripe.com", "/(apikeys|workbench|developers)", r"rk_test_[A-Za-z0-9]{20,}", How::Copied, ""),
     key("STRIPE_WEBHOOK_SECRET", "dashboard.stripe.com", "/(webhooks|workbench)", r"whsec_[A-Za-z0-9+/=]{20,}", How::Seen, ""),
     key("CLERK_SECRET_KEY", "dashboard.clerk.com", "/api-keys", r"sk_test_[A-Za-z0-9]{20,}", How::Seen, ""),
     key("CLERK_PUBLISHABLE_KEY", "dashboard.clerk.com", "/api-keys", r"pk_test_[A-Za-z0-9+/=$]{20,}", How::Public, ""),
@@ -275,17 +278,21 @@ const KEYS: &[Key] = &[
     #[cfg(debug_assertions)]
     key("CLCHECK_KEY", "*", "^/take", r"clk_[A-Za-z0-9]{20,}", How::Seen, ""),
     #[cfg(debug_assertions)]
+    key("CLCHECK_AGENT_KEY", "*", "^/agent", r"rka_[A-Za-z0-9]{20,}", How::Copied, ""),
+    #[cfg(debug_assertions)]
     key("CLCHECK_COPY", "*", "^/copy", r"[A-Z]{3}[a-z0-9]{21}", How::Copied, ""),
 ];
 impl Key {
     fn from(&self, host: &str, path: &str) -> bool { (self.host == "*" || self.host == host) && regex::Regex::new(self.path).unwrap().is_match(path) }
     /// What its row says on the page: STRIPE_SECRET_KEY → secret key (service name first, any spacing).
-    fn words(&self) -> String { self.name.split('_').skip(1).collect::<Vec<_>>().join(r"[\s_-]*").to_lowercase() }
+    fn words(&self) -> String { if self.made() { return r"restricted[\s_-]*key".into() } self.name.split('_').skip(1).collect::<Vec<_>>().join(r"[\s_-]*").to_lowercase() }
     /// The fixed start of its shape, shown even when the rest is masked.
     fn start(&self) -> &str { let n = self.rx.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(0); if n > 2 { &self.rx[..n] } else { "" } }
-    fn at(&self, u: &tauri::Url) -> bool { self.from(u.host_str().unwrap_or(""), u.path()) }
+    /// The user makes this one: its create button comes before any key shown.
+    fn made(&self) -> bool { self.name.ends_with("_AGENT_KEY") }
+    pub(crate) fn at(&self, u: &tauri::Url) -> bool { self.from(u.host_str().unwrap_or(""), u.path()) }
     /// The one value for this key on the page: the last copied one that fits, else the only one shown.
-    fn pick(&self, copied: &[String], text: &str) -> Result<Option<String>, String> {
+    pub(crate) fn pick(&self, copied: &[String], text: &str) -> Result<Option<String>, String> {
         let whole = regex::Regex::new(&format!("^(?:{})$", self.rx)).unwrap();
         if let Some(c) = copied.iter().rev().find(|c| whole.is_match(c)) { return Ok(Some(c.clone())) }
         if self.how == How::Copied { return Ok(None) }
@@ -316,10 +323,10 @@ const SEALED: &str = "A key is on this page, so you get nothing from it. `take` 
 fn wait_ms(a: &Value) -> u64 { a["ms"].as_u64().filter(|_| cfg!(debug_assertions)).unwrap_or(60000) }
 
 /// Highlights the user's step on the page (the sign-in field, or where the key is shown or copied) and tells them, once per step. "" = nothing found.
-async fn guide(app: &AppHandle, pid: &str, v: &Webview, here: &tauri::Url, k: Option<&Key>, told: &mut String) -> &'static str {
+pub(crate) async fn guide(app: &AppHandle, pid: &str, v: &Webview, here: &tauri::Url, k: Option<&Key>, told: &mut String) -> &'static str {
     let (words, start) = k.map(|k| (k.words(), k.start())).unwrap_or_default();
-    let on = match page(v, json!({"do": "guide", "words": words, "start": start, "local": local(here)})).await { Ok(r) if r == "login" => "login", Ok(r) if r == "key" => "key", _ => "" };
-    let step = match (on, k) { ("login", _) => format!("sign in to {}", here.host_str().unwrap_or("the site")), (_, Some(k)) => format!("show or copy {}", k.name), _ => return on };
+    let on = match page(v, json!({"do": "guide", "words": words, "start": start, "make": k.is_some_and(Key::made), "local": local(here)})).await { Ok(r) if r == "login" => "login", Ok(r) if r == "key" => "key", _ => "" };
+    let step = match (on, k) { ("login", _) => format!("{} {}", if new_acct(here.path()) { "make your account at" } else { "sign in to" }, here.host_str().unwrap_or("the site")), (_, Some(k)) if k.made() => "make a restricted key for AI agents and copy it".into(), (_, Some(k)) => format!("show or copy {}", k.name), _ => return on };
     if *told != step {
         emit(app, "webyours", json!({"pid": pid, "take": k.is_some() && on != "login", "lit": !on.is_empty(), "label": step}));
         *told = step;
@@ -327,10 +334,35 @@ async fn guide(app: &AppHandle, pid: &str, v: &Webview, here: &tauri::Url, k: Op
     on
 }
 
+pub(crate) fn new_acct(path: &str) -> bool { regex::Regex::new(r"(?i)register|sign-?up|enroll").unwrap().is_match(path) }
+
+// what connect.rs needs of a project's view
+pub(crate) fn view(app: &AppHandle, pid: &str) -> Option<Webview> { app.get_webview(&label(pid)) }
+pub(crate) fn key_of(name: &str) -> Option<&'static Key> { KEYS.iter().find(|k| k.name == name) }
+pub(crate) fn taken(val: &str) { let mut t = lock(&TAKEN); if !t.iter().any(|x| x == val) { t.push(val.into()); } }
+pub(crate) async fn unlight(v: &Webview) { let _ = page(v, json!({"do": "unlight"})).await; }
+pub(crate) fn leave(v: &Webview, host: &str) { if let Ok(u) = format!("https://{host}/").parse() { let _ = v.navigate(u); } }
+/// Opens a fixed address and shows the tab.
+pub(crate) async fn show(app: &AppHandle, pid: &str, url: &str) -> R<Webview> {
+    let u: tauri::Url = url.parse().map_err(|_| "bad address")?;
+    let (app2, pid2, u2) = (app.clone(), pid.to_string(), u.clone());
+    let (v, new) = tauri::async_runtime::spawn_blocking(move || { let _one = lock(&ONE); ensure(&app2, &pid2, &u2, None) }).await.map_err(|e| e.to_string())??;
+    if !new { v.navigate(u).map_err(|e| e.to_string())?; }
+    emit(app, "webai", json!({"pid": pid, "url": url}));
+    Ok(v)
+}
+/// What was copied and what is shown, only when the page itself says it is this key's page.
+pub(crate) async fn armed(v: &Webview, k: &Key) -> Option<(Vec<String>, String)> {
+    let r = page(v, json!({"do": "arm"})).await.ok()?;
+    if !k.from(r["host"].as_str()?, r["path"].as_str()?) || r["proto"] != "https:" { return None }
+    Some((r["copied"].as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect(), r["all"].as_str()?.into()))
+}
+
 /// Key from the page into the project's .env, tested. What comes back never holds the value.
 async fn take(app: &AppHandle, st: &Arc<State>, pid: &str, v: &Webview, name: &str, ms: u64) -> Result<String, String> {
+    if crate::connect::vaulted(name) { return Err("that key never goes in .env: call the `service` tool, Pubbi then sets it up with the user".into()) }
     let Some(k) = KEYS.iter().find(|k| k.name == name) else {
-        return Err(format!("`take` knows {} (others: the user fills them in on the service's card)", KEYS.iter().filter(|k| k.host != "*").map(|k| k.name).collect::<Vec<_>>().join(", ")))
+        return Err(format!("`take` knows {} (others: the user fills them in on the service's card)", KEYS.iter().filter(|k| k.host != "*" && !crate::connect::vaulted(k.name)).map(|k| k.name).collect::<Vec<_>>().join(", ")))
     };
     let (mut told, mut val, mut login) = (String::new(), None, false);
     let end = std::time::Instant::now() + Duration::from_millis(ms);
@@ -357,7 +389,7 @@ async fn take(app: &AppHandle, st: &Arc<State>, pid: &str, v: &Webview, name: &s
     if login { return Err("the user is still signing in: the place is highlighted and they were told. `take` again, up to 10 times, before you stop".into()) }
     let Some(val) = val else { return Err(format!("{name} wasn't shown or copied in 60 s. The user was told; `take` again, up to 10 times, before you stop")) };
     let _ = page(v, json!({"do": "unlight"})).await;
-    if k.how != How::Public { let mut t = lock(&TAKEN); if !t.contains(&val) { t.push(val.clone()); } }
+    if k.how != How::Public { taken(&val); }
     let dir = match st.project(pid) {
         Some(p) => p.path,
         None if cfg!(debug_assertions) && pid == "livecheck" => std::env::temp_dir().join("clauracle-take-check").to_string_lossy().into_owned(),

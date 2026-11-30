@@ -23,8 +23,8 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
     e.text = d.text; if (d.done) delete e.loadNote; saveLog(d.pid); if (d.pid === cur) drawLog(); },
   weburl: () => { if (d.url === 'about:blank' || webUrl[d.pid] === '') return; /* '' = taken away meanwhile */ if (webAuto[d.pid] && localPort(webAuto[d.pid]) === localPort(d.url)) webAuto[d.pid] = d.url; webUrl[d.pid] = webNav[d.pid] = d.url; const u = $('wurl'); if (d.pid === cur && u && document.activeElement !== u) u.value = d.url; }, // in-app browser navigated
   webai: () => { if (!P(d.pid)) return; webUrl[d.pid] = webNav[d.pid] = d.url; if (d.pid !== cur) WEBSHOW[d.pid] = 1; else if (RC() || tab !== 'web') barR('web'); else drawWeb(); }, // the AI opened a page: show it
-  webkey: () => { if (!P(d.pid)) return; toast(`${d.name} saved in .env`, 'ok', null, true, null, d.pid); if (d.pid === cur) drawServices(); },
-  webyours: () => { if (!P(d.pid)) return; /* a project that isn't in the list (a check's own) */ if (d.pid === cur) BOTYOURS = Date.now() + 60000; if (d.pid === cur && (RC() || tab !== 'web')) barR('web'); toast(`Your step: ${d.label}${d.take ? ` on the page in the Browser tab${d.lit ? ', where it is highlighted' : ''}. Pubbi saves it, the AI never sees it.` : '. It is highlighted in the Browser tab.'}`, 'info', null, true, null, d.pid); },
+  webkey: () => { if (!P(d.pid)) return; delete YSTEP[d.pid]; toast(`${d.name} saved in .env`, 'ok', null, true, null, d.pid); if (d.pid === cur) drawServices(); },
+  webyours: () => { if (!P(d.pid)) return; /* a project that isn't in the list (a check's own) */ yourStep(d.pid, d.label); if (d.pid === cur) BOTYOURS = Date.now() + 60000; if (d.pid === cur && (RC() || tab !== 'web')) barR('web'); toast(`Your step: ${d.label}${d.take ? ` on the page in the Browser tab${d.lit ? ', where it is highlighted' : ''}. Pubbi saves it, the AI never sees it.` : '. It is highlighted in the Browser tab.'}`, 'info', null, true, null, d.pid); },
   delta: () => { if (hand[d.pid] === true) return; live[d.pid] = (live[d.pid] || '') + d.text;
     if (d.pid === cur) { const el = $('live'), stick = atEnd(); if (el) el.innerHTML = md(live[d.pid]); else { const box = $('log').querySelector('.col'), n = box.appendChild(liveEl(d.pid)); hatch(box, n); } toEnd(stick); } },
   status: () => { if ('busy' in d) { if (d.busy) readAll(d.pid); if (busy[d.pid] && !d.busy) lastBusy[d.pid] = Date.now(); if (d.busy && !busy[d.pid]) { setDoing(d.pid, 'Thinking'); TURN0[d.pid] = Date.now(); if (lastBusy[d.pid]) delete WORK[d.pid]; /* #226 new turn (seen idle this run): recompute, never carry an old turn's #N */ } const flip = !busy[d.pid] !== !d.busy; busy[d.pid] = d.busy; workOf(d.pid); if (!cur) drawHome(); else if (flip && d.pid === cur) { drawAtp(); tabDots(); if (!d.busy && svcOf(P()).length) svcCheck(); if (!$('ready').hidden) drawChrome(); /* Continue ↔ Queue label */ } /* Plan row 0 Working look on/off */ }
@@ -49,7 +49,8 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   janitor: () => toast(`Storage Janitor freed ${mb(d.freed)} (old caches, Claude Code versions, temp files)`, 'ok'),
   questions: () => refresh().then(() => { hiddenQs[d.pid] = false; if (d.pid === cur) drawLog(); }),
   ask: () => addEntry(d.pid, {kind: 'ask', ...d}),
-  part: () => addEntry(d.pid, {kind: 'part', part: d.part, text: d.text, ...d.part === 'confirm' && {action: d.action, service: d.service}}),
+  part: () => { addEntry(d.pid, {kind: 'part', part: d.part, text: d.text, ...d.part === 'confirm' && {action: d.action, service: d.service}, ...d.part === 'connect' && {service: d.service, ai: 1}}); if (d.part === 'connect') yourStep(d.pid, 'connect ' + d.service); },
+  svccon: () => { if (d.done) { delete CON[d.pid]; CONI = {}; for (const k in DEVKEYS) delete DEVKEYS[k]; } else if (CON[d.pid]) Object.assign(CON[d.pid], {step: d.step, have: d.have}); partsDraw(); },
   usage: () => { S.usage[d.account] = d.usage; if (P()) drawChrome(); },
   commands: () => { if (Array.isArray(d.agents)) { agSkillOff(d.pid, CCAGS[d.pid], d.agents); CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }
@@ -151,10 +152,10 @@ function askCard(e) {
     rule = rules[e.denied ? rules.length - 1 : Math.min(1, rules.length - 1)][0]; // blocked call: the narrowest rule
     d.classList.add('perm');
     d.innerHTML = `<h4><span class="edot"></span>${e.denied ? 'Claude Code blocked this. Allow ' + esc(e.tool) : 'Allow ' + (e.tool === 'mcp__clauracle__ui' ? 'Pubbi to act in this window' : esc(e.tool))}?</h4><pre class="sel">${esc(body)}</pre><input class="deny" placeholder="Optional: why not, or what to do instead" style="width:100%">
-      <div class="btns"><button class="btn ghost" data-a="0">Deny</button><button class="selbtn" data-m>Allow…</button><button class="btn primary" data-a="1">${e.denied ? 'Allow and retry' : 'Allow now'}</button></div>`;
+      <div class="btns"><button class="btn ghost" data-a="0">Deny</button>${e.once ? '' : '<button class="selbtn" data-m>Allow…</button>'}<button class="btn primary" data-a="1">${e.denied ? 'Allow and retry' : 'Allow now'}</button></div>`;
     // Allow… = dropdown: duration → (Bash only) what to allow, as a hover submenu
     const pick = (a, r) => () => { rule = r; answer(a); };
-    d.querySelector('[data-m]').onclick = ev => menuAt(ev.currentTarget, [...e.denied ? [] : [['3', 'This session', 'Until this session restarts or is cleared']],
+    if (!e.once) d.querySelector('[data-m]').onclick = ev => menuAt(ev.currentTarget, [...e.denied ? [] : [['3', 'This session', 'Until this session restarts or is cleared']],
       ['5', 'For 24 hours', 'In this project'], ['2', 'Always', 'In this project; undo in the project manager']]
       .map(([a, label, hint]) => rules.length > 1 || e.tool === 'Bash' ? {label, hint, items: [{title: 'What to allow'}, ...rules.map(([r, l]) => ({label: l, run: pick(a, r)}))]} : {label, hint, run: pick(a, rule)}));
   }

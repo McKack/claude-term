@@ -575,25 +575,34 @@ pub(crate) async fn serves(url: String) -> bool {
 // ---- developer accounts: keys saved once, copied into each project that picks the account ----
 
 /// New (id "") or edited account. Empty values remove that key from the account.
-#[tauri::command]
-pub(crate) fn dev_save(st: St, id: String, kind: String, name: String, keys: Vec<(String, String)>) -> R<store::DevAcct> {
+#[tauri::command(async)] // the keychain
+pub(crate) fn dev_save(st: St, id: String, kind: String, name: String, keys: Vec<(String, String)>) -> R<store::DevAcct> { dev_put(&st, id, kind, name, keys) }
+pub(crate) fn dev_put(st: &State, id: String, kind: String, name: String, keys: Vec<(String, String)>) -> R<store::DevAcct> {
     let mut cfg = st.cfg.lock().unwrap();
     let id = if id.is_empty() {
         (1..).map(|i| format!("{kind}-{i}")).find(|c| !cfg.devs.iter().any(|d| &d.id == c)).unwrap()
     } else { id };
     let path = store::dev_file(&id).ok_or("bad account id")?;
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let kv: Vec<(&str, Option<&str>)> = keys.iter().map(|(k, v)| (k.as_str(), Some(v.trim()).filter(|v| !v.is_empty()))).collect();
+    let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(k, _)| !connect::vaulted(k)).map(|(k, v)| (k.as_str(), Some(v.trim()).filter(|v| !v.is_empty()))).collect();
     store::env_put(&path, &kv)?;
+    for (k, v) in keys.iter().filter(|(k, _)| connect::vaulted(k)) { connect::vault_put(&id, k, v.trim())?; }
     let d = store::DevAcct { id: id.clone(), kind, name: name.trim().into() };
     match cfg.devs.iter_mut().find(|x| x.id == id) { Some(x) => *x = d.clone(), None => cfg.devs.push(d.clone()) }
     store::save(&cfg);
     Ok(d)
 }
 
-#[tauri::command]
-pub(crate) fn dev_keys(id: String) -> Vec<(String, String)> {
-    store::dev_file(&id).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| store::env_parse(&t)).unwrap_or_default()
+/// What the account dialog shows: keys in the keychain come as KEPT.
+#[tauri::command(async)]
+pub(crate) fn dev_keys(st: St, id: String) -> Vec<(String, String)> {
+    let kind = st.cfg.lock().unwrap().devs.iter().find(|d| d.id == id).map(|d| d.kind.clone()).unwrap_or_default();
+    let mut k = dev_file_keys(&id);
+    k.extend(connect::vault_kept(&id, &kind));
+    k
+}
+pub(crate) fn dev_file_keys(id: &str) -> Vec<(String, String)> {
+    store::dev_file(id).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| store::env_parse(&t)).unwrap_or_default()
 }
 
 /// KEY=value pairs of a file the user picked (Add account › From a file…); only the parsed pairs go back.
@@ -602,11 +611,12 @@ pub(crate) fn env_read(path: String) -> R<Vec<(String, String)>> {
     std::fs::read_to_string(&path).map(|t| store::env_parse(t.trim_start_matches('\u{feff}'))).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn dev_remove(st: St, id: String) {
+    connect::vault_drop(&id);
     let mut cfg = st.cfg.lock().unwrap();
     cfg.devs.retain(|d| d.id != id);
-    for p in cfg.projects.iter_mut() { p.devs.retain(|d| d != &id); }
+    for p in cfg.projects.iter_mut() { p.devs.retain(|d| d != &id); p.live.retain(|d| d != &id); }
     store::save(&cfg);
     if let Some(p) = store::dev_file(&id) { let _ = std::fs::remove_file(p); }
 }
@@ -738,7 +748,7 @@ pub(crate) fn play_sa(id: String, account: String, gcp: String) -> R<String> {
 /// holds yet → [{kind, keys, pids, names}], one entry per distinct set of values. Values never leave Rust.
 // shortcut: only project .env files; CLI logins (wrangler, vercel, netlify) keep OAuth tokens in their own formats, add them when asked
 pub(crate) fn dev_scan(cfg: &store::Config, kinds: &[(String, Vec<String>)]) -> Vec<Value> {
-    let saved: Vec<(String, Vec<(String, String)>)> = cfg.devs.iter().map(|d| (d.kind.clone(), dev_keys(d.id.clone()))).collect();
+    let saved: Vec<(String, Vec<(String, String)>)> = cfg.devs.iter().map(|d| (d.kind.clone(), dev_file_keys(&d.id))).collect();
     let mut found: Vec<(String, Vec<(String, String)>, Vec<String>, Vec<String>)> = vec![];
     for p in &cfg.projects {
         let Ok(t) = std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")) else { continue };
@@ -800,7 +810,7 @@ pub(crate) fn dev_found(st: St, kinds: Vec<(String, Vec<String>)>) -> Vec<Value>
     let cfg = st.cfg.lock().unwrap().clone();
     let mut f = dev_scan(&cfg, &kinds);
     // servers from ~/.ssh/config that no saved SSH server account points at yet
-    let have: Vec<String> = cfg.devs.iter().filter(|d| d.kind == "ssh").flat_map(|d| dev_keys(d.id.clone())).filter(|(k, _)| k == "SITE_SSH_HOST").map(|(_, v)| v.to_lowercase()).collect();
+    let have: Vec<String> = cfg.devs.iter().filter(|d| d.kind == "ssh").flat_map(|d| dev_file_keys(&d.id)).filter(|(k, _)| k == "SITE_SSH_HOST").map(|(_, v)| v.to_lowercase()).collect();
     for (alias, kv) in ssh_hosts(&ssh_dir()) {
         let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone()).unwrap_or_default();
         if have.contains(&get("SITE_SSH_HOST").to_lowercase()) { continue; }
@@ -811,7 +821,7 @@ pub(crate) fn dev_found(st: St, kinds: Vec<(String, Vec<String>)>) -> Vec<Value>
 }
 
 /// Saves the keys found in the first of `pids`' .env as a new account of `kind`, picked by all of `pids`.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<String>, name: String, ssh: Option<String>) -> R<store::DevAcct> {
     // an ssh config server (ssh = its Host name), or keys from the first project's .env
     let env = match &ssh {
@@ -832,7 +842,7 @@ pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<Stri
 #[tauri::command]
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
     let p = st.project(&pid).ok_or("no such project")?;
-    let keys = dev_keys(id);
+    let keys = dev_file_keys(&id);
     let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.as_str(), Some(v.as_str()))).collect();
     if !kv.is_empty() { store::env_put(&std::path::Path::new(&p.path).join(".env"), &kv)?; }
     Ok(kv.len())

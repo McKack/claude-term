@@ -112,7 +112,7 @@ pub(crate) fn remove_project(app: AppHandle, st: St, pid: String) {
 /// current reply, same session).
 #[tauri::command]
 pub(crate) fn update_project(app: AppHandle, st: St, pid: String, changes: Value) -> R<Value> {
-    let quiet = ["name", "context_limit", "build", "keep", "services", "stage", "rel_auto", "order", "work", "targets", "site", "wired", "license", "devs", "accounts"]; // read live per call: no reconnect
+    let quiet = ["name", "context_limit", "build", "keep", "services", "stage", "rel_auto", "order", "work", "targets", "site", "wired", "license", "devs", "live", "accounts"]; // read live per call: no reconnect
     let p = st.with_project(&pid, |p| {
         let mut v = json!(p);
         for (k, val) in changes.as_object().cloned().unwrap_or_default() {

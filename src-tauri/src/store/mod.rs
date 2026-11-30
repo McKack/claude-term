@@ -136,6 +136,7 @@ pub struct Project {
     pub license: String,      // #264 SPDX id picked in Settings › Projects ("" = never picked; release row says Choose/Confirm)
     pub site: serde_json::Value, // #40 website: {host, domain, pages: [landing|privacy|terms]}; UI-owned shape, secrets stay in .env
     pub devs: Vec<String>,    // developer accounts (Config.devs ids) whose keys this project took into its .env
+    pub live: Vec<String>,    // of `devs`: accounts whose live (real money) side the AI may use here
     pub issues: Option<bool>, // tasks as GitHub issues; local TASKS.md otherwise. None = a project from before: on GitHub keeps issues
     // #586 agent settings per project (setup wizard): None = follows Settings > Agents (projects from before); copied from it at creation
     pub agent_models: Option<HashMap<String, String>>,
@@ -149,7 +150,7 @@ impl Default for Project {
             off: vec![], on: None, mode: "default".into(), model: String::new(), effort: String::new(), ponytail: true, unslop: String::new(), cont: "manual".into(),
             context_limit: 50.0, session: None, prev_session: None, ready: false, questions: vec![], answers: String::new(),
             build: Build::default(), hide_env: true,
-            owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, push: true, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![],
+            owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, push: true, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![], live: vec![],
             agent_models: None, agent_effort: None, agents_off: None, issues: None,
         }
     }
@@ -584,6 +585,10 @@ pub fn set_token(id: &str, token: &str) {
     if let Ok(e) = keyring::Entry::new(KEYRING, id) {
         let _ = e.set_password(token.trim());
     }
+}
+
+pub fn drop_token(id: &str) {
+    if let Ok(e) = keyring::Entry::new(KEYRING, id) { let _ = e.delete_credential(); }
 }
 
 pub fn account_env(id: &str, _a: &Account) -> Vec<(String, String)> {

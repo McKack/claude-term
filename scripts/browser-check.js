@@ -11,6 +11,8 @@ const html = `<!doctype html><title>Check</title><h1>Hello</h1><button onclick="
 <script>console.error('boom'); document.cookie = 'who=' + location.hostname</script>`;
 const P = {'/login': '<title>Login</title><form><input type="email" name="email" placeholder="Email"><input type="password" value=""></form>',
   '/copylit': `<title>Lit</title><div><div>Publishable key</div><button id="no">Copy</button></div><div style="margin-top:900px"><div>Copy key</div><code>ABC...</code><button id="yes" aria-label="Reveal copy key" onclick="this.remove()">Reveal</button></div>`,
+  '/register': '<title>Reg</title><form><input type="email" name="email"></form>',
+  '/agent': '<title>Agent</title><div><div>Restricted keys</div><button id="old">Reveal restricted key</button></div><button id="sec">Create secret key</button><button id="mk">Create restricted key</button>',
   '/take': `<title>Take</title><p>Your key ${TK}</p>`, '/copy': `<title>Copy</title><p id="k">${CP}</p><script>setTimeout(() => { getSelection().selectAllChildren(k); dispatchEvent(new ClipboardEvent('copy', {bubbles: true})); }, 5000)</script>`};
 const D = path.join(os.tmpdir(), 'clauracle-take-check'); fs.rmSync(D, {recursive: true, force: true}); fs.mkdirSync(D);
 const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(P[q.url] ? P[q.url] : q.method === 'POST' ? 'POSTED' : q.url === '/key' ? `<title>Key</title><p>Your key ${KEY}</p>` : html); });
@@ -55,7 +57,10 @@ srv.listen(0, '0.0.0.0', () => {
     const lit = () => call('browser_try', {pid, a: {action: 'lit'}}).then(r => r[0].text), told = [], un = await window.__TAURI__.event.listen('clauracle', e => { if (e.payload.event === 'webyours') told.push(e.payload.data); });
     await T('open', {url: '${F}login'}); r = await T('wait', {text: 'zzz', ms: 2500}); ok('sign-in is highlighted', /INPUT email .*sign in here/.test(await lit()), await lit()); ok('and told once', told.filter(x => /^sign in to/.test(x.label)).length === 1, JSON.stringify(told)); ok('waiting goes on', /still signing in/.test(r), r);
     await T('open', {url: '${F}copylit'}); r = await T('take', {key: 'CLCHECK_COPY', ms: 2500}); ok('the right Reveal is highlighted', /BUTTON yes .*press to show the key/.test(await lit()), await lit()); ok('in view', / in$/.test(await lit()), await lit());
-    ok('take says it is lit', told.some(x => x.take && x.lit && /CLCHECK_COPY/.test(x.label)), JSON.stringify(told)); un(); await T('open', {url: '${F}copy'});
+    ok('take says it is lit', told.some(x => x.take && x.lit && /CLCHECK_COPY/.test(x.label)), JSON.stringify(told));
+    await T('open', {url: '${F}register'}); await T('wait', {text: 'zzz', ms: 1500}); ok('sign-up says so', /make your account here/.test(await lit()) && told.some(x => /^make your account at/.test(x.label)), await lit());
+    await T('open', {url: '${F}agent'}); await T('take', {key: 'CLCHECK_AGENT_KEY', ms: 1500}); ok('agent key: its create button', /BUTTON mk .*make a key for Pubbi/.test(await lit()), await lit());
+    r = await T('take', {key: 'STRIPE_AGENT_KEY'}); ok('agent key never taken to .env', /never goes in .env/.test(r), r); un(); await T('open', {url: '${F}copy'});
     r = await T('take', {key: 'CLCHECK_COPY'}); ok('copied key taken', /CLCHECK_COPY is in .env/.test(r) && !r.includes('${CP}'), r);
     r = await T('open', {url: '${L}take'}); ok('taken key hidden on a local page too', !r.includes('${TK}') && /hidden/.test(r), r);
     r = await T('shot'); ok('no picture of it there', /no picture/.test(r), r);

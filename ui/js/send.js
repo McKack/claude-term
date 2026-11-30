@@ -3,6 +3,11 @@ const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → it
 // filing failed (gh or network down): the session files it itself so the ask is not lost
 const UNFILED = '\n\n(Pubbi could not file this as an issue. If it is new work, file it yourself first: `gh issue create --label clauracle --label task`, neutral wording, then follow the task-queue rules.)';
 const SNOTE = '\n\n(A status update, not a task (Pubbi): context for the task you are on or the one labelled `needs-user`: retry what was blocked; if it unblocks a needs-user issue, `gh issue edit N --remove-label needs-user` and resume it. File nothing.)';
+// a step the AI left to the user (sign in, copy a key, a connect card): short replies while it is open are about it, never filed as tasks
+const YSTEP = {}; // pid → {t, label}
+const yourStep = (pid, label) => YSTEP[pid] = {t: Date.now(), label};
+const stepReply = (pid, t) => { const s = YSTEP[pid]; return s && Date.now() - s.t < 30 * 60e3 && t.trim() && t.trim().split(/\s+/).length <= 25 && !/^\s*\//.test(t) && !URGENT_RE.test(t) ? s : null; };
+const STEPNOTE = s => `\n\n(A status update, not a task (Pubbi): the user answers about the step you left to them, "${s.label}", which may be done now. Look, and carry on from there, e.g. \`take\` or \`wait\` again. If it also asks for new work, add that to the task list the way your task rules say and say so.)`;
 // #98: the appended note is for the AI only → bubble/queue show the user's own text (+ a small #N chip)
 // #100: notes = one line each → strip per note (triage batch keeps later bullets); triage preamble hidden too
 const bare = t => t.replace(/^New from the user while a Continue waited\.[^\n]*\n\n/, '').replace(/\s*\((Filed as issue #\d+ by (?:Pubbi|Clauracle)|A (question|status update|remark), not a task \((?:Pubbi|Clauracle)\)|(?:Pubbi|Clauracle) is filing this as an issue right now|Edited by the user after it was filed)[^\n]*/g, '');
