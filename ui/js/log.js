@@ -30,8 +30,8 @@ function makeBranch() {
 // ---- the log: chat or terminal ----
 let view = (() => { try { return localStorage.view || 'chat'; } catch { return 'chat'; } })();
 function setView(v) { view = v; try { localStorage.view = v; } catch {} applyView(); if (cur) drawLog(); }
-function applyView() { $('log').classList.toggle('term', view !== 'chat'); requestAnimationFrame(() => { grow(); termPad(); }); document.querySelectorAll('#head .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  panelLay(); if (view === 'edit') { evDraw(); if (UI.pt === 'shell' && !UI.pc && cur) shellShow(); } }
+function applyView() { $('log').classList.toggle('term', view !== 'chat'); requestAnimationFrame(() => { grow(); termPad(); }); document.querySelectorAll('#head .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'chat' && UI.simple ? 'simple' : view)));
+  panelLay(); simLay(); if (view === 'edit') { evDraw(); if (UI.pt === 'shell' && !UI.pc && cur) shellShow(); } }
 /* #285 Edit view. Tabs per project: ETABS[pid] = {tabs: [{rel|null, name, text, orig, img, err}], on}; open rels persist (localStorage etabs:<pid>).
    ponytail: plain textarea (no highlight/line numbers); Untitled tabs not persisted. Panel: UI.ph px, UI.pc collapsed, UI.pt term|shell */
 function panelLay() { const m = $('main'), ed = view === 'edit' && !!cur;

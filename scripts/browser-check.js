@@ -42,7 +42,7 @@ srv.listen(0, '0.0.0.0', () => {
     await call('web_view', {pid, url: '${L}', rect: [50, 100, 500, 400], zoom: 1, nav: false}); await new Promise(r => setTimeout(r, 600)); r = await T('shot'); ok('screenshot with the tab open', /^image/.test(r), r);
     await call('web_view', {pid, url: '${L}', rect: null, zoom: 1, nav: false}); r = await T('shot'); ok('and after closing it', /^image/.test(r), r);
     for (const p of [pid, 'livechecktwo']) await call('remove_project', {pid: p});
-    NOTES = NOTES.filter(n => n.pid !== pid); notesSave(); await new Promise(r => setTimeout(r, 8000)); // the page shares the real list; the browser writes it to disk a few seconds later
+    NOTES = NOTES.filter(n => n.pid !== pid); notesSave(); // the page shares the real list
     return out.join('\\n'); })()`;
   const p = spawn(process.execPath, [path.join(__dirname, 'live.js'), js], {stdio: 'inherit', windowsHide: true});
   p.on('exit', c => { srv.close(); process.exit(c); });

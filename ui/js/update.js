@@ -27,7 +27,7 @@ function drawProjects() {
 
 // header, ready bar, toolbar toggles and the status row under the input
 function drawChrome() {
-  drawRails();
+  simLay(); drawRails();
   const p = P();
   $('pname').textContent = p.name; brandProj();
   $('tCont').title = 'Clear & continue: ' + MODES[p.cont][0];

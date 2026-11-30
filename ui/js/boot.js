@@ -47,17 +47,35 @@ function layout(keep) {
   if (keep) KEEP = keep;
   try { localStorage.ui = JSON.stringify(UI); } catch {}
   // #387 main keeps MAINW (header: switcher + branch + Edit menu bar): shrink panels to their mins → rail the not-KEEP one → the other; display only ∴ UI.lw/rw/lc/rc untouched, widening restores
-  let lc = UI.lc, rc = UI.rc, lw = lc ? RAIL : Math.max(UI.lw, lMin()), rw = rc ? RAIL : Math.max(UI.rw, rMin());
-  const room = () => innerWidth - MAINW - lw - rw;
+  const rail = document.body.classList.contains('simple') ? 0 : RAIL; // simple view: closed = gone
+  let lc = UI.lc, rc = UI.rc, lw = lc ? rail : Math.max(UI.lw, lMin()), rw = rc ? rail : Math.max(UI.rw, rMin());
+  const room = () => innerWidth - (rail ? MAINW : 600) - lw - rw; // simple view: the header holds the tab icons too
   if (room() < 0 && !rc) rw = Math.max(rMin(), rw + room());
   if (room() < 0 && !lc) lw = Math.max(lMin(), lw + room());
-  for (const s of KEEP === 'r' ? 'lr' : 'rl') if (room() < 0) s === 'r' ? (rc || (rc = true, rw = RAIL)) : (lc || (lc = true, lw = RAIL));
+  for (const s of KEEP === 'r' ? 'lr' : 'rl') if (room() < 0) s === 'r' ? (rc || (rc = true, rw = rail)) : (lc || (lc = true, lw = rail));
   const fold = $('right').classList.contains('rail') !== rc;
   $('side').classList.toggle('rail', lc); $('side').style.width = lw + 'px';
   $('right').classList.toggle('rail', rc); $('right').style.width = rw + 'px';
   drawRails(); if (fold) drawRight();
 }
 addEventListener('resize', () => layout());
+// Simple view = the chat view without sidebars: their tab icons move into the header (same elements, so dots, menus and jumps keep
+// working) and open a panel beside the chat. UI.full = the panels of the full view, back on leaving it.
+function simLay() {
+  const on = !!UI.simple && view === 'chat' && !!cur; if (on === document.body.classList.contains('simple') && on === !!UI.full) return;
+  document.body.classList.toggle('simple', on);
+  if (on && !UI.full) { UI.full = {lc: UI.lc, rc: UI.rc}; UI.lc = UI.rc = true; }
+  if (!on && UI.full) { Object.assign(UI, UI.full); delete UI.full; }
+  if (on) { $('head').prepend(document.querySelector('.vhome'), $('stabs')); $('simMenu').before($('rtabs')); }
+  else { $('lbar').prepend(document.querySelector('.vhome')); $('lrail').before($('stabs')); $('rbar').prepend($('rtabs')); }
+  layout(); drawSide(); drawRight();
+}
+// simple view: everything before the newest question steps back, until the user scrolls up to read it
+setInterval(() => { const on = document.body.classList.contains('simple') && cur && atEnd(), c = $('log').firstElementChild;
+  $('log').classList.toggle('fade', !!on); if (!on) return;
+  let e = c.lastElementChild; while (e && !e.matches('.crow.user')) { e.classList.remove('past'); e = e.previousElementSibling; }
+  if (!e) return; e.classList.remove('past');
+  for (e = e.previousElementSibling; e && !e.classList.contains('past'); e = e.previousElementSibling) e.classList.add('past'); }, 400);
 document.querySelectorAll('.grip').forEach(g => {
   const left = g.dataset.side === 'l';
   g.ondblclick = () => { left ? UI.lc = !UI.lc : UI.rc = !UI.rc; layout(); drawRight(); };

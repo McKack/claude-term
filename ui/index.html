@@ -130,10 +130,11 @@
 
 <main id="main">
   <div id="head" hidden>
-    <button class="ib" title="Sidebar: projects and files" onclick="toggleLeft()"><svg class="i"><use href="#i-panelL"/></svg></button>
+    <button class="ib ptog" title="Sidebar: projects and files" onclick="toggleLeft()"><svg class="i"><use href="#i-panelL"/></svg></button>
     <span class="title" id="pname"></span><span id="branch" hidden title="Branches: switch, new, push" onclick="branchMenu(this)"></span><span class="grow"></span>
-    <span class="seg vsw"><button data-v="chat" onclick="setView('chat')" title="Chat view" aria-label="Chat view"><svg class="i"><use href="#i-chat"/></svg></button><button data-v="edit" onclick="setView('edit')" title="Editor view" aria-label="Editor view"><svg class="i"><use href="#i-pen"/></svg></button><button data-v="term" onclick="setView('term')" title="Terminal view" aria-label="Terminal view"><svg class="i"><use href="#i-term"/></svg></button></span>
-    <button class="ib" title="Side panel: Plan &amp; Develop, Build, .env, Code, Browser" onclick="toggleRight()"><svg class="i"><use href="#i-panel"/></svg></button>
+    <span class="seg vsw"><button data-v="simple" onclick="UI.simple = true; setView('chat')" title="Simple view: only the chat, panels slide in" aria-label="Simple view"><svg class="i"><use href="#i-sparkle"/></svg></button><button data-v="chat" onclick="UI.simple = false; setView('chat')" title="Chat view" aria-label="Chat view"><svg class="i"><use href="#i-chat"/></svg></button><button data-v="edit" onclick="setView('edit')" title="Editor view" aria-label="Editor view"><svg class="i"><use href="#i-pen"/></svg></button><button data-v="term" onclick="setView('term')" title="Terminal view" aria-label="Terminal view"><svg class="i"><use href="#i-term"/></svg></button></span>
+    <button class="ib" id="simMenu" title="Clauracle menu: search, tabs, settings" onclick="startMenu($('acctBtn'))"><svg class="i"><use href="#i-user"/></svg></button>
+    <button class="ib ptog" title="Side panel: Plan &amp; Develop, Build, .env, Code, Browser" onclick="toggleRight()"><svg class="i"><use href="#i-panel"/></svg></button>
   </div>
   <div id="edv"><div id="emenu"></div><div id="etabs"></div><div class="vctx" id="ectx"></div><div id="ebody"></div></div>
   <div id="ptabs"><div id="pgrip" title="Drag to resize, double-click to collapse"></div><button data-k="term" onclick="panelTab('term')"><svg class="i"><use href="#i-term"/></svg>Terminal</button><button data-k="shell" onclick="panelTab('shell')"><svg class="i"><use href="#i-code"/></svg>Shell</button><span class="grow"></span><button class="ib" id="pcol" title="Collapse / expand the panel" onclick="UI.pc = !UI.pc; applyView()"><svg class="i"><use href="#i-chev"/></svg></button></div>

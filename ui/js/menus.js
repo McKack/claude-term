@@ -240,7 +240,7 @@ function drawHome() {
   $('missing').innerHTML = [!S.claude && `Claude Code isn't installed. <button class="btn" onclick="install('claude', this)">Install Claude Code</button>`,
     !S.gh && `GitHub features need the GitHub CLI. <button class="btn" onclick="install('gh', this)">Install gh</button>`].filter(Boolean).join('<br><br>');
 }
-function goHome() { cur = null; drawSide(); $('head').hidden = $('dock').hidden = $('right').hidden = true; drawProjects(); drawHome(); }
+function goHome() { cur = null; simLay(); drawSide(); $('head').hidden = $('dock').hidden = $('right').hidden = true; drawProjects(); drawHome(); }
 async function install(what, btn) {
   btn.disabled = true; btn.textContent = 'Installing…';
   try { await call('install', {what}); } catch (e) { btn.textContent = 'Failed: ' + e; return false; }

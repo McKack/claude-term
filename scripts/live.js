@@ -9,7 +9,10 @@ if (!exprs.length) exprs.push("typeof send + ' ' + typeof fileAsk + ' ' + S.proj
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|NO_COLOR$)/.test(k)));
 env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT; // ponytail: Windows (WebView2) only
 const app = spawn(path.join(__dirname, '../src-tauri/target/debug/clauracle.exe'), ['--debug'], {env, stdio: 'ignore', windowsHide: true});
-const quit = code => { try { spawn('taskkill', ['/F', '/T', '/PID', String(app.pid)], {stdio: 'ignore', windowsHide: true}); } catch {} process.exitCode = code; };
+let gone = false; app.on('exit', () => gone = true);
+const kill = (...f) => { try { spawn('taskkill', [...f, '/PID', String(app.pid)], {stdio: 'ignore', windowsHide: true}); } catch {} };
+// a closed window saves localStorage, a killed one loses the last seconds (up to a minute): close it, kill it only if it stays
+const quit = async code => { process.exitCode = code; kill(); for (let i = 0; i < 24 && !gone; i++) await sleep(250); if (!gone) { console.log('(had to kill the app: late settings may be lost)'); kill('/F', '/T'); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
