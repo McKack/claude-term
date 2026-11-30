@@ -577,10 +577,10 @@ async function drawWeb() {
   if (ph) ph.style.zoom = Math.min(1, ($('rbody').clientWidth - 4) / 414, (innerHeight - 330) / 868);
   syncWeb();
 }
-function webGo() { const v = $('wurl').value.trim(); webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav = ''; drawWeb(); } // webNav '' → (re)load
-function webOpen(u) { webUrl[cur] = u; webNav = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
+function webGo() { const v = $('wurl').value.trim(); webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav[cur] = ''; drawWeb(); } // no webNav → (re)load
+function webOpen(u) { webUrl[cur] = u; webNav[cur] = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
 // a local web server that just started (Run, the AI's shell, the Terminal) opens in the Browser tab, once per start
-const SRV = {}, WEBDUE = {}; // pid → {seen, done}; pid → address to show when that project is opened
+const SRV = {}, WEBDUE = {}, WEBSHOW = {}; // pid → {seen, done}; pid → address to show when that project is opened; pid → the AI opened a page meanwhile
 const SERVE_RX = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)\b|\b(?:vite|next|nuxt|astro|ng|hugo|jekyll|rails|flask|gatsby|wrangler|netlify|vercel)\s+(?:dev|start|serve|server|run|s|preview)\b|\bvite\s*(?:$|[&;|]|--)|\bhttp\.server\b|\b(?:http-server|live-server|uvicorn|gunicorn|runserver)\b|\bnpx\s+(?:-y\s+)?serve\b|\bphp\s+-S\b|\bdotnet\s+(?:run|watch)\b|\b(?:go|cargo)\s+run\b|\b(?:node|python3?|py|deno|bun)\b[^&;|]*\b(?:server|app|main|index|serve)\.\w+/m;
 const srvUrls = s => [...s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').matchAll(/(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(:\d+)?([^\s<>"'`|)\]},;*]*)/gi)]
   .filter(m => m[3] || m[1]).map(m => (m[1] || 'http://') + (/^(0|\[)/.test(m[2]) ? 'localhost' : m[2]) + (m[3] || '') + (/^[/?#]/.test(m[4]) ? m[4].replace(/[.:!]+$/, '') : ''));
@@ -600,15 +600,16 @@ function srvShell(pid, d) { const t = SHTAIL[pid] = ((SHTAIL[pid] || '') + d).sl
   SRV[pid] || srvStart(pid); srvScan(pid, t.slice(0, t.lastIndexOf('\n') + 1)); }
 // native webview follows #web's box; hidden when #web is gone or a dialog/menu is open (a native view covers any HTML)
 // ponytail: 4×/s poll, catches resize/rail/tabs/modals in one place; ResizeObserver+events if lag shows
-let webAt = '', webNav = '';
+let webAt = ''; const webNav = {}; // pid → address its view has loaded
 function syncWeb() {
   const el = $('web'), z = LOOK.scale / 100, r = el?.getBoundingClientRect();
   const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip');
   const rect = r?.width && r.height && !cover ? [r.x, r.y, r.width, r.height].map(v => v * z) : null;
   const ph = el?.closest('.phone'), wz = ph ? z * (+ph.style.zoom || 1) : 1; // phone: keep its 390px viewport
-  const url = webUrl[cur] || '', nav = !!rect && url !== webNav, key = JSON.stringify([rect, wz, url]);
-  if (key === webAt && !nav) return; webAt = key; if (nav) webNav = url;
-  call('web_view', {url, rect, zoom: wz, nav}).catch(e => { if (nav) toast(String(e), 'err'); });
+  const url = webUrl[cur] || '', nav = !!rect && url !== webNav[cur], key = JSON.stringify([cur, rect, wz, url]);
+  if (key === webAt && !nav) return; webAt = key; if (nav) webNav[cur] = url;
+  if (!cur) return;
+  call('web_view', {pid: cur, url, rect, zoom: wz, nav}).catch(e => { if (nav) toast(String(e), 'err'); });
 }
 setInterval(syncWeb, 250);
 function openIn() {

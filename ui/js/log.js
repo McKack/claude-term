@@ -252,7 +252,7 @@ function drawLog() {
   if (P().questions.length && !hiddenQs[cur] && (qsOpen[cur] || P().cont === 'auto' || P().cont === 'off')) box.appendChild(qsKeep(cur));
   const lg = $('log'), same = drawLog.pid === cur, stick = !same || atEnd(), top = lg.scrollTop; drawLog.pid = cur;
   const f = document.activeElement?.closest?.('.card.qs') && document.activeElement, sel = f && [f.selectionStart, f.selectionEnd];
-  lg.replaceChildren(box, $('skel'));
+  lg.replaceChildren(box, $('skel'), $('botrow'));
   if (f?.isConnected) { f.focus({preventScroll: true}); if (sel?.[0] != null) f.setSelectionRange(...sel); } // moved card = blurred → typing goes on
   if (stick) toEnd(true); else lg.scrollTop = top; // redraw while scrolled up: stay put (no jump)
 }

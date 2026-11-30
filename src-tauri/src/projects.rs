@@ -97,7 +97,8 @@ pub(crate) async fn who(st: St<'_>, pid: String) -> R<Value> {
 }
 
 #[tauri::command(async)] // ends processes
-pub(crate) fn remove_project(st: St, pid: String) {
+pub(crate) fn remove_project(app: AppHandle, st: St, pid: String) {
+    browser::forget(&app, &pid);
     { let mut cfg = st.cfg.lock().unwrap(); cfg.projects.retain(|p| p.id != pid); store::save(&cfg); }
     claude::stop_run(&pid); // its dev server/app kept running until exit
     if let Some(l) = st.live.lock().unwrap().remove(&pid) {

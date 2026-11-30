@@ -6,7 +6,7 @@ It is a *wrapper*: commands, skills, MCP servers, hooks and settings all come fr
 Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, don't edit: `archive/tui/` (old TUI), `archive/python/` (pywebview prototype).
 
 ## Files
-- `src-tauri/src/lib.rs`: child-process tracking, window, app setup; Tauri commands (what the page calls) in one file per area beside it (`projects.rs`, `setup.rs`, `tasks.rs`, `build.rs`, `release.rs`, `license.rs`, `report.rs`, `files.rs`).
+- `src-tauri/src/lib.rs`: child-process tracking, window, app setup; Tauri commands (what the page calls) in one file per area beside it (`projects.rs`, `setup.rs`, `tasks.rs`, `build.rs`, `release.rs`, `license.rs`, `report.rs`, `files.rs`, `browser.rs` = the Browser tab and the AI's `browser` tool; check: `node scripts/browser-check.js`).
 - `src-tauri/src/claude/` (`mod.rs` types, `turn.rs`, `control.rs`, `steps.rs`, `plan.rs`, `backend.rs`, `opencode.rs`, `mcpserve.rs`): one session per project. `turn::connect_and_serve` picks the engine:
   Claude account → `claude --input-format stream-json …` (control protocol: initialize with skills/agents, can_use_tool, in-process MCP `clauracle`); anything else → `serve_opencode`
   (`opencode serve`, events translated to stream-json shapes, the account as a custom provider in `OPENCODE_CONFIG_CONTENT`, Clauracle's tools over local HTTP in `mcpserve.rs`,
@@ -14,7 +14,7 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - `src-tauri/src/store/` (`mod.rs` config, `mac`, `proc`, `cli`, `env`, `build`, `tasks`): `~/.clauracle/config.json`, accounts (tokens in the OS keychain), usage/limits/pools, gh helpers,
   catalog of MCP/skills, installers, .env parsing, browsers.
 - `ui/`: the UI, vanilla JS, no build step. `index.html` = markup, `app.css` = styles, `js/*.js` = classic scripts loaded
-  in order (one shared global scope: code that runs at load may only use what earlier files define). Rust → page: event `clauracle` `{event, data}`.
+  in order (`bot.js` = Clauracle Bot, last; one shared global scope: code that runs at load may only use what earlier files define). Rust → page: event `clauracle` `{event, data}`.
 - `plugin/`: Clauracle's own Claude Code plugin, bundled as a resource. Third-party skills are never shipped: the page installs them
   from their source on first run (`APPSKILLS` in `ui/js/menus.js`) and updates them daily (`ext_update`).
 

@@ -225,6 +225,7 @@ async function openProject(pid) {
   $('branch').hidden = !info.branch; $('branch').textContent = info.branch;
   drawLog(); drawChrome(); drawRight(); $('prompt').focus(); if (view === 'edit') applyView();
   suggest(pid); pollTeam(); drawSide(); askLegacy(pid);
+  if (WEBSHOW[pid]) { delete WEBSHOW[pid]; if (RC() || tab !== 'web') barR('web'); }
   if (WEBDUE[pid]) { webOpen(WEBDUE[pid]); delete WEBDUE[pid]; }
 }
 // the repo's owner decides (by code): its gh account and the AI account tied to it, if they're set up here

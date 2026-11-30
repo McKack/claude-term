@@ -511,39 +511,6 @@ pub(crate) async fn git_do(st: St<'_>, pid: String, action: String, arg: String)
     tauri::async_runtime::spawn_blocking(move || store::git_do(&p.path, &p.gh, &action, &arg)).await.map_err(|e| e.to_string())?
 }
 
-/// In-app browser: one child webview "web" laid over the Browser tab's placeholder. Profile dir ~/.clauracle/browser,
-/// shared by all projects ∴ logins persist + are shared. rect None → hide. nav → load url (else only move/resize).
-/// No IPC for it: capabilities need `remote.urls` for external pages. Its navigations → event `weburl` (address bar).
-#[tauri::command(async)]
-pub(crate) fn web_view(app: AppHandle, url: String, rect: Option<[f64; 4]>, zoom: f64, nav: bool) -> R<()> {
-    use tauri::{LogicalPosition as P, LogicalSize as Z};
-    let e = |e: tauri::Error| e.to_string();
-    // one call at a time: a resize while the first call still creates the view must not create a second one
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
-    let wv = app.get_webview("web");
-    let Some([x, y, w, h]) = rect else { return wv.map_or(Ok(()), |v| v.hide().map_err(e)) };
-    let u: tauri::Url = url.parse().map_err(|_| "bad address")?;
-    if !matches!(u.scheme(), "http" | "https") { return Err("http(s) links only".into()); }
-    let v = match wv {
-        Some(v) => {
-            v.set_position(P::new(x, y)).map_err(e)?;
-            v.set_size(Z::new(w, h)).map_err(e)?;
-            if nav { v.navigate(u).map_err(e)?; }
-            v
-        }
-        None => {
-            let a = app.clone();
-            let b = tauri::webview::WebviewBuilder::new("web", tauri::WebviewUrl::External(u))
-                .data_directory(dirs::home_dir().unwrap_or_default().join(".clauracle/browser"))
-                .on_navigation(move |u| { emit(&a, "weburl", json!(u.as_str())); true });
-            app.get_window("main").ok_or("no main window")?.add_child(b, P::new(x, y), Z::new(w, h)).map_err(e)?
-        }
-    };
-    v.set_zoom(zoom).map_err(e)?;
-    v.show().map_err(e)
-}
-
 /// Claude settings file: scope user = ~/.claude/settings.json, project/local = <proj>/.claude/settings(.local).json.
 pub(crate) fn cs_file(st: &St, scope: &str, pid: &str) -> R<std::path::PathBuf> {
     let dir = |p: &str| std::path::PathBuf::from(p).join(".claude");

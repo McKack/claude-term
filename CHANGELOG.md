@@ -3,6 +3,9 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Clauracle Bot: a small character at the end of the chat shows what is going on (thinking, typing, writing a task down, asking, waiting for your step, resting at a limit) and gives the notifications in his speech bubble, several at a glance; the bell shows how many are new. Switch him off in Settings > Appearance.
+- The AI uses the Browser tab itself: it opens pages, reads, clicks, types, checks console errors and takes screenshots there, while you watch. Other websites ask you once per site. Payments, terms, deleting, creating keys, passwords and other final steps are refused and highlighted for you; keys on a page are hidden from the AI. Screenshots work on Windows for now.
+- Every project has its own browser, with its own logins and history (logins from the old shared one have to be done again).
 - Landing pages Clauracle makes highlight the phrases that sell in the product's own accent colour.
 - The app icon is Indigo, like the default accent.
 - Screenshots on landing pages Clauracle makes scale: sized in the page itself, with a readable crop for phones.

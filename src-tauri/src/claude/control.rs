@@ -23,6 +23,10 @@ pub(crate) async fn mcp_any(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
         let t = delegate::run(app, st, pid, &m["params"]["arguments"]).await;
         return json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text", "text": t}]}});
     }
+    if m["method"] == "tools/call" && m["params"]["name"] == "browser" {
+        let c = crate::browser::run(app, st, pid, &m["params"]["arguments"]).await;
+        return json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": c}});
+    }
     if m["params"]["name"] != "ui" { return mcp(app, st, pid, live, m) }
     let a = &m["params"]["arguments"];
     // js runs with the page's full powers (every app command): only Clauracle's own repo gets it, for self-tests
@@ -203,6 +207,7 @@ pub(crate) fn tool_list() -> Value {
           must carry everything it needs. Read-only unless `write` is true (then it may edit files in the project). `account` = the account's name \
           as in Clauracle's account list; an unknown name returns the list.", "inputSchema": {"type": "object", "required": ["account", "task"],
           "properties": {"account": {"type": "string"}, "task": {"type": "string"}, "write": {"type": "boolean"}}}},
+        crate::browser::tool(),
         {"name": "lesson", "description": "Record a never-again rule after a mistake that cost time (yours or a tool's \
           quirk), so every future session avoids it. One line, compressed: fragments, symbols (→ = ≠ ∵), ≤ 120 chars. \
           Not for task notes or project facts.", "inputSchema": {"type": "object", "required": ["rule"],

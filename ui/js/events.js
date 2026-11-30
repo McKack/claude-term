@@ -21,10 +21,13 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   localLoad: () => { const l = logs[d.pid] || [], e = l.at(-1)?.loadNote ? l.at(-1) : null; // #576 one note per load, rewritten as the memory grows
     if (!e) { addEntry(d.pid, {kind: 'note', text: d.text, loadNote: !d.done}); return; }
     e.text = d.text; if (d.done) delete e.loadNote; saveLog(d.pid); if (d.pid === cur) drawLog(); },
-  weburl: () => { if (d === 'about:blank') return; webUrl[cur] = webNav = d; const u = $('wurl'); if (u && document.activeElement !== u) u.value = d; }, // in-app browser navigated
+  weburl: () => { if (d.url === 'about:blank') return; webUrl[d.pid] = webNav[d.pid] = d.url; const u = $('wurl'); if (d.pid === cur && u && document.activeElement !== u) u.value = d.url; }, // in-app browser navigated
+  webai: () => { webUrl[d.pid] = webNav[d.pid] = d.url; if (d.pid !== cur) WEBSHOW[d.pid] = 1; else if (RC() || tab !== 'web') barR('web'); else drawWeb(); }, // the AI opened a page: show it
+  webyours: () => { if (d.pid === cur) BOTYOURS = Date.now() + 60000; if (d.pid === cur && (RC() || tab !== 'web')) barR('web'); toast(`Your step: ${d.label}. It is highlighted in the Browser tab.`, 'info', null, true, null, d.pid); },
   delta: () => { if (hand[d.pid] === true) return; live[d.pid] = (live[d.pid] || '') + d.text;
     if (d.pid === cur) { const el = $('live'), stick = atEnd(); if (el) el.innerHTML = md(live[d.pid]); else { const box = $('log').querySelector('.col'), n = box.appendChild(liveEl(d.pid)); hatch(box, n); } toEnd(stick); } },
   status: () => { if ('busy' in d) { if (d.busy) readAll(d.pid); if (busy[d.pid] && !d.busy) lastBusy[d.pid] = Date.now(); if (d.busy && !busy[d.pid]) { setDoing(d.pid, 'Thinking'); TURN0[d.pid] = Date.now(); if (lastBusy[d.pid]) delete WORK[d.pid]; /* #226 new turn (seen idle this run): recompute, never carry an old turn's #N */ } const flip = !busy[d.pid] !== !d.busy; busy[d.pid] = d.busy; workOf(d.pid); if (!cur) drawHome(); else if (flip && d.pid === cur) { drawAtp(); tabDots(); if (!d.busy && svcOf(P()).length) svcCheck(); if (!$('ready').hidden) drawChrome(); /* Continue ↔ Queue label */ } /* Plan row 0 Working look on/off */ }
+    if (d.busy) delete PAUSED[d.pid];
     if (d.busy === false) { repDone(d.pid); if (reading[d.pid] && !d.connected) readNote(d.pid, false); /* connected = new session up, Continue msg not sent yet → keep the pill */ live[d.pid] = ''; delete PEND[d.pid]; const tri = triaging[d.pid] || contQ[d.pid], cq = contQ[d.pid]; delete triaging[d.pid]; delete contQ[d.pid];
       Promise.all([refresh(), d.pid === cur && pollTeam()]).then(() => { /* pollTeam: issue mode's Queue may have changed */ if (d.pid === cur) drawChrome(); if (tri && !queue[d.pid]?.length) { const r = cq && P(d.pid).ready, t = nextUp(d.pid)[0]; contGo(d.pid); if (r) contNote(d.pid, t); } else { if (cq) contQ[d.pid] = true; /* Continue clicked + msgs queued: msgs first, Continue after (was dropped) */ flushQueue(d.pid); } }); } /* after refresh: ready/idle bar + new Next known; sent during triage → triaged again first */ // refresh: HANDOVER/CHANGES may have changed (Tasks tab)
     if ('context' in d) { ctx[d.pid] = d.context; const t = tk(d.pid); if (d.tokens != null) t.now = d.tokens; t.saved += Math.min(t.drop, Math.max(0, (d.max || 2e5) - t.now)); saveCtx(); }
@@ -39,7 +42,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   mac_setup: () => macLine(d.line),
   ctxmenu: () => CTXP ? (clearTimeout(CTXP.t), CTXP.show(d.sp)) : d.sp.length && call('ctx_pick', {id: -1}), // #390 late → release deferral
   switched: () => toast(d.text, 'warn', 0, true, () => toProj(d.pid)), // #398 auto relay switch
-  paused: () => { const t = new Date(d.until * 1000), at = `${t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, ${t.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})}`; // Rust has no local time: the page writes it
+  paused: () => { PAUSED[d.pid] = d.until; const t = new Date(d.until * 1000), at = `${t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, ${t.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})}`; // Rust has no local time: the page writes it
     const msg = `${d.relay ? `All usage limits of the ${d.relay} group are hit` : 'The usage limits are hit'}: work is paused until ${at}.${P(d.pid)?.cont?.startsWith('auto') ? ' It carries on by itself then.' : ''}`;
     addEntry(d.pid, {kind: 'note', text: msg}); toast(P(d.pid) ? `${P(d.pid).name}: ${msg}` : msg, 'warn', 0, true, P(d.pid) && (() => openProject(d.pid))); },
   janitor: () => toast(`Storage Janitor freed ${mb(d.freed)} (old caches, Claude Code versions, temp files)`, 'ok'),
