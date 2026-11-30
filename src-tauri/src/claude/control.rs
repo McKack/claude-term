@@ -144,7 +144,7 @@ pub(crate) fn rule_hit_works() {
 /// Claude clicking the app could approve its own permission cards.
 pub fn own_repo(st: &Arc<State>, pid: &str) -> bool {
     st.project(pid).is_some_and(|p| std::fs::read_to_string(std::path::Path::new(&p.path).join("src-tauri/tauri.conf.json"))
-        .is_ok_and(|s| s.contains("no.arctim.clauracle")))
+        .is_ok_and(|s| s.contains("\"no.arctim.pubbi\"")))
 }
 
 pub static UI_WAIT: Mutex<Vec<(u64, tokio::sync::oneshot::Sender<String>)>> = Mutex::new(Vec::new());

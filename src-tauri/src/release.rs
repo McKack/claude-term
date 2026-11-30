@@ -216,10 +216,10 @@ pub(crate) fn bundle_id(st: St, pid: String) -> R<serde_json::Value> {
     let seg = |s: &str| s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
     let mut parts = url.trim().trim_end_matches(".git").rsplit(['/', ':']);
     let (name, owner) = (parts.next().map(seg).unwrap_or_default(), parts.next().map(seg).unwrap_or_default());
-    // app name: last part of the current ID (keeps "clauracle" over repo "claude-term") → repo name → folder
+    // app name: last part of the current ID (keeps "pubbi" over repo "claude-term") → repo name → folder
     let name = found.as_ref().and_then(|f| f.1.rsplit('.').next().map(seg)).filter(|s| !s.is_empty())
         .unwrap_or(if name.is_empty() { seg(&root.file_name().unwrap_or_default().to_string_lossy()) } else { name });
-    // #40: website domain (clauracle.arctim.no) wins → reversed (no.arctim.clauracle); a bare domain gets the app name appended
+    // #40: website domain (pubbi.arctim.no) wins → reversed (no.arctim.pubbi); a bare domain gets the app name appended
     let dom: Vec<String> = p.site["domain"].as_str().unwrap_or("").split('.').map(seg).filter(|s| !s.is_empty()).rev().collect();
     let suggest = if dom.len() >= 3 { dom.join(".") } else if dom.len() == 2 { format!("{}.{name}", dom.join(".")) }
         else if owner.is_empty() { format!("com.example.{name}") } else { format!("com.{owner}.{name}") };
