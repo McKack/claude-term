@@ -118,12 +118,24 @@ pub fn head(dir: &str) -> String {
     run("git", &["rev-parse", "HEAD"], Some(dir), &[]).stdout.trim().to_string()
 }
 
-/// #89 smart build: why the changes since `base` (sha; "" = HEAD) deserve build + run, "" = skip.
-pub fn smart_why(dir: &str, base: &str) -> String {
+/// Smart build's starting point: the work as it is now (HEAD plus uncommitted edits, as an unreferenced stash commit) and the time.
+pub fn smart_base(dir: &str) -> (String, u64) {
+    let sha = run("git", &["stash", "create"], Some(dir), &[]).stdout.trim().to_string();
+    (if sha.is_empty() { head(dir) } else { sha }, now() as u64)
+}
+
+/// Why the changes since `base` deserve build + run, "" = skip. `fixed` = the AI said it fixed a bug.
+pub fn smart_why(dir: &str, (base, since): &(String, u64), fixed: bool) -> String {
     let base = if base.is_empty() { "HEAD" } else { base };
-    let stat = run("git", &["diff", "--numstat", base], Some(dir), &[]).stdout;
+    let mut stat = run("git", &["diff", "--numstat", base], Some(dir), &[]).stdout;
     let log = run("git", &["log", "--format=%s", &format!("{base}..HEAD")], Some(dir), &[]).stdout;
-    smart_pick(&stat, &log)
+    // new files not added to git yet: no diff, so by their time
+    for f in run("git", &["ls-files", "-z", "--others", "--exclude-standard"], Some(dir), &[]).stdout.split('\0').filter(|f| !f.is_empty()) {
+        let p = Path::new(dir).join(f);
+        let t = p.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        if t >= *since { stat += &format!("{}\t0\t{f}\n", std::fs::read_to_string(&p).map_or(1, |s| s.lines().count())); }
+    }
+    smart_pick(&stat, &log, fixed)
 }
 
 /// Not code: docs and meta files (smart build skip, #92 stale-build check).
@@ -138,9 +150,9 @@ pub fn code_time(dir: &str) -> u64 {
         l.any(|f| !f.is_empty() && !is_doc(f) && !lock(f)).then_some(t) }).unwrap_or(0)
 }
 
-/// Doc-only → skip; a fix (commit subject words) → build; else ≥30 changed lines or ≥3 code files.
-/// ponytail: heuristic on numstat + subjects; untracked files unseen (Claude commits). Tune thresholds if it nags.
-pub fn smart_pick(numstat: &str, log: &str) -> String {
+/// Doc-only → skip; a fix (the AI said so, or commit subject words) → build; else ≥30 changed lines or ≥3 code files.
+/// ponytail: heuristic on numstat + subjects. Tune thresholds if it nags.
+pub fn smart_pick(numstat: &str, log: &str, fixed: bool) -> String {
     let (mut files, mut lines) = (0u64, 0u64);
     for l in numstat.lines() {
         let c: Vec<&str> = l.split('\t').collect();
@@ -150,7 +162,7 @@ pub fn smart_pick(numstat: &str, log: &str) -> String {
     }
     if files == 0 { return String::new(); }
     let low = log.to_lowercase();
-    if ["fix", "crash", "critical", "broken", "bug", "regression"].iter().any(|w| low.contains(w)) {
+    if fixed || ["fix", "crash", "critical", "broken", "bug", "regression"].iter().any(|w| low.contains(w)) {
         return format!("a fix in {files} code file{}", if files > 1 { "s" } else { "" });
     }
     if lines >= 30 || files >= 3 { format!("{lines} changed lines in {files} code files") } else { String::new() }
@@ -158,11 +170,35 @@ pub fn smart_pick(numstat: &str, log: &str) -> String {
 
 #[test]
 pub(crate) fn smart_pick_works() {
-    assert_eq!(smart_pick("3\t1\tREADME.md\n200\t0\tdocs/a.html\n", "Fix typo"), "");
-    assert_eq!(smart_pick("2\t1\tsrc/a.rs\n", "Tweak label"), "");
-    assert!(!smart_pick("2\t1\tsrc/a.rs\n", "Fix crash on open").is_empty());
-    assert!(!smart_pick("25\t10\tsrc/a.rs\n", "Add thing").is_empty());
-    assert!(!smart_pick("1\t0\ta.rs\n1\t0\tb.rs\n-\t-\tc.png\n", "x").is_empty());
+    assert_eq!(smart_pick("3\t1\tREADME.md\n200\t0\tdocs/a.html\n", "Fix typo", true), "");
+    assert_eq!(smart_pick("2\t1\tsrc/a.rs\n", "Tweak label", false), "");
+    assert!(!smart_pick("2\t1\tsrc/a.rs\n", "", true).is_empty());
+    assert!(!smart_pick("2\t1\tsrc/a.rs\n", "Fix crash on open", false).is_empty());
+    assert!(!smart_pick("25\t10\tsrc/a.rs\n", "Add thing", false).is_empty());
+    assert!(!smart_pick("1\t0\ta.rs\n1\t0\tb.rs\n-\t-\tc.png\n", "x", false).is_empty());
+}
+
+#[test]
+fn smart_base_sees_uncommitted_work() {
+    let d = std::env::temp_dir().join(format!("clsmart{}", new_id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let ds = d.to_string_lossy().to_string();
+    let git = |a: &[&str]| assert!(run("git", a, Some(&ds), &[]).ok, "{a:?}");
+    git(&["init", "-q"]);
+    std::fs::write(d.join("a.rs"), "a\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]);
+    let first = smart_base(&ds);
+    std::fs::write(d.join("a.rs"), "a\n".repeat(50)).unwrap();
+    assert!(!smart_why(&ds, &first, false).is_empty());
+    let built = smart_base(&ds); // built, still uncommitted: nothing new, even after a fix
+    assert_eq!(smart_why(&ds, &built, true), "");
+    std::fs::write(d.join("a.rs"), "a\n".repeat(52)).unwrap();
+    assert_eq!(smart_why(&ds, &built, false), "");
+    assert!(!smart_why(&ds, &built, true).is_empty());
+    std::fs::write(d.join("new.rs"), "n\n".repeat(40)).unwrap();
+    assert!(!smart_why(&ds, &built, false).is_empty());
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// (folder relative to the project, bytes) for each cache folder present and git-ignored.

@@ -116,11 +116,12 @@ fn save_win(app: &AppHandle) {
     let (Some(w), Some(st)) = (app.get_window("main"), app.try_state::<Arc<State>>()) else { return };
     if w.is_minimized().unwrap_or(false) { return; }
     let mode = if w.is_fullscreen().unwrap_or(false) { 2 } else { w.is_maximized().unwrap_or(false) as i32 };
+    let (pos, size, mon) = (w.outer_position(), w.inner_size(), w.current_monitor()); // before the lock: off the main thread these wait for it, and it may wait for the lock
     let mut cfg = st.cfg.lock().unwrap();
-    let r = match (mode, cfg.win, w.outer_position(), w.inner_size()) {
+    let r = match (mode, cfg.win, pos, size) {
         (1 | 2, Some(o), ..) => {
             let mut o = [o[0], o[1], o[2], o[3], mode];
-            if let Ok(Some(m)) = w.current_monitor() {
+            if let Ok(Some(m)) = mon {
                 let (p, s) = (m.position(), m.size());
                 if !in_mon(p.x, p.y, s.width, s.height, o[0], o[1]) {
                     o[2] = o[2].min(s.width as i32 - 80);
@@ -314,7 +315,7 @@ pub fn run() {
         return swap_into(std::path::Path::new(args.get(2).map_or("", String::as_str)));
     }
     store::fix_path();
-    // --debug (or --debug=1): no startup orphan dialog, for scripted checks and screenshots
+    // --debug (or --debug=1): no startup orphan dialog and nothing resumed, for scripted checks and screenshots
     let debug = args.iter().any(|a| a == "--debug" || a == "--debug=1");
     // relaunched: old instance still exiting (≤3s hard exit) → wait ≤10s, else the guard below would hand off to it and quit
     if let Some(old) = args.iter().position(|a| a == "--after").and_then(|i| args.get(i + 1)?.parse::<u32>().ok()) {
@@ -352,10 +353,13 @@ pub fn run() {
                                         asks: Default::default(), plugin_dir }));
             let st = app.state::<Arc<State>>().inner().clone();
             if !debug { *ORPHANS.lock().unwrap() = find_orphans(); } // before resume spawns (track overwrites the file)
-            if let Some(r) = st.cfg.lock().unwrap().win { restore_win(app, r); }
+            let win = st.cfg.lock().unwrap().win;
+            if let Some(r) = win { restore_win(app, r); }
             #[cfg(windows)] if let Some(w) = app.get_webview("main") { ctxm::hook(&w, app.handle().clone()); }
-            claude::resume_interrupted(app.handle(), &st);
-            claude::resume_builds(app.handle(), &st);
+            if !debug { // a check must not start a second AI or build on work the installed app is doing
+                claude::resume_interrupted(app.handle(), &st);
+                claude::resume_builds(app.handle(), &st);
+            }
             // warm the slow lookups so Settings opens instantly: gh accounts, and the catalog on a first run
             let st2 = st.clone();
             // housekeeping: old update download; Storage Janitor now + every JANITOR_EVERY (rules: store::janitor)
@@ -397,7 +401,7 @@ pub fn run() {
             continue_now, set_habits, set_lessons, set_you, dev_save, dev_keys, dev_found, dev_import, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,
             test_notify, os_perms, install, fix_missing, deps, place_of, scan_folder, move_folder, gh_login, gh_logout, gh_info, actions_usage, gh_repos, gh_account, gh_branches, clone_repo, run_step, build_ai, stop_run, stop_build, restart_into, send_mid,
-            env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, shell_open, shell_write, shell_resize, shell_kill, read_image, browsers, open_in_browser, web_view, homepage, reach, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
+            ci_runner, env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, shell_open, shell_write, shell_resize, shell_kill, read_image, browsers, open_in_browser, web_view, homepage, reach, serves, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
         .build(tauri::generate_context!())
         .expect("failed to start Clauracle");
     app.run(|app, e| {

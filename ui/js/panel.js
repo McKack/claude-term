@@ -1,14 +1,12 @@
 // ---- right panel: Plan & Develop | Build | Agents | GitHub | Code | Browser ----
 function toggleRight() { UI.rc = !UI.rc; layout('r'); drawRight(); }
 /* #30 tab dots (tabs + collapsed rail, by data-t): gh = a turn is working (issue/task in progress); build = a build
-   finished OK and Build & Release not opened since (BUILT). SVCDOT = a service step/key still open (from env_list once), for the next-step button */
+   finished OK and Build & Release not opened since (BUILT). SVCDOT = the first service with a step/key still open (svcCheck), for the next-step button */
 const BUILT = {}, SVCDOT = {};
 function tabDots() {
   const p = cur && P(); if (!p) return;
   if (tab === 'build' && !$('right').hidden && !RC()) delete BUILT[cur];
-  if (SVCDOT[cur] === undefined && svcOf(p).length) { SVCDOT[cur] = false; const pid = cur;
-    call('env_list', {pid}).then(files => { if (pid !== cur) return delete SVCDOT[pid];
-      envKeys = {files, have: new Set(files.flatMap(f => f.keys.filter(([, v]) => v).map(([k]) => k)))}; SVCDOT[pid] = svcOf(p).some(id => !svcDone(id)); tabDots(); }).catch(() => {}); }
+  if (SVCDOT[cur] === undefined && svcOf(p).length) svcCheck();
   const dot = {gh: busy[cur] && 'var(--accent)', build: builds[cur]?.busy ? 'var(--accent)' : BUILT[cur] && 'var(--ok)'};
   document.querySelectorAll('#rtabs button[data-t]').forEach(b => { const c = dot[b.dataset.t];
     if (c) { b.dataset.dot = b.dataset.t === 'build' && builds[cur]?.busy ? 'pulse' : ''; b.style.setProperty('--dotc', c); } else delete b.dataset.dot; });
@@ -356,7 +354,38 @@ async function jumpTo(sel) {
     const el = typeof sel === 'function' ? sel() : document.querySelector(sel); if (!el) continue;
     for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
     if (el.tagName === 'DETAILS') el.open = true;
-    el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.classList.remove('jumphl'); void el.offsetWidth; el.classList.add('jumphl'); return;
+    el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.classList.remove('jumphl'); void el.offsetWidth; el.classList.add('jumphl'); setTimeout(() => ptrTo(el.querySelector(':scope > summary, :scope > .sh') || el, true), 350); return;
+  }
+}
+/* A fake cursor that shows the way: glides to a control, presses it, lights up what to use next. Any real click or key ends it.
+   guide([{at: CSS | () => el, click: 1}, {mark: CSS | () => [els]}]). ponytail: `click` is for controls that only open something. */
+let PTR = 0;
+const pwait = ms => new Promise(r => setTimeout(r, ms)), ptrOff = () => document.querySelectorAll('.ptrhl').forEach(e => e.classList.remove('ptrhl'));
+const ptrEnd = () => { PTR++; $('ptr')?.remove(); ptrOff(); };
+['mousedown', 'keydown', 'wheel'].forEach(t => addEventListener(t, e => e.isTrusted && ($('ptr') || document.querySelector('.ptrhl')) && ptrEnd(), true));
+async function ptrTo(el, brief) { // → true when it arrived; brief = a run of its own that leaves by itself
+  if (brief) ptrEnd();
+  const run = PTR, r = el?.getBoundingClientRect(); if (!r?.width) return false;
+  let p = $('ptr');
+  if (!p) { p = Object.assign(document.createElement('div'), {id: 'ptr', popover: 'manual', innerHTML: '<svg viewBox="0 0 20 24"><path d="M2 1v18l4.6-4.3 3 7 3.1-1.3-3-6.9H16z"/></svg>'}); p.style.transform = `translate(${innerWidth / 2}px, ${innerHeight / 2}px)`; }
+  // in the open dialog, shown again so it is above a menu opened since
+  const home = [...document.querySelectorAll('dialog:modal')].pop() || document.body; if (p.parentNode !== home) home.append(p);
+  if (p.matches(':popover-open')) p.hidePopover(); p.showPopover(); void p.offsetWidth;
+  p.style.transform = `translate(${r.x + Math.min(r.width / 2, 120)}px, ${r.y + Math.min(r.height / 2, 24)}px)`;
+  await pwait(750); if (run !== PTR) return false;
+  if (brief) setTimeout(() => run === PTR && ptrEnd(), 2000);
+  return true;
+}
+async function guide(steps) {
+  ptrEnd(); const run = PTR;
+  for (const s of steps) {
+    const find = () => { const f = s.at || s.mark, v = typeof f === 'function' ? f() : document.querySelectorAll(f); return (v instanceof Element ? [v] : [...(v || [])]).filter(e => e.isConnected); };
+    let els = []; for (let i = 0; i < 40 && !els.length; i++) { els = find(); if (!els.length) await pwait(100); if (run !== PTR) return; }
+    if (!els.length) return ptrEnd();
+    for (let d = els[0].closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+    els[0].scrollIntoView({block: 'center'}); if (s.mark) els.forEach(e => e.classList.add('ptrhl')); else els[0].closest('.sec')?.classList.add('ptrhl');
+    await pwait(150); if (!await ptrTo(els[0])) return;
+    if (s.click) { $('ptr').classList.add('press'); await pwait(260); if (run !== PTR) return; $('ptr').classList.remove('press'); ptrOff(); els[0].click(); await pwait(250); }
   }
 }
 // service card in Settings > Projects = n-th section of #svcBox (drawServices renders svcOf order); `.keys` inside = rendered
@@ -387,7 +416,7 @@ const actHtml = () => { const a = ACTU[cur]?.v, c = RELC[cur]?.c; if (!S.ci_buil
     : a.scope ? `<p class="hint">Seeing ${a.org ? `${esc(a.owner)}'s` : 'your'} Actions minutes needs ${a.org ? 'org admin rights and ' : ''}the GitHub <b>user</b> permission. Sign in again as <b>${esc(P().gh)}</b> to add it.</p>
         <button class="btn" onclick="actScope()">${icon('gh')}Grant usage access</button> <span id="ghMsg" class="dim" style="font-size:var(--fs)"></span>`
     : (u => { const inc = ACTINC[a.plan]; return `<p style="margin:0 0 4px;font-size:var(--fs)"><b>${Math.round(u.min).toLocaleString()}</b> min this month${inc ? ` | ${inc.toLocaleString()} included (${esc(a.plan)})` : ''}${u.net > 0 ? ` | <b>billed $${u.net.toFixed(2)}</b>` : ''}</p>`
-        + (Object.keys(u.sku).length ? `<small class="dim">${Object.entries(u.sku).map(([k, m]) => `${esc(k)} ${Math.round(m)}`).join(' | ')} | macOS counts 10×, Windows 2×</small>` : ''); })(a.u);
+        + (Object.keys(u.sku).length ? `<small class="dim">${Object.entries(u.sku).map(([k, m]) => `${esc(k)} ${Math.round(m)}`).join(' | ')} | per minute: Linux $0.006, Windows $0.010, macOS $0.062</small>` : ''); })(a.u);
   return fold('p-actions', 'GitHub Actions', (lim ? `<p class="err" style="margin:0 0 6px;font-size:var(--fs)">${icon('info')} Limit reached: ${esc(c.ci.why)}${c.ci.bill ? ' | ' + link('Fix billing', c.ci.bill) : ''}</p>` : '') + body
     + (bill ? `<div style="margin-top:6px;font-size:var(--fs)">${link('Usage', bill + '/usage')} | ${link('Spending limit', bill + '/budgets')}</div>` : ''), lim ? 1 : 0,
     lim ? '<span class="pill err">limit</span>' : '');
@@ -441,7 +470,7 @@ function thenMenu(el, w) { // w: 'm' = Settings project (mp), else the open proj
   const p = w === 'm' ? P(mp) : P(), {b, t} = aft(p.build.after);
   const put = (b, t) => { const v = !b ? '' : b === 'smart' && !t ? 'smart_build' : b + (t ? '_' + t : '');
     w === 'm' ? setBuild('after', v) : setP({build: {...P().build, after: v}}).then(() => drawRight()); };
-  menuAt(el, [{label: 'Do nothing', hint: 'after each task', check: !b, run: () => put('', '')}, '-', {title: '1 | Build'}, ...[['build', 'Build', 'every task'], ['smart', 'Smart build', 'only on big changes / fixes']].map(([k, l, h]) => ({label: l, hint: h, check: b === k, run: () => put(b === k ? '' : k, t)})),
+  menuAt(el, [{label: 'Do nothing', hint: 'after each task', check: !b, run: () => put('', '')}, '-', {title: '1 | Build'}, ...[['build', 'Build', 'every task'], ['smart', 'Smart build', 'after a bug fix or many changes']].map(([k, l, h]) => ({label: l, hint: h, check: b === k, run: () => put(b === k ? '' : k, t)})),
     {and: 'and'}, ...Object.entries(THEN).map(([k, l]) => ({label: l, check: t === k, run: () => put(b || 'build', t === k ? '' : k)}))]);
 }
 const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Clauracle finishes a task' + (p.path && /claude-term|clauracle/i.test(p.path) ? '. Clauracle itself: a good build restarts into it' : ''))}${thenBtn(p).replace('"selbtn"', '"selbtn qw"')}`; // #192 under the NEXT list, styled as its label

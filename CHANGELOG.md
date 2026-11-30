@@ -3,6 +3,21 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Fixed the terminal window that came with Clauracle after it restarted into its own new build, and several causes of the window freezing (one for good: handing a task to an account name that doesn't exist).
+- AIs: only the ones switched on for a project, and only within the group, take over from each other. Models on this computer come last. An OpenCode account has a Lowest score (75): a project only moves on to models with at least that score, agents use the lower ones first.
+- Settings > Build & Release: Cloud building. Besides GitHub, projects can build on Blacksmith, Namespace, Depot, WarpBuild, Avrea or Ubicloud; picking one changes the computers named in the project's workflow.
+- A cursor shows the way: links into Settings point at the spot, and adding an account opens the menu and lights up what fits.
+- No "Queue is empty" notice at startup, only when the last task is finished. Clicking a notification, in the app or on the Windows desktop, opens its project.
+- A local web server that starts (Run, the AI's shell, the Terminal) opens in the Browser tab by itself.
+- Addresses in the chat are links: click opens them in your browser, Alt+click in the Browser tab.
+- Smart build also builds after a bug fix that is small or not committed, counts new files, and no longer rebuilds the same uncommitted changes after every task.
+- Formatted files in the Code tab and the file viewer have room on the left and right.
+- AI switching: at a limit a project only moves to another AI of the same group, never to one in another group or without a group. OpenCode moves to another of its models when one runs out or is unavailable (free to free, a paid one to the others of that key or subscription), best score first, and back when the first has room again.
+- OpenCode's models are listed best score first, with their score.
+- Website service: on DirectAdmin, Deploy site/ uploads the site folder by itself, with no deploy script to write (it also becomes the project's Deploy step). A second address, such as app.example.com for the app, gets its DNS record and GitHub Pages setting from the DNS service. GitHub Pages hosting sets its address and DNS target by itself, and "I do it myself" shows the exact record.
+- A build that crashes on Windows while shutting down (0xC0000005, seen with expo export) is run once more instead of failing.
+- The Finish services button names the service that is still open and goes straight to it, and is refreshed after every turn. Add DNS record and Turn on HTTPS tick themselves once the website address really answers, whoever set it up, so the button no longer gets stuck on them.
+- Website and DNS setup: Add DNS record finds out who hosts the domain's DNS and says what is missing (the account to use, with a button, nameservers that are still elsewhere, a domain that isn't registered). DNS on DirectAdmin is a choice, a new domain can be added to the server, and mail or verification records no longer block the main domain. Clauracle's own checks no longer make your router remember a new address as missing.
 - Services: where keys are missing, Get the keys opens the same step-by-step guide as the account's own setup, at the right step (App Store Connect, Google Play, Steam, Stripe, Vercel, website hosting, DNS). The App Store Connect key is picked up from Downloads as soon as it is there, and Check it works tests it with Apple.
 - Keep .env away from Clauracle now covers AIs that run through OpenCode, and tasks handed to another account: reading, searching or editing the file and shell commands that name it are refused in every permission mode. Project scripts that use the values still run, and .env.example stays readable for OpenCode.
 - Agents: an agent's AI is picked in the same menu as the composer's (search, accounts, cloud and local models), The Manager included, also with its own model on that AI; a pick covers every helper behind its row, and an AI the project hasn't switched on is never used.

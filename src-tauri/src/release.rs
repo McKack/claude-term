@@ -231,6 +231,7 @@ pub(crate) fn bundle_id(st: St, pid: String) -> R<serde_json::Value> {
 #[tauri::command(async)]
 pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
     let p = st.project(&pid).ok_or("no such project")?;
+    let (p, host) = match host.strip_suffix('2') { Some(h) => (site_second(&p)?, h.to_string()), None => (p, host) }; // the same step for the second address
     let envp = std::path::Path::new(&p.path).join(".env");
     let text = std::fs::read_to_string(&envp).unwrap_or_default();
     let get = |k: &str| store::env_parse(&text).into_iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v).ok_or(format!("fill {k} first"));
@@ -241,8 +242,11 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             let env = store::gh_env(&p.gh);
             let a = ["-f", "build_type=workflow"];
             let o = store::run("gh", &[&["api", "-X", "POST", "repos/{owner}/{repo}/pages"], &a[..]].concat(), Some(&p.path), &env);
-            if o.ok { return Ok("on".into()); }
-            let o2 = store::run("gh", &[&["api", "-X", "PUT", "repos/{owner}/{repo}/pages"], &a[..]].concat(), Some(&p.path), &env);
+            let d = p.site["domain"].as_str().unwrap_or("");
+            if o.ok && d.is_empty() { return Ok("on".into()); }
+            let cname = format!("cname={d}"); // Pages built by Actions ignores a CNAME file
+            let b: &[&str] = if d.is_empty() { &[] } else { &["-f", &cname] };
+            let o2 = store::run("gh", &[&["api", "-X", "PUT", "repos/{owner}/{repo}/pages"], &a[..], b].concat(), Some(&p.path), &env);
             if o2.ok { Ok("on".into()) } else { Err(format!("{} {}", o.stderr.trim(), o2.stderr.trim())) }
         }
         "cfpages" => {
@@ -329,8 +333,16 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             Ok("Firebase web config".into())
         }
         // DirectAdmin over its API (Login Key, no SSH) + DNS on Cloudflare, the way arctim.no sites are set up
-        "dasub" => { // subdomain on the server (skipped when it exists) → SITE_PATH
-            let (d, zone) = da_site(&p, &get)?;
+        "dasub" | "dadomain" => { // subdomain on the server (skipped when it exists) → SITE_PATH; dadomain first adds the domain itself (its own button)
+            let (d, zone) = match da_site(&p, &get) {
+                Err(e) if host == "dadomain" && e.contains("isn't under any domain") => {
+                    let d = p.site["domain"].as_str().unwrap_or("").to_string();
+                    let (zone, _) = dns_zone(&d)?.ok_or_else(|| no_dns(&d))?;
+                    da(&get, "CMD_API_DOMAIN", &[("action", "create"), ("domain", &zone), ("ubandwidth", "unlimited"), ("uquota", "unlimited"), ("ssl", "ON"), ("php", "ON")])?;
+                    (d, zone)
+                }
+                r => r?,
+            };
             if d != zone {
                 let sub = &d[..d.len() - zone.len() - 1];
                 if !da_list(&da(&get, &format!("CMD_API_SUBDOMAINS?domain={zone}"), &[])?).iter().any(|s| s == sub) {
@@ -339,45 +351,70 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             } // ponytail: new DirectAdmin layout (own docroot); older subdomains living in <zone>/public_html/<sub> need SITE_PATH edited by hand
             fill("SITE_PATH", &format!("/domains/{d}/public_html"))
         }
-        "cfdns" => { // DNS record on Cloudflare for the website address (#602: any host, or none: the target is typed). DNS only, so the host can get its certificate
+        "cfdns" | "dadns" => { // DNS record for the website address on Cloudflare or DirectAdmin (#602: any host, or none: the target is typed). DNS only, so the host can get its certificate
             let d = p.site["domain"].as_str().filter(|d| !d.is_empty()).ok_or("set the website address first")?.to_string();
-            let (ty, content) = dns_target(p.site["host"].as_str().unwrap_or(""), p.site["target"].as_str().unwrap_or(""), &|| {
-                let host = get("DA_URL")?.split("//").last().unwrap_or("").split([':', '/']).next().unwrap_or("").to_string();
-                Ok(std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 443)).map_err(|e| format!("can't resolve {host}: {e}"))?
-                    .find(|a| a.is_ipv4()).ok_or(format!("{host} has no IPv4 address"))?.ip().to_string())
-            })?;
-            let tok = format!("Bearer {}", get("CLOUDFLARE_API_TOKEN")?);
-            let cf = |m: &str, path: &str, body: Option<Value>| -> R<Value> {
-                let rq = ureq::request(m, &format!("https://api.cloudflare.com/client/v4/{path}")).set("Authorization", &tok);
+            let (ty, content) = site_target(&p, &get)?;
+            let added = format!("{d} → {content}. If you opened the address before, your network can say it doesn't exist for up to 30 minutes");
+            if host == "dadns" {
+                let (d, zone) = da_site(&p, &get)?;
+                let (_, ns) = dns_zone(&zone)?.ok_or_else(|| no_dns(&zone))?;
+                let text = da(&get, &format!("CMD_API_DNS_CONTROL?domain={zone}"), &[])?.to_lowercase();
+                if !ns.iter().any(|n| text.contains(n)) { return Err(dns_elsewhere(&zone, &ns, "DirectAdmin")); }
+                let there = doh(&d, ty)?;
+                if there.contains(&content) { return Ok(format!("{d} → {content} (already there)")); }
+                if !there.is_empty() { return Err(format!("{d} already points to {}: change or delete that record in DirectAdmin first", there.join(", "))); }
+                let name = if d == zone { format!("{d}.") } else { d[..d.len() - zone.len() - 1].to_string() };
+                let value = if ty == "A" { content } else { format!("{content}.") };
+                da(&get, "CMD_API_DNS_CONTROL", &[("action", "add"), ("domain", &zone), ("type", ty), ("name", &name), ("value", &value)])?;
+                return Ok(added);
+            }
+            let tok = get("CLOUDFLARE_API_TOKEN")?;
+            let cf = |tok: &str, m: &str, path: &str, body: Option<Value>| -> R<Value> {
+                let rq = ureq::request(m, &format!("https://api.cloudflare.com/client/v4/{path}")).set("Authorization", &format!("Bearer {tok}"));
                 let rs = match body { Some(b) => rq.set("Content-Type", "application/json").send_string(&b.to_string()), None => rq.call() };
                 // a refused token: say which rights it lacks instead of Cloudflare's JSON
                 rs.map_err(|e| match e { ureq::Error::Status(401 | 403, _) => format!("Cloudflare refused this token for {d}: it needs Zone > DNS > Edit and Zone > Zone > Read on that zone. Edit the token at Cloudflare (or make a new one and update the Cloudflare account), then try again."), e => err(e) })?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
             };
             // the zone = the longest tail of the address that is a zone on this account (app.example.com → example.com)
-            let mut zid = None;
-            for z in dns_zones(&d) {
-                let r = cf("GET", &format!("zones?name={z}"), None).map_err(|e| if e.starts_with("Cloudflare refused") { e } else { format!("Cloudflare: {e} (the token needs Zone › DNS › Edit and Zone › Zone › Read)") })?;
-                if let Some(id) = r["result"][0]["id"].as_str() { zid = Some(id.to_string()); break; }
-            }
-            let zid = zid.ok_or(format!("{d} isn't on this Cloudflare account (or the token can't see it)"))?;
-            let r = cf("GET", &format!("zones/{zid}/dns_records?name={d}"), None)?;
-            if let Some(x) = r["result"].as_array().and_then(|a| a.first()) {
-                if x["type"] == ty && x["content"] == content.as_str() { return Ok(format!("{d} → {content} (already there)")); }
+            let find = |tok: &str| -> R<Option<Value>> {
+                for z in dns_zones(&d) {
+                    let r = cf(tok, "GET", &format!("zones?name={z}"), None).map_err(|e| if e.starts_with("Cloudflare refused") { e } else { format!("Cloudflare: {e} (the token needs Zone › DNS › Edit and Zone › Zone › Read)") })?;
+                    if r["result"][0]["id"].is_string() { return Ok(Some(r["result"][0].clone())); }
+                }
+                Ok(None)
+            };
+            let Some(zone) = find(&tok)? else {
+                let devs: Vec<_> = st.cfg.lock().unwrap().devs.iter().filter(|a| a.kind == "cloudflare").cloned().collect();
+                let has = |id: &str| setup::dev_keys(id.into()).iter().any(|(k, v)| k == "CLOUDFLARE_API_TOKEN" && !v.is_empty() && *v != tok && matches!(find(v), Ok(Some(_))));
+                if let Some(a) = devs.iter().find(|a| has(&a.id)) { return Err(format!("{d} is on your Cloudflare account {}: use that account in this project, then try again", a.name)); }
+                return Err(match dns_zone(&d)? {
+                    None => no_dns(&d),
+                    Some((z, ns)) if ns.iter().all(|n| n.ends_with(".ns.cloudflare.com")) => format!("{z} is on Cloudflare, but not on this project's Cloudflare account (or its token can't see it): add the account that has it"),
+                    Some((z, ns)) => dns_elsewhere(&z, &ns, "Cloudflare"),
+                });
+            };
+            let zid = zone["id"].as_str().unwrap_or("");
+            let r = cf(&tok, "GET", &format!("zones/{zid}/dns_records?name={d}"), None)?;
+            // mail and verification records (MX, TXT) may share the name
+            let old = r["result"].as_array().and_then(|a| a.iter().find(|x| matches!(x["type"].as_str(), Some("A" | "AAAA" | "CNAME"))));
+            if let Some(x) = old.filter(|x| !(x["type"] == ty && x["content"] == content.as_str())) {
                 return Err(format!("{d} already has a {} record to {}: change or delete it in Cloudflare first", x["type"].as_str().unwrap_or("?"), x["content"].as_str().unwrap_or("?")));
             }
-            cf("POST", &format!("zones/{zid}/dns_records"), Some(serde_json::json!({"type": ty, "name": d, "content": content, "ttl": 1, "proxied": false, "comment": "Clauracle website"})))?;
-            Ok(format!("{d} → {content}"))
+            if old.is_none() { cf(&tok, "POST", &format!("zones/{zid}/dns_records"), Some(serde_json::json!({"type": ty, "name": d, "content": content, "ttl": 1, "proxied": false, "comment": "Clauracle website"})))?; }
+            if zone["status"].as_str().is_some_and(|s| s != "active") { // the record only counts once the registrar points at Cloudflare
+                let ns: Vec<&str> = zone["name_servers"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+                return Err(format!("The record is on Cloudflare, but {} doesn't use Cloudflare yet: where the domain was bought, set its nameservers to {}", zone["name"].as_str().unwrap_or(&d), ns.join(" and ")));
+            }
+            Ok(if old.is_some() { format!("{d} → {content} (already there)") } else { added })
         }
+        "dadeploy" => site_upload(&p),
         "dassl" => { // Let's Encrypt for the whole domain, every name that resolves; only once the new name answers
             let (d, zone) = da_site(&p, &get)?;
-            let a = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).build();
-            if a.get(&format!("https://{d}/")).call().map(|_| true).unwrap_or_else(|e| matches!(e, ureq::Error::Status(..))) {
+            let live = |n: &str| doh(n, "A").is_ok_and(|x| !x.is_empty());
+            if !live(&d) { return Err(format!("{d} doesn't answer in DNS yet: do the DNS service's steps, or try again in a few minutes")); }
+            if site_agent().get(&format!("https://{d}/")).call().map(|_| true).unwrap_or_else(|e| matches!(e, ureq::Error::Status(..))) {
                 return Ok(format!("https://{d} (already has a valid certificate)"));
             }
-            // DNS over HTTPS, never the server's resolver: a lookup there before the record exists blocks the name for ~30 min
-            let live = |n: &str| a.get(&format!("https://cloudflare-dns.com/dns-query?name={n}&type=A")).set("Accept", "application/dns-json").call().ok()
-                .and_then(|r| r.into_string().ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["Answer"].as_array().is_some_and(|x| !x.is_empty()));
-            if !live(&d) { return Err(format!("{d} doesn't answer in DNS yet: try again in a few minutes")); }
             let subs = da_list(&da(&get, &format!("CMD_API_SUBDOMAINS?domain={zone}"), &[])?);
             let mut names: Vec<String> = [zone.clone(), format!("www.{zone}")].into_iter().chain(subs.iter().map(|s| format!("{s}.{zone}"))).filter(|n| live(n)).collect();
             if !names.contains(&d) { names.push(d.clone()); }
@@ -392,21 +429,152 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
 }
 
 /// Record the website address needs: (type, content). A typed target wins (IPv4 → A, a name → CNAME); else the host knows it
-/// (DirectAdmin: A to the server, found by `da_ip`; Vercel: its CNAME); else the user has to type it.
-fn dns_target(host: &str, typed: &str, da_ip: &dyn Fn() -> R<String>) -> R<(&'static str, String)> {
+/// (DirectAdmin: A to the server, found by `da_ip`; Vercel and GitHub Pages: their CNAME); else the user has to type it.
+fn dns_target(host: &str, typed: &str, owner: &str, da_ip: &dyn Fn() -> R<String>) -> R<(&'static str, String)> {
     let t = typed.trim().trim_end_matches('.');
     if !t.is_empty() { return Ok(if t.parse::<std::net::Ipv4Addr>().is_ok() { ("A", t.to_string()) } else { ("CNAME", t.to_string()) }); }
     match host {
         "directadmin" => da_ip().map(|ip| ("A", ip)),
         "vercel" => Ok(("CNAME", "cname.vercel-dns.com".into())),
+        "ghpages" if !owner.is_empty() => Ok(("CNAME", format!("{}.github.io", owner.to_lowercase()))),
         _ => Err("type where the address should point (an IP address or a host name) under DNS › Points to".into()),
     }
+}
+
+fn site_target(p: &store::Project, get: &dyn Fn(&str) -> R<String>) -> R<(&'static str, String)> {
+    dns_target(p.site["host"].as_str().unwrap_or(""), p.site["target"].as_str().unwrap_or(""), &p.owner, &|| {
+        let host = get("DA_URL")?.split("//").last().unwrap_or("").split([':', '/']).next().unwrap_or("").to_string();
+        Ok(std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 443)).map_err(|e| format!("can't resolve {host}: {e}"))?
+            .find(|a| a.is_ipv4()).ok_or(format!("{host} has no IPv4 address"))?.ip().to_string())
+    })
+}
+
+/// The project with its second address (the app beside the website) as the address: on this repository's GitHub Pages
+/// unless a target is typed.
+fn site_second(p: &store::Project) -> R<store::Project> {
+    let s = |k: &str| p.site[k].as_str().unwrap_or("");
+    if s("domain2").is_empty() { return Err("no second address".into()); }
+    if s("target2").is_empty() && s("host") == "ghpages" { return Err("GitHub Pages holds one address, and the website has it: type where the second one points".into()); }
+    let host = if s("target2").is_empty() { "ghpages" } else { "" };
+    Ok(store::Project { site: serde_json::json!({"domain": s("domain2"), "host": host, "target": s("target2")}), ..p.clone() })
+}
+
+fn site_env(p: &store::Project) -> impl Fn(&str) -> R<String> {
+    let env = store::env_parse(&std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
+    move |k| env.iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v.clone()).ok_or(format!("fill {k} first"))
+}
+
+/// What is already in place, whoever set it up. up = [DNS record, HTTPS] of the website address, then of the second one;
+/// to = the record each of them needs, where that is known.
+#[tauri::command(async)]
+pub(crate) fn site_live(st: St, pid: String) -> R<Value> {
+    let p = st.project(&pid).ok_or("no such project")?;
+    let get = site_env(&p);
+    let one = |p: &store::Project| -> R<(bool, bool, Option<String>)> {
+        let d = p.site["domain"].as_str().filter(|d| !d.is_empty()).ok_or("no website address")?;
+        let https = || site_agent().get(&format!("https://{d}/")).call().map(|_| true).unwrap_or_else(|e| matches!(e, ureq::Error::Status(..)));
+        match site_target(p, &get) {
+            Ok((ty, to)) => { let dns = doh(d, ty)?.contains(&to.to_lowercase()); Ok((dns, dns && https(), Some(format!("{ty} {to}")))) }
+            Err(_) => { let up = !doh(d, "A")?.is_empty() && https(); Ok((up, up, None)) } // where it should point isn't known: a working site counts
+        }
+    };
+    let a = one(&p)?;
+    let b = site_second(&p).and_then(|p| one(&p)).unwrap_or_default();
+    Ok(serde_json::json!({"up": [a.0, a.1, b.0, b.1], "to": [a.2, b.2]}))
+}
+
+/// Deploy step value that means: Clauracle uploads site/ itself, no script in the project.
+pub(crate) const SITE_STEP: &str = "clauracle:site";
+
+/// site/ → SITE_PATH through the DirectAdmin file manager: each folder, parents first, in batches.
+pub(crate) fn site_upload(p: &store::Project) -> R<String> {
+    let (get, root) = (site_env(p), std::path::Path::new(&p.path).join("site"));
+    let base = get("SITE_PATH")?.trim_end_matches('/').to_string();
+    if !root.join("index.html").is_file() { return Err("there is no site/index.html in this project yet: make the website first".into()); }
+    let mut todo = vec![(root, base)];
+    let mut sent = 0;
+    while let Some((dir, dest)) = todo.pop() {
+        let mut files = vec![];
+        for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let e = e.map_err(|e| e.to_string())?;
+            let (name, t) = (e.file_name().to_string_lossy().into_owned(), e.file_type().map_err(|e| e.to_string())?);
+            if name.starts_with('.') && !matches!(name.as_str(), ".htaccess" | ".well-known") { continue; } // secrets and editor files stay here
+            if name.contains(['"', '\r', '\n']) { return Err(format!("can't upload a file named {name}")); }
+            if t.is_dir() {
+                let _ = da(&get, "CMD_API_FILE_MANAGER", &[("action", "folder"), ("path", &dest), ("name", &name)]); // one that exists answers with an error
+                todo.push((e.path(), format!("{dest}/{name}")));
+            } else if t.is_file() { files.push((name, e.path())); }
+        }
+        files.sort();
+        for part in files.chunks(10) {
+            let line = format!("clauracle{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+            let mut body = vec![];
+            for (k, v) in [("action", "upload"), ("overwrite", "yes"), ("path", dest.as_str())] {
+                body.extend(format!("--{line}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").bytes());
+            }
+            for (i, (name, f)) in part.iter().enumerate() {
+                body.extend(format!("--{line}\r\nContent-Disposition: form-data; name=\"file{}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n", i + 1).bytes());
+                body.extend(std::fs::read(f).map_err(|e| format!("{name}: {e}"))?);
+                body.extend(b"\r\n");
+            }
+            body.extend(format!("--{line}--\r\n").bytes());
+            let t = da_send(&get, "POST", "CMD_API_FILE_MANAGER", |r| r.set("Content-Type", &format!("multipart/form-data; boundary={line}")).send_bytes(&body))?;
+            if !t.contains("error=0") { return Err(format!("DirectAdmin didn't take the files for {dest}: {}", t.chars().take(200).collect::<String>())); }
+            sent += part.len();
+        }
+    }
+    Ok(format!("{sent} files from site/"))
 }
 
 /// Candidate zones for an address, longest first (never a bare TLD): a.b.example.com → a.b.example.com, b.example.com, example.com
 fn dns_zones(d: &str) -> Vec<String> {
     let l: Vec<&str> = d.split('.').collect();
-    (0..l.len().saturating_sub(1)).map(|i| l[i..].join(".")).collect()
+    // shortcut: only the common two-part endings (co.uk), a public suffix list when others turn up
+    let sld = |z: &[&str]| z.len() == 2 && z[1].len() == 2 && matches!(z[0], "co" | "com" | "org" | "net" | "gov" | "ac" | "edu");
+    (0..l.len().saturating_sub(1)).filter(|i| !sld(&l[*i..])).map(|i| l[i..].join(".")).collect()
+}
+
+/// Answers of one record type over HTTPS, never the computer's resolver: a lookup there before the record exists
+/// makes the router say "doesn't exist" for up to 30 minutes after it does. Empty = no such record.
+fn doh(name: &str, ty: &str) -> R<Vec<String>> {
+    let t = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).build()
+        .get(&format!("https://cloudflare-dns.com/dns-query?name={name}&type={ty}")).set("Accept", "application/dns-json").call()
+        .map_err(|e| format!("can't look up {name}: {e}"))?.into_string().map_err(|e| e.to_string())?;
+    Ok(doh_parse(&t, ty))
+}
+fn doh_parse(t: &str, ty: &str) -> Vec<String> {
+    let n = match ty { "A" => 1, "NS" => 2, "CNAME" => 5, _ => 28 };
+    let v: Value = serde_json::from_str(t).unwrap_or_default();
+    v["Answer"].as_array().map(|a| a.iter().filter(|x| x["type"] == n).filter_map(|x| x["data"].as_str()).map(|x| x.trim_end_matches('.').to_lowercase()).collect()).unwrap_or_default()
+}
+
+/// The registered domain of an address and the nameservers it uses; None = it has none.
+fn dns_zone(d: &str) -> R<Option<(String, Vec<String>)>> {
+    for z in dns_zones(d) {
+        let ns = doh(&z, "NS")?;
+        if !ns.is_empty() { return Ok(Some((z, ns))); }
+    }
+    Ok(None)
+}
+fn no_dns(d: &str) -> String {
+    format!("{d} has no working domain behind it: {} isn't registered, or its nameservers aren't set up", dns_zones(d).pop().unwrap_or(d.into()))
+}
+fn dns_elsewhere(zone: &str, ns: &[String], at: &str) -> String {
+    let who = if ns.iter().any(|n| n.ends_with(".ns.cloudflare.com")) { "Pick Cloudflare under DNS instead".into() }
+        else { format!("If that is your web hotel, pick DirectAdmin under DNS. Else pick \"I do it myself\" and add the record there, or move the domain's nameservers to {at}") };
+    format!("{zone} gets its DNS from {}, so a record on {at} would not count. {who}", ns.join(" and "))
+}
+
+/// Agent for the project's own website: names are looked up with `doh` (the computer's resolver only if that can't be reached).
+fn site_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).resolver(|addr: &str| -> std::io::Result<Vec<std::net::SocketAddr>> {
+        use std::net::{IpAddr, ToSocketAddrs};
+        let (h, port) = addr.rsplit_once(':').and_then(|(h, p)| Some((h, p.parse::<u16>().ok()?))).unwrap_or((addr, 443));
+        if h.parse::<IpAddr>().is_ok() || !h.contains('.') { return Ok(addr.to_socket_addrs()?.collect()); }
+        let Ok(mut ips) = doh(h, "A") else { return Ok(addr.to_socket_addrs()?.collect()) };
+        if ips.is_empty() { ips = doh(h, "AAAA").unwrap_or_default(); }
+        Ok(ips.iter().filter_map(|x| Some((x.parse::<IpAddr>().ok()?, port).into())).collect())
+    }).build()
 }
 
 /// The website address and the DirectAdmin domain it belongs to (the domain itself or a subdomain of it).
@@ -420,11 +588,14 @@ fn da_site(p: &store::Project, get: &dyn Fn(&str) -> R<String>) -> R<(String, St
 
 /// One DirectAdmin API call with the Login Key: GET without a form, POST with one. Error replies (error=1) → their text.
 fn da(get: &dyn Fn(&str) -> R<String>, cmd: &str, form: &[(&str, &str)]) -> R<String> {
+    if form.is_empty() { da_send(get, "GET", cmd, |r| r.call()) } else { da_send(get, "POST", cmd, |r| r.send_form(form)) }
+}
+fn da_send(get: &dyn Fn(&str) -> R<String>, method: &str, cmd: &str, send: impl FnOnce(ureq::Request) -> Result<ureq::Response, ureq::Error>) -> R<String> {
     let (url, user, key) = (get("DA_URL")?, get("DA_USER")?, get("DA_KEY")?);
     let auth = format!("Basic {}", b64e(format!("{user}:{key}").as_bytes()));
-    let rq = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(90)).build()
-        .request(if form.is_empty() { "GET" } else { "POST" }, &format!("{}/{cmd}", url.trim_end_matches('/'))).set("Authorization", &auth);
-    let t = if form.is_empty() { rq.call() } else { rq.send_form(form) }
+    let rq = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(if method == "GET" { 90 } else { 300 })).build()
+        .request(method, &format!("{}/{cmd}", url.trim_end_matches('/'))).set("Authorization", &auth);
+    let t = send(rq)
         .map_err(|e| match e { ureq::Error::Status(401, _) => "DirectAdmin refused the login: check DA_USER and DA_KEY".into(), e => format!("DirectAdmin: {e}") })?
         .into_string().map_err(|e| e.to_string())?;
     if t.trim_start().starts_with('<') { return Err("DirectAdmin answered with a web page: check DA_URL (address with port, like https://host:2222)".into()); }
@@ -469,12 +640,22 @@ mod da_tests {
     #[test]
     fn dns_targets() {
         let ip = || Ok("1.2.3.4".to_string());
-        assert_eq!(dns_target("directadmin", "", &ip).unwrap(), ("A", "1.2.3.4".into()));
-        assert_eq!(dns_target("directadmin", "9.9.9.9", &ip).unwrap(), ("A", "9.9.9.9".into()), "typed wins");
-        assert_eq!(dns_target("", "me.github.io.", &ip).unwrap(), ("CNAME", "me.github.io".into()));
-        assert_eq!(dns_target("vercel", "", &ip).unwrap().1, "cname.vercel-dns.com");
-        assert!(dns_target("netlify", "", &ip).is_err() && dns_target("", "", &ip).is_err());
+        assert_eq!(dns_target("directadmin", "", "", &ip).unwrap(), ("A", "1.2.3.4".into()));
+        assert_eq!(dns_target("directadmin", "9.9.9.9", "", &ip).unwrap(), ("A", "9.9.9.9".into()), "typed wins");
+        assert_eq!(dns_target("", "me.github.io.", "", &ip).unwrap(), ("CNAME", "me.github.io".into()));
+        assert_eq!(dns_target("vercel", "", "", &ip).unwrap().1, "cname.vercel-dns.com");
+        assert!(dns_target("netlify", "", "", &ip).is_err() && dns_target("", "", "", &ip).is_err() && dns_target("ghpages", "", "", &ip).is_err());
+        assert_eq!(dns_target("ghpages", "", "Me", &ip).unwrap(), ("CNAME", "me.github.io".into()));
         assert_eq!(dns_zones("a.b.example.com"), ["a.b.example.com", "b.example.com", "example.com"]);
+        assert_eq!(dns_zones("app.example.co.uk"), ["app.example.co.uk", "example.co.uk"]);
+        assert_eq!(dns_zones("nrk.no"), ["nrk.no"]);
+        let t = r#"{"Status":0,"Answer":[{"type":5,"data":"Example.com."},{"type":1,"data":"1.2.3.4"}]}"#;
+        assert_eq!(super::doh_parse(t, "A"), ["1.2.3.4"]);
+        assert_eq!(super::doh_parse(t, "CNAME"), ["example.com"]);
+        assert!(super::doh_parse(r#"{"Status":3}"#, "NS").is_empty());
+        let e = |n: &str, at| super::dns_elsewhere("example.com", &[n.to_string()], at);
+        assert!(e("a.ns.cloudflare.com", "DirectAdmin").contains("Pick Cloudflare"));
+        assert!(e("ns1.host.no", "Cloudflare").contains("ns1.host.no") && e("ns1.host.no", "Cloudflare").contains("DirectAdmin"));
     }
     #[test]
     fn da_helpers() {
@@ -485,6 +666,60 @@ mod da_tests {
         assert_eq!(super::b64e(b"user:key"), "dXNlcjprZXk=");
         assert_eq!(super::b64e(b"ab"), "YWI=");
         assert_eq!(super::b64e(b"abc"), "YWJj");
+    }
+
+    #[test]
+    fn second_address() {
+        let p = |v| crate::store::Project { site: v, owner: "Me".into(), ..Default::default() };
+        let of = |v| super::site_second(&p(v)).and_then(|p| super::site_target(&p, &|_| Err("".into())));
+        assert_eq!(of(serde_json::json!({"host": "directadmin", "domain": "a.no", "target": "1.1.1.1", "domain2": "app.a.no"})).unwrap().1, "me.github.io");
+        assert_eq!(of(serde_json::json!({"host": "ghpages", "domain2": "app.a.no", "target2": "2.2.2.2"})).unwrap(), ("A", "2.2.2.2".into()));
+        assert!(of(serde_json::json!({"host": "ghpages", "domain2": "app.a.no"})).is_err(), "Pages holds one address");
+        assert!(of(serde_json::json!({"domain": "a.no"})).is_err());
+    }
+
+    /// Against a stand-in server: which requests go out, parents first, nothing hidden but .htaccess.
+    #[test]
+    fn upload_site() {
+        use std::io::{Read, Write};
+        let dir = std::env::temp_dir().join(format!("clauracle-site-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("site/privacy")).unwrap();
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        for (f, t) in [(".env", format!("DA_URL=http://{}\nDA_USER=u\nDA_KEY=k\nSITE_PATH=/domains/a.no/public_html/\n", l.local_addr().unwrap())),
+            ("site/index.html", "home".into()), ("site/.env", "S=1".into()), ("site/.htaccess", "x".into()), ("site/privacy/index.html", "priv".into())] { std::fs::write(dir.join(f), t).unwrap(); }
+        let h = std::thread::spawn(move || (0..3).map(|_| {
+            let (mut s, _) = l.accept().unwrap();
+            let (mut b, mut buf) = (vec![], [0u8; 4096]);
+            loop {
+                let n = s.read(&mut buf).unwrap(); b.extend(&buf[..n]);
+                let t = String::from_utf8_lossy(&b).into_owned();
+                let len = t.lines().find_map(|x| x.to_lowercase().strip_prefix("content-length: ").map(|x| x.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                if t.find("\r\n\r\n").is_some_and(|i| b.len() >= i + 4 + len) || n == 0 { break; }
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nerror=0").unwrap();
+            String::from_utf8_lossy(&b).into_owned()
+        }).collect::<Vec<_>>());
+        let p = crate::store::Project { path: dir.to_string_lossy().into(), ..Default::default() };
+        let r = super::site_upload(&p).unwrap();
+        let q = h.join().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(r, "3 files from site/");
+        assert!(q[0].contains("action=folder") && q[0].contains("name=privacy"), "{}", q[0]);
+        assert!(q[1].contains("\r\n\r\nhome\r\n") && q[1].contains("filename=\".htaccess\"") && !q[1].contains("S=1"), "{}", q[1]);
+        assert!(q[2].contains("\r\n\r\n/domains/a.no/public_html/privacy\r\n") && q[2].contains("priv"), "{}", q[2]);
+    }
+
+    /// Public lookups only: CLAURACLE_DNS_SITE=<an address that is live>
+    #[test]
+    #[ignore]
+    fn dns_live() {
+        let d = std::env::var("CLAURACLE_DNS_SITE").unwrap();
+        let (zone, ns) = super::dns_zone(&d).unwrap().unwrap();
+        println!("{d}: zone {zone} ns {ns:?} a {:?}", super::doh(&d, "A"));
+        assert!(super::dns_zone("www.clauracle-not-registered-7391.no").unwrap().is_none());
+        let codes = super::site_check(vec![format!("https://{d}/"), format!("https://{d}/privacy"), format!("https://nope-7391.{zone}/")]);
+        println!("{codes:?}");
+        assert_eq!(codes, [200, 200, 0]);
     }
 
     /// Read-only against a real server: CLAURACLE_DA_ENV=<file with DA_URL/DA_USER/DA_KEY> CLAURACLE_DA_SITE=<an address on it>
@@ -513,7 +748,7 @@ pub(crate) fn site_key_install(st: St, pid: String, pw: String, dev: Option<Stri
 /// #40: HTTP status per URL (0 = unreachable); the release check uses it for /privacy + /terms being live.
 #[tauri::command(async)]
 pub(crate) fn site_check(urls: Vec<String>) -> Vec<u16> {
-    let a = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).build();
+    let a = site_agent();
     urls.iter().map(|u| match a.get(u).set("User-Agent", "Clauracle").call() {
         Ok(r) => r.status(), Err(ureq::Error::Status(c, _)) => c, Err(_) => 0 }).collect()
 }
@@ -573,7 +808,7 @@ pub(crate) async fn release_check(st: St<'_>, pid: String) -> R<Value> {
         // target platforms the CI workflows build (#27): plain text match on runner/target names. ponytail: no YAML parse
         let wf: String = std::fs::read_dir(root.join(".github/workflows")).into_iter().flatten().flatten()
             .filter_map(|e| std::fs::read_to_string(e.path()).ok()).collect::<Vec<_>>().join("\n").to_lowercase();
-        let ci_os: Vec<&str> = [("windows", "windows-"), ("macos", "macos-"), ("linux", "ubuntu-"), ("ios", "ios"), ("android", "android")]
+        let ci_os: Vec<&str> = [("windows", "windows-"), ("macos", "macos-"), ("linux", "ubuntu-"), ("linux", "ubicloud-"), ("ios", "ios"), ("android", "android")]
             .into_iter().filter(|(_, k)| wf.contains(k)).map(|(t, _)| t).collect();
         // #123: last run; failed → first job annotation as `why` (billing/spending-limit refusals show only there)
         let mut ci = if remote { store::gh_json(&["run", "list", "--limit", "1", "--json", "databaseId,conclusion,status,workflowName,url,headBranch"], &p.gh, Some(&p.path)).get(0).cloned() } else { None };
@@ -740,3 +975,81 @@ pub(crate) fn gh_secrets_set(st: St, pid: String, keys: Vec<String>) -> R<usize>
 }
 
 // ---- code view ----
+
+// ---- cloud building: which provider's computers a project's workflow names ----
+
+/// (id, [Linux, Windows, macOS] labels, "" = not offered: that platform goes to GitHub; only for organizations)
+const RUNNERS: [(&str, [&str; 3], bool); 7] = [
+    ("github", ["ubuntu-latest", "windows-latest", "macos-latest"], false),
+    ("blacksmith", ["blacksmith-2vcpu-ubuntu-2404", "blacksmith-2vcpu-windows-2025", "blacksmith-6vcpu-macos-latest"], true),
+    ("namespace", ["nscloud-ubuntu-24.04-amd64-2x4", "nscloud-windows-2022-amd64-2x4", "nscloud-macos-tahoe-arm64-6x14"], false),
+    ("depot", ["depot-ubuntu-24.04", "depot-windows-2025", "depot-macos-latest"], true),
+    ("warpbuild", ["warp-ubuntu-latest-x64-2x", "warp-windows-2025-x64-4x", "warp-macos-26-arm64-6x"], false),
+    ("avrea", ["avrea-ubuntu-latest", "", ""], true),
+    ("ubicloud", ["ubicloud-standard-2", "", ""], false),
+];
+
+/// The workflow text with its runner labels moved to provider `to` → (text, how many changed). Every mention moves, so a
+/// condition like `matrix.os == 'macos-latest'` still fits. GitHub's odd sizes and architectures (-arm, -large) stay, and
+/// what is on GitHub already keeps its exact version there.
+fn runner_swap(text: &str, to: &[&str; 3]) -> (String, usize) {
+    let known: Vec<(usize, &str)> = RUNNERS.iter().skip(1).flat_map(|r| r.1.iter().copied().enumerate()).filter(|(_, l)| !l.is_empty()).collect();
+    let alt = known.iter().map(|(_, l)| regex::escape(l)).collect::<Vec<_>>().join("|");
+    let re = regex::Regex::new(&format!(r"(^|[^\w.-])({alt}|ubuntu-(?:latest|\d\d\.\d\d)|windows-(?:latest|20\d\d)|macos-(?:latest|\d\d))([\w.-]*)")).unwrap();
+    let mut n = 0;
+    let mut out = text.to_string();
+    for _ in 0..2 { // two labels with one character between them share it
+        out = re.replace_all(&out, |c: &regex::Captures| {
+            let own = known.iter().find(|(_, k)| *k == &c[2]);
+            let os = own.map_or(match &c[2][..1] { "u" => 0, "w" => 1, _ => 2 }, |(i, _)| *i);
+            let new = if to[os].is_empty() { RUNNERS[0].1[os] } else { to[os] };
+            if !c[3].is_empty() || new == &c[2] || own.is_none() && new == RUNNERS[0].1[os] { return c[0].to_string(); }
+            n += 1;
+            format!("{}{new}", &c[1])
+        }).into_owned();
+    }
+    (out, n)
+}
+
+/// The provider of the project's workflow jobs; `to` moves them there (the files change, nothing is committed).
+#[tauri::command(async)]
+pub(crate) fn ci_runner(st: St, pid: String, to: Option<String>) -> R<Value> {
+    let p = st.project(&pid).ok_or("no such project")?;
+    let dir = std::path::Path::new(&p.path).join(".github/workflows");
+    let mut files: Vec<(std::path::PathBuf, String)> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|f| f.extension().is_some_and(|x| x == "yml" || x == "yaml"))
+        .filter_map(|f| std::fs::read_to_string(&f).ok().map(|t| (f, t))).collect();
+    let mut changed = 0;
+    if let Some(to) = to {
+        let r = RUNNERS.iter().find(|r| r.0 == to).ok_or("unknown provider")?;
+        if r.2 { // GitHub says whose repo it is; unreadable → not blocked
+            if let Some((owner, _)) = store::repo_of(&p.path) {
+                if store::gh_json(&["api", &format!("users/{owner}")], &p.gh, None)["type"] == "User" {
+                    return Err(format!("This provider only works in GitHub organizations, and {owner} is a personal account. Move the repo to an organization first (on GitHub: Settings, Transfer ownership)."));
+                }
+            }
+        }
+        for (f, t) in files.iter_mut() {
+            let (new, n) = runner_swap(t, &r.1);
+            if n > 0 { store::write_atomic(f, new.as_bytes()).map_err(|e| e.to_string())?; *t = new; changed += n; }
+        }
+    }
+    let all: String = files.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n");
+    let now = RUNNERS.iter().skip(1).find(|r| r.1.iter().any(|l| !l.is_empty() && all.contains(l))).map_or("github", |r| r.0);
+    Ok(json!({"files": files.len(), "now": now, "changed": changed}))
+}
+
+#[test]
+fn runner_labels_move_and_come_back() {
+    let wf = "os: [windows-latest, macos-latest,ubuntu-22.04]\nif: matrix.os == 'macos-latest'\ntarget: x86_64-pc-windows-msvc\nruns-on: ubuntu-24.04-arm\nname: app-windows-latest\r\n";
+    let of = |id: &str| RUNNERS.iter().find(|r| r.0 == id).unwrap().1;
+    let (b, n) = runner_swap(wf, &of("blacksmith"));
+    assert_eq!(n, 4);
+    assert_eq!(b, "os: [blacksmith-2vcpu-windows-2025, blacksmith-6vcpu-macos-latest,blacksmith-2vcpu-ubuntu-2404]\nif: matrix.os == 'blacksmith-6vcpu-macos-latest'\ntarget: x86_64-pc-windows-msvc\nruns-on: ubuntu-24.04-arm\nname: app-windows-latest\r\n");
+    let (u, _) = runner_swap(&b, &of("ubicloud"));
+    assert!(u.contains("ubicloud-standard-2") && u.contains("[windows-latest, macos-latest,") && !u.contains("blacksmith"), "Linux only: the rest goes to GitHub");
+    let (g, n) = runner_swap(&b, &of("github"));
+    assert!(n == 4 && g.contains("os: [windows-latest, macos-latest,ubuntu-latest]") && !g.contains("blacksmith"), "{g}");
+    assert_eq!(runner_swap(wf, &of("github")), (wf.to_string(), 0), "a pinned version stays");
+    for r in &RUNNERS[1..] { let (t, _) = runner_swap(&runner_swap(wf, &r.1).0, &of("github")); for l in r.1 { assert!(l.is_empty() || !t.contains(l), "{}: {t}", r.0); } }
+}

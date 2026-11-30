@@ -194,7 +194,8 @@ pub(crate) fn tool_list() -> Value {
     json!({"tools": [
         {"name": "ready", "description": "Call as the LAST action of a turn once the task is done (or paused) and \
           the task list and HANDOVER.md are updated. When the turn ends Clauracle clears the context and a fresh session continues \
-          (or waits for the user's Continue).", "inputSchema": {"type": "object", "properties": {}}},
+          (or waits for the user's Continue).", "inputSchema": {"type": "object", "properties": {"fixed": {"type": "boolean",
+          "description": "true if this task fixed a bug in the code (Smart build then builds even a small change)"}}}},
         {"name": "ask", "description": "Queue questions for the user (numbered in a card, options with your \
           recommendation, a note field each). Don't wait: the answers arrive later.", "inputSchema": q},
         {"name": "delegate", "description": "Hand a self-contained task to the AI of another account (any provider: another Claude account, a free \
@@ -262,7 +263,7 @@ pub fn resume_interrupted(app: &AppHandle, st: &Arc<State>) {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             let live = session(&app, &st, &pid);
             if !live.busy.load(SeqCst) && st.project(&pid).is_some_and(|p| p.ready) {
-                tauri::async_runtime::spawn_blocking(move || auto_continue(&app, &st, &pid, &live)); // cont_text runs gh
+                tauri::async_runtime::spawn_blocking(move || auto_continue(&app, &st, &pid, &live, false)); // cont_text runs gh
             }
         });
     }
@@ -331,6 +332,7 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                     let s = store::gh_json(&["issue", "view", &n.to_string(), "--json", "state,stateReason,labels"], &p.gh, Some(&p.path));
                     if let Some(t) = ready_nag(n, &s, store::ask_of(&p.path, n).as_deref()) { return text(&t); }
                 }
+                if m["params"]["arguments"]["fixed"] == true { live.fixed.store(true, SeqCst); }
                 live.armed.store(true, SeqCst);
                 // watchdog: work is done once ready is called; only the closing summary is left. A stalled API reply
                 // (seen: 3+ min, no output) would hold the Working pill forever → interrupt after 30s, the turn ends.
@@ -393,7 +395,7 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 match cont.as_str() {
                     "auto" => {
                         emit(app, "questions", json!({"pid": pid, "questions": st.project(pid).map(|p| p.questions)}));
-                        notify(app, st, &format!("{name}: questions"), &format!("{} question(s) need your answer.", qs.len()));
+                        notify(app, st, pid, &format!("{name}: questions"), &format!("{} question(s) need your answer.", qs.len()));
                         text("Queued and the user was notified. Finish the current task where it doesn't depend on them; the run pauses after this turn (no clear) until they answer.")
                     }
                     "auto_answer" => text("Held until the user is back. Carry on with other tasks."),

@@ -72,16 +72,17 @@ function projAccts(p) {
     + kind('GitHub', [...new Set(SET.gh_users)].map(u => acard('gh', 'GitHub', '@' + u, tog('gh', u), u === p.gh)))
     + (p.gh && mp === cur ? `<div class="btnrow"><button class="btn ghost sm" onclick="collabGo()">${icon('user')}Collaborators…</button></div>` : '' /* #113: lives in the GitHub tab (open project only) */)
     + (GACC === false ? '' : kind('Google', (GACC || []).map(a => acard('google', 'Google', a, tog('gaccount', a), a === p.gaccount))))
-    + kind('Developer &amp; services', (S.devs || []).map(d => acard(DEVK[d.kind]?.ic || 'key', DEVK[d.kind]?.name || d.kind, d.name, `onclick="devPick('${esc(d.id)}')"`, (p.devs || []).includes(d.id))));
+    + kind('Developer &amp; services', (S.devs || []).filter(d => !DEVK[d.kind]?.cloud).map(d => acard(DEVK[d.kind]?.ic || 'key', DEVK[d.kind]?.name || d.kind, d.name, `onclick="devPick('${esc(d.id)}')"`, (p.devs || []).includes(d.id))));
 }
-// the project's AI: every account is a card, click switches it on or off; several on = they take over from each other in the account list's order
+// the project's AI: every account is a card, click switches it on or off; those of one group take over from each other in the account list's order
 // (Rust relay_route). No own set yet = the current account's group. "..." on the running one = model and effort.
 const aiSet = p => { const cur = S.accounts.find(x => x.id === p.account);
   return p.accounts?.length ? p.accounts : !cur ? [] : cur.relay ? S.accounts.filter(x => x.relay === cur.relay).map(x => x.id) : [cur.id]; };
-function aiCards(p) { const set = aiSet(p), on = S.accounts.filter(a => set.includes(a.id));
-  return S.accounts.map(a => { const n = on.indexOf(a) + 1;
+const aiHere = a => a.provider === 'local' || a.provider === 'lmstudio' || a.provider === 'ollama' && !/[-:]cloud$/.test(a.model || ''); // Rust on_this_computer: last in its group
+function aiCards(p) { const set = aiSet(p), all = [...S.accounts].sort((a, b) => aiHere(a) - aiHere(b)), on = all.filter(a => set.includes(a.id));
+  return all.map(a => { const n = on.indexOf(a) + 1, grp = a.relay ? on.filter(x => x.relay === a.relay) : []; // the #n = its turn in its group
     const more = a.id === p.account ? `<span class="ib idmore" title="Model and effort" onclick="event.stopPropagation(); acctMenu(this, P(mp), setM)">${icon('more')}</span>` : '';
-    return acard(prov(a).i, (on.length > 1 && n ? `#${n} ` : '') + prov(a).l + (a.relay ? ' | ' + esc(a.relay) : ''), a.nick, `onclick="aiTog('${esc(a.id)}')"`, n > 0, more); }); }
+    return acard(prov(a).i, (grp.length > 1 && n ? `#${grp.indexOf(a) + 1} ` : '') + prov(a).l + (a.relay ? ' | ' + esc(a.relay) : ''), a.nick, `onclick="aiTog('${esc(a.id)}')"`, n > 0, more); }); }
 function aiTog(id) { const p = P(mp), set = aiSet(p), has = set.includes(id);
   if (has && set.length === 1) return toast('A project needs one AI switched on', 'err');
   const next = S.accounts.map(a => a.id).filter(x => x === id ? !has : set.includes(x));

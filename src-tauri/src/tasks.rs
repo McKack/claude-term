@@ -100,7 +100,7 @@ fn manager_opencode_live() {
     let dir = store::home().to_string_lossy().to_string();
     for (m, want) in [("thanks, that looks great", "remark"), ("the save button in settings does nothing, make it save the form", "task")] {
         let t0 = std::time::Instant::now();
-        let s = answer(&claude::delegate::opencode_once(&acc, "", None, &dir, &manager_prompt(m, true), false, true).unwrap());
+        let s = answer(&claude::delegate::opencode_once(&acc, "", None, &dir, &manager_prompt(m, true), false, true, false).unwrap());
         let (k, rest) = triage(s.trim_matches('`').trim());
         eprintln!("{m:?} -> {k} | {:?} ({:.1}s)", rest.lines().next().unwrap_or(""), t0.elapsed().as_secs_f32());
         assert_eq!(k, want);
@@ -197,7 +197,7 @@ pub(crate) async fn task_do(app: AppHandle, st: St<'_>, pid: String, action: Str
             other.and_then(|a| if is_local(&a) { local_chat(&app2, &pid2, &a, &prompt).ok() }
                 else if store::is_claude(&a) { haiku(&store::Project { account: a.id.clone(), ..p2.clone() }, if a.model.is_empty() { "haiku" } else { &a.model }).ok() }
                 else { tauri::async_runtime::block_on(async { tokio::time::timeout(std::time::Duration::from_secs(45),
-                    claude::delegate::one_shot(&app2, &a, &dir.to_string_lossy(), &p2, &prompt, false)).await }).ok()?.ok().map(|t| answer(&t)).filter(|t| !t.is_empty()) })
+                    claude::delegate::one_shot(&app2, &a, &dir.to_string_lossy(), &p2, &prompt, false, false)).await }).ok()?.ok().map(|t| answer(&t)).filter(|t| !t.is_empty()) })
                 .map_or_else(|| haiku(&p2, &model), Ok)
         }).await.map_err(|e| e.to_string())?;
         claude::emit(&app, "manager", json!({"pid": pid, "doing": null}));

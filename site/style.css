@@ -32,6 +32,7 @@ h1 { font-size: clamp(2.6rem, 8vw, 4rem); line-height: 1.05; letter-spacing: -.0
 h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.02em; margin: 64px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 h3 { font-size: 1.08rem; margin: 28px 0 4px; }
 p { margin: 0 0 16px; }
+.tagline { font-size:1.35em; line-height:1.4; font-weight:600; text-wrap:balance; }
 .lead { font-size: 1.22rem; line-height: 1.5; margin-bottom: 28px; text-wrap: pretty; }
 .dim { color: var(--dim); }
 a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }

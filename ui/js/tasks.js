@@ -64,7 +64,7 @@ const askNext = i => sendNow(cur, {text: NEXT_IDEAS[i][2], atts: []});
 /* #37 done bar's first button = the next dev→release step, from cached state only (no calls): open services →
    Services; no build command → set it up; release checks open → Build & Release; else build */
 function nextStep(p) {
-  if (SVCDOT[cur]) return ['Finish services', 'layers', 'svcOpen()'];
+  if (SVCDOT[cur]) return [`Finish ${SERVICES[SVCDOT[cur]].name}`, 'layers', `svcJump('${SVCDOT[cur]}')`];
   if (!p.build?.build) return ['Set up build', 'hammer', `rightTab('build')`];
   const c = RELC[cur]?.c, left = c && !c.err ? relItems(c, p).filter(x => x.s <= Math.max(SK.indexOf(p.stage), RELTO[cur] ?? 0) && !x.ai && !x.ok && x.id !== 'build').length : 0;
   if (left) return [`Release checks (${left})`, 'rocket', `rightTab('build')`];
@@ -367,7 +367,7 @@ function hlSet() { const p = hlOn(); try { localStorage.codeHl = p ? '0' : '1'; 
 const isMd = f => /\.(md|markdown|mdx)$/i.test(f), fmtKind = f => isMd(f) ? 'md' : /\.json$/i.test(f) ? 'json' : '';
 const fmtOn = f => { const k = fmtKind(f); return !!k && localStorage[k + 'Raw'] !== '1'; }, mdOn = () => fmtOn('.md');
 const fmtFlip = f => { try { localStorage[fmtKind(f) + 'Raw'] = fmtOn(f) ? '1' : '0'; } catch {} };
-const docHtml = (text, file, wrap) => { if (fmtOn(file)) { if (isMd(file)) return `<div class="mdoc" style="padding:2px 4px">${mdDoc(text)}</div>`; try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {} }
+const docHtml = (text, file, wrap) => { if (fmtOn(file)) { if (isMd(file)) return `<div class="mdoc" style="padding:2px 1em">${mdDoc(text)}</div>`; try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {} }
   return codeHtml(text, file.split('.').pop().toLowerCase(), wrap); };
 // #410 --lw = fixed CSS on .code: 4ch digits (≤9999 lines) + 14px pad/margin + 1px border + 15px lint icon ∴ gutter never jumps (lint, formatted toggle, file length)
 const codeHtml = (text, ext, wrap) => { const h = hiCode(text, ext); return `<div class="code${wrap ? ' wrap' : ''}${hlOn() ? '' : ' plain'}"><pre class="sel">${h.map(l => `<div><span>${l}</span></div>`).join('')}</pre></div>`; };
@@ -578,6 +578,26 @@ async function drawWeb() {
   syncWeb();
 }
 function webGo() { const v = $('wurl').value.trim(); webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav = ''; drawWeb(); } // webNav '' → (re)load
+function webOpen(u) { webUrl[cur] = u; webNav = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
+// a local web server that just started (Run, the AI's shell, the Terminal) opens in the Browser tab, once per start
+const SRV = {}, WEBDUE = {}; // pid → {seen, done}; pid → address to show when that project is opened
+const SERVE_RX = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)\b|\b(?:vite|next|nuxt|astro|ng|hugo|jekyll|rails|flask|gatsby|wrangler|netlify|vercel)\s+(?:dev|start|serve|server|run|s|preview)\b|\bvite\s*(?:$|[&;|]|--)|\bhttp\.server\b|\b(?:http-server|live-server|uvicorn|gunicorn|runserver)\b|\bnpx\s+(?:-y\s+)?serve\b|\bphp\s+-S\b|\bdotnet\s+(?:run|watch)\b|\b(?:go|cargo)\s+run\b|\b(?:node|python3?|py|deno|bun)\b[^&;|]*\b(?:server|app|main|index|serve)\.\w+/m;
+const srvUrls = s => [...s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').matchAll(/(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(:\d+)?([^\s<>"'`|)\]},;*]*)/gi)]
+  .filter(m => m[3] || m[1]).map(m => (m[1] || 'http://') + (/^(0|\[)/.test(m[2]) ? 'localhost' : m[2]) + (m[3] || '') + (/^[/?#]/.test(m[4]) ? m[4].replace(/[.:!]+$/, '') : ''));
+const srvPort = c => (c.match(/(?:\bhttp\.server\s+|\b(?:PORT|port)[= ]|\s-p\s*|\blocalhost:|\b127\.0\.0\.1:)(\d{2,5})\b/) || [])[1];
+const srvStart = pid => { SRV[pid] = {seen: new Set(), done: false}; };
+function srvScan(pid, text) { const s = SRV[pid]; if (!s || s.done || !text) return;
+  for (const u of srvUrls(text)) { if (s.seen.has(u)) continue; s.seen.add(u);
+    call('serves', {url: u}).then(ok => { if (!ok || s.done || SRV[pid] !== s) return; s.done = true; pid === cur ? webOpen(u) : WEBDUE[pid] = u; }).catch(() => {}); } }
+// a shell call of the AI: a server command arms the search; what it prints, requests or says afterwards holds the address
+function srvTool(pid, e) { const c = /^(↳ )?(Bash|PowerShell)\b/.test(e.text || '') && e.detail?.command; if (typeof c !== 'string') return;
+  const url = srvUrls(c).map(u => new URL(u).origin).join(' '); // only the page itself: never repeat a request
+  if (SERVE_RX.test(c)) { srvStart(pid); const p = srvPort(c); srvScan(pid, p ? 'http://localhost:' + p : url); } else srvScan(pid, url); }
+// the Terminal: output comes in pieces, so an address counts once something follows it
+const SHTAIL = {};
+function srvShell(pid, d) { const t = SHTAIL[pid] = ((SHTAIL[pid] || '') + d).slice(-600);
+  if (!/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::/.test(t) || !/local|listen|running|serv|started|ready/i.test(t.replace(/localhost/g, ''))) return;
+  SRV[pid] || srvStart(pid); srvScan(pid, t.slice(0, t.lastIndexOf('\n') + 1)); }
 // native webview follows #web's box; hidden when #web is gone or a dialog/menu is open (a native view covers any HTML)
 // ponytail: 4×/s poll, catches resize/rail/tabs/modals in one place; ResizeObserver+events if lag shows
 let webAt = '', webNav = '';
@@ -614,7 +634,19 @@ async function siteAuto(h, b, svc = 'website') {
   b.disabled = true; b.innerHTML = '<span class="spin"></span>' + b.textContent;
   try { const v = await call('site_auto', {pid: cur, host: h});
     if (h === 'sshkey') { copy(v); toast('Deploy key in .env, public key copied: paste it where the next step says', 'ok'); }
-    else toast(h === 'ghpages' ? 'GitHub Pages on' : 'Filled: ' + v, 'ok');
-    stepSet(svc, SERVICES[svc].steps.findIndex(y => y.h === h)); drawRight(); }
-  catch (e) { const f = fixOf(String(e)); toast(String(e), 'err', f?.url ? [f.label, () => fixGo(f.url)] : undefined); drawServices(); }
+    else toast(h.startsWith('ghpages') ? 'GitHub Pages on' : 'Filled: ' + v, 'ok');
+    stepSet(svc, SERVICES[svc].steps.findIndex(y => y.h === (h === 'dadomain' ? 'dasub' : h))); drawRight(); }
+  catch (e) { const [t, act] = siteFix(String(e), h, b, svc); toast(t, 'err', act); drawServices(); }
+}
+// a failed setup step → what to show and the button that fixes it
+function siteFix(t, h, b, svc) {
+  const pid = cur, of = k => (S.devs || []).filter(d => d.kind === k), key = /^fill (\w+) first/.exec(t)?.[1];
+  const kind = key && h !== 'cfpages' && Object.keys(DEVK).find(k => DEVK[k].keys.includes(key)); // Cloudflare Pages needs another token than DNS
+  if (kind) { const l = of(kind), n = DEVK[kind].name;
+    return [`This project has no ${n} account yet (${key} is missing)`, l.length > 1 ? [`Pick ${n} account`, macPick] : l.length ? [`Use ${l[0].name}`, () => devUseIn(pid, l[0].id)] : [`Add ${n} account`, () => devDlg(kind, '', pid)]]; }
+  const other = of('cloudflare').find(d => t.includes(`on your Cloudflare account ${d.name}:`));
+  if (other) return [t, [`Use ${other.name}`, () => devUseIn(pid, other.id)]];
+  if (/add the account that has it/.test(t)) return [t, ['Add Cloudflare account', () => devDlg('cloudflare', '', pid)]];
+  if (h === 'dasub' && /isn't under any domain/.test(t)) return [t, ['Add the domain there', () => cur === pid && siteAuto('dadomain', b, svc)]];
+  const f = fixOf(t); return [t, f?.url ? [f.label, () => fixGo(f.url)] : undefined];
 }

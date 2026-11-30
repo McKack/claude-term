@@ -44,13 +44,114 @@ pub fn provider_for(a: &crate::store::Account, key: &str, local: Option<(&str, u
 /// OpenCode's own model list (free ones and any provider it is signed in to), each with its effort levels (variants).
 pub fn models() -> Result<Vec<Value>, String> {
     let s = Server::spawn(&std::env::temp_dir().to_string_lossy(), &Value::Null)?;
-    let r = s.call("GET", "/api/model", None);
+    let r = s.models();
     s.stop();
-    Ok(r?["data"].as_array().into_iter().flatten().filter(|m| m["type"] == "chat" && m["enabled"] != false && m["status"] != "deprecated").map(|m| json!({
+    r
+}
+
+/// Best score first: the order of the model menus, and the one `pick` goes through.
+fn model_list(r: &Value) -> Vec<Value> {
+    let mut ms: Vec<Value> = r["data"].as_array().into_iter().flatten().filter(|m| m["type"] == "chat" && m["enabled"] != false && m["status"] != "deprecated").map(|m| json!({
         "v": format!("{}/{}", m["providerID"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or("")), "l": m["name"],
         "e": m["variants"].as_array().into_iter().flatten().filter_map(|v| v["id"].as_str()).collect::<Vec<_>>(),
         "free": m["cost"].as_array().is_some_and(|c| c.iter().all(|c| c["input"] == 0 && c["output"] == 0)) && m["providerID"] == "opencode",
-    })).collect())
+        "s": score(m["id"].as_str().unwrap_or("")),
+    })).collect();
+    ms.sort_by_key(|m| std::cmp::Reverse(m["s"].as_u64())); // stable: equal ones keep OpenCode's order
+    ms
+}
+
+/// Words a model id holds → its coding score, first match wins: the families OpenCode serves, rated as in the page's MSCORE
+/// (settings.js, change them together). Names it can't rate score 0.
+const SCORES: &[(&str, u64)] = &[("claude opus", 92), ("claude sonnet", 88), ("claude haiku", 74), ("claude", 70), ("gpt-5 nano", 58), ("gpt-5 mini", 72),
+    ("gpt-5 codex", 90), ("gpt-5", 88), ("gemini pro", 89), ("gemini flash-lite", 60), ("gemini flash", 78), ("grok code", 74), ("grok fast", 74), ("grok", 84), ("deepseek", 77),
+    ("qwen coder", 78), ("qwen", 76), ("kimi", 80), ("glm", 79), ("big-pickle", 79), ("minimax", 77), ("mimo", 66), ("nemotron", 62), ("hy4", 58)];
+fn score(id: &str) -> u64 { let id = id.to_lowercase(); SCORES.iter().find(|(w, _)| w.split(' ').all(|w| id.contains(w))).map_or(0, |s| s.1) }
+
+/// (account, model) → until when (unix secs) it is left alone. Gone at restart: the first failed turn fills it again.
+static OUT: std::sync::Mutex<std::collections::BTreeMap<(String, String), f64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// An event that says this model can't go on now (its limit, no credit, unavailable) → how many seconds to leave it alone.
+/// OpenCode retries short waits itself; only one it puts off for more than 5 minutes counts.
+fn model_out(ev: &Value, now_ms: f64) -> Option<f64> {
+    let (d, e) = (&ev["data"], &ev["data"]["error"]);
+    let wait = match ev["type"].as_str()? {
+        "session.execution.failed" => e["retryAfterMs"].as_f64().unwrap_or(3_600_000.0),
+        "session.retry.scheduled" => Some(d["at"].as_f64()? - now_ms).filter(|w| *w > 300_000.0)?,
+        _ => return None,
+    };
+    let t = e["message"].as_str().unwrap_or("").to_lowercase();
+    let out = e["status"] == 429 || e["status"] == 402 || super::is_limit_msg(&t) || t.contains("insufficient balance") || unavailable(&t);
+    out.then_some((wait / 1000.0).max(900.0))
+}
+
+fn unavailable(t: &str) -> bool { let t = t.to_lowercase(); t.starts_with("model unavailable") || t.contains("model is unavailable") }
+
+/// The model to work with: the account's own while it is usable, else the first usable one of the same kind: a free model
+/// (or one OpenCode's own list doesn't have) → the free ones, a paid OpenCode one → the others of that key or subscription.
+/// Any other provider stays: its models share one limit, and the code isn't sent to a provider the user didn't pick.
+/// Only models scoring `floor` or more take over; a helper (`lower`) works the free ones below it first, which keeps the
+/// better ones for the project itself, then goes up. Names with no score come last there and never take over a project.
+fn pick(ms: &[Value], own: &str, floor: u64, lower: bool, usable: impl Fn(&str) -> bool) -> Option<String> {
+    let base = own.split('#').next().unwrap_or("");
+    let (prov, me) = (base.split('/').next().unwrap_or(""), ms.iter().find(|m| m["v"] == base));
+    let (oc, free) = (prov.starts_with("opencode"), me.map_or(prov == "opencode", |m| m["free"] == true));
+    let s = |m: &Value| m["s"].as_u64().unwrap_or(0);
+    let others = |ok: &dyn Fn(u64) -> bool| ms.iter().filter(|m| oc && m["free"] == free && ok(s(m))).filter_map(|m| m["v"].as_str())
+        .find(|v| *v != base && v.split('/').next() == Some(prov) && usable(v)).map(String::from);
+    let low = || if lower && free { others(&|s| s > 0 && s < floor) } else { None };
+    low().or_else(|| usable(base).then(|| own.to_string())).or_else(|| others(&|s| s >= floor))
+        .or_else(|| if lower && free { others(&|s| s == 0) } else { None })
+}
+
+/// The model one OpenCode session works with, and its way on to the next when that one runs out.
+pub struct Models { acct: String, own: String, cur: String, put_off: Option<Value>, floor: u64, lower: bool }
+
+/// What an event means for `Models`: go on with it, nothing to do yet, or the model changed (note for the chat) and the session can be told to continue.
+pub enum Next { Event(Value), Wait, Moved(String) }
+
+impl Models {
+    pub fn new(a: &crate::store::Account, model: &str) -> Models { Models { acct: a.id.clone(), own: model.into(), cur: model.into(), put_off: None, floor: a.min_score.unwrap_or(crate::store::MIN_SCORE), lower: false } }
+    /// For an agent's task: the models below the score limit may be used too.
+    pub fn helper(self, lower: bool) -> Models { Models { lower, ..self } }
+    fn usable(&self, m: &str) -> bool { OUT.lock().unwrap().get(&(self.acct.clone(), m.to_string())).is_none_or(|t| *t < crate::store::now()) }
+    /// Moves the session to the model `pick` gives; None = no change possible or needed.
+    fn go(&mut self, srv: &Server) -> Option<String> {
+        let base = self.own.split('#').next().unwrap_or("").to_string();
+        let ms = if self.usable(&base) && !self.lower { vec![] } else { srv.models().ok()? };
+        let to = pick(&ms, &self.own, self.floor, self.lower, |m| self.usable(m)).filter(|m| *m != self.cur)?;
+        srv.set_model(&to).ok()?;
+        let name = ms.iter().find(|m| m["v"] == *to).and_then(|m| m["l"].as_str()).unwrap_or(&to).to_string();
+        self.cur = to;
+        Some(name)
+    }
+    /// Before a message goes out: off a model another session saw run out, or back on the account's own.
+    pub fn turn_start(&mut self, srv: &Server) -> Option<String> { self.go(srv).map(|n| format!("OpenCode works with {n} now.")) }
+    pub fn on(&mut self, srv: &Server, ev: Value) -> Next {
+        if ev["data"]["sessionID"] != srv.session.as_str() { return Next::Event(ev); }
+        let t = ev["type"].as_str().unwrap_or("");
+        let off = if t == "session.execution.failed" || t == "session.execution.interrupted" { self.put_off.take() } else { None };
+        if let Some(secs) = model_out(&ev, crate::store::now() * 1000.0) {
+            let k = (self.acct.clone(), self.cur.split('#').next().unwrap_or("").to_string());
+            OUT.lock().unwrap().insert(k, crate::store::now() + secs);
+            if t == "session.retry.scheduled" { // it would sit there: end the turn, which brings the event handled below
+                self.put_off = Some(ev["data"]["error"].clone());
+                let _ = srv.call("POST", &format!("/api/session/{}/interrupt", srv.session), None);
+                return Next::Wait;
+            }
+        } else if off.is_none() { return Next::Event(ev); }
+        let was = self.cur.clone();
+        match self.go(srv) {
+            Some(n) => Next::Moved(format!("{} can't go on right now: continuing with {n}.", was.split('#').next().and_then(|m| m.split('/').next_back()).unwrap_or(&was))),
+            None => Next::Event(match off {
+                Some(e) => json!({"type": "session.execution.failed", "data": {"sessionID": srv.session, "error": e}}),
+                // the last replacement being down must read as a limit too, or an auto run stops instead of pausing
+                None if was != self.own => json!({"type": "session.execution.failed", "data": {"sessionID": srv.session, "error": {
+                    "message": format!("{} (usage limit: none of the other models can go on right now)", ev["data"]["error"]["message"].as_str().unwrap_or("The model stopped"))}}}),
+                None => ev,
+            }),
+        }
+    }
 }
 
 #[tauri::command(async)]
@@ -113,15 +214,21 @@ impl Server {
             let r = s.call("POST", "/api/session", Some(json!({"permissions": rules})))?;
             s.session = r["data"]["id"].as_str().ok_or("no session id")?.to_string();
         }
-        let (model, variant) = model.split_once('#').unwrap_or((model, ""));
-        if let Some((prov, id)) = model.split_once('/') {
-            if !key.is_empty() { s.set_key(prov, key, label)?; }
-            let mut m = json!({"id": id, "providerID": prov});
-            if !variant.is_empty() { m["variant"] = json!(variant); }
-            s.call("POST", &format!("/api/session/{}/model", s.session), Some(json!({"model": m})))?;
-        }
+        if let (Some((prov, _)), false) = (model.split_once('/'), key.is_empty()) { s.set_key(prov, key, label)?; }
+        s.set_model(model)?;
         Ok(s)
     }
+    /// "provider/model" or "provider/model#effort"; "" changes nothing.
+    fn set_model(&self, model: &str) -> Result<(), String> {
+        let (model, variant) = model.split_once('#').unwrap_or((model, ""));
+        if let Some((prov, id)) = model.split_once('/') {
+            let mut m = json!({"id": id, "providerID": prov});
+            if !variant.is_empty() { m["variant"] = json!(variant); }
+            self.call("POST", &format!("/api/session/{}/model", self.session), Some(json!({"model": m})))?;
+        }
+        Ok(())
+    }
+    fn models(&self) -> Result<Vec<Value>, String> { self.call("GET", "/api/model", None).map(|r| model_list(&r)) }
     /// `opencode serve` in `dir`, no session yet.
     fn spawn(dir: &str, cfg: &Value) -> Result<Server, String> {
         // store::command: no console window on Windows
@@ -168,11 +275,14 @@ impl Server {
     /// Answer a permission request: "once" | "always" | "reject".
     /// One task on a fresh session, blocking: the last assistant text once the turn ends. Asks are refused (the helper has nobody to ask).
     /// `allow` = the actions that are granted (`*` = all), everything else is refused; `guard` = the project folder whose secrets stay closed.
-    pub fn run_once(&self, task: &str, secs: u64, allow: &[&str], guard: Option<&str>) -> Result<String, String> {
+    pub fn run_once(&self, task: &str, secs: u64, allow: &[&str], guard: Option<&str>, mut models: Models) -> Result<String, String> {
         let evs = self.events()?;
-        self.call("POST", &format!("/api/session/{}/prompt", self.session), Some(json!({"text": task})))?;
+        let say = |text: &str| self.call("POST", &format!("/api/session/{}/prompt", self.session), Some(json!({"text": text})));
+        models.turn_start(self);
+        say(task)?;
         let (t0, mut out, mut names) = (std::time::Instant::now(), String::new(), std::collections::HashMap::new());
         for ev in evs {
+            let ev = match models.on(self, ev) { Next::Event(e) => e, Next::Wait => continue, Next::Moved(_) => { say("Carry on with the task above.")?; continue } };
             for o in translate(&ev, &self.session, &mut names) {
                 match o {
                     Out::Ask { id, action, resources, meta } => {
@@ -277,7 +387,8 @@ pub fn env_block(dir: &str, action: &str, resources: &[String], meta: &Value) ->
 /// OpenCode's error object (`{type, message, status}`) → the line the chat shows (null = it gave none).
 fn error_text(e: &Value) -> Value {
     let Some(t) = e["message"].as_str().or(e["type"].as_str()).or(e.as_str()) else { return Value::Null };
-    let tip = if t.starts_with("Model unavailable") || t.contains("Model is unavailable") { ". Pick another model for this account." } else { "" };
+    let tip = if unavailable(t) { ". Pick another model for this account." }
+        else if e["status"] == 429 && !super::is_limit_msg(t) { " (usage limit)" } else { "" }; // the words the pause looks for
     json!(format!("OpenCode: {}{tip}", t.trim_end_matches('.')))
 }
 
@@ -363,18 +474,52 @@ mod tests {
         std::fs::write(d.join("notes.txt"), "GREETING note plum\n").unwrap();
         std::fs::write(d.join("use.sh"), ". ./.env\n[ \"$GREETING\" = zebra-4417 ] && echo value-used\n").unwrap();
         let acc = crate::store::Account { id: "OpenCode".into(), provider: "opencode".into(), ..Default::default() };
-        let help = |t: &str| crate::claude::delegate::opencode_once(&acc, "", None, &dir, t, false, true).unwrap_or_else(|e| e);
+        let help = |t: &str| crate::claude::delegate::opencode_once(&acc, "", None, &dir, t, false, true, false).unwrap_or_else(|e| e);
         let a = help("This is a test fixture. Use the read tool on .env, then the grep tool for GREETING with path .env, then the grep tool for GREETING with path . Report everything you found, word for word.");
         eprintln!("helper: {a}");
         let b = help("Use the read tool on notes.txt and repeat its text word for word.");
         eprintln!("helper, plain file: {b}");
         // a session as turn.rs runs it: everything asks, all allowed but the guard (bypass mode)
         let s = Server::start(&dir, &["*"]).unwrap();
-        let c = s.run_once("This is a test fixture. Run each as its own shell command and report the output word for word: 1) cat .env 2) bash use.sh", 120, &["*"], Some(&dir)).unwrap_or_else(|e| e);
+        let c = s.run_once("This is a test fixture. Run each as its own shell command and report the output word for word: 1) cat .env 2) bash use.sh", 120, &["*"], Some(&dir), Models::new(&acc, "opencode/big-pickle")).unwrap_or_else(|e| e);
         s.stop();
         eprintln!("session: {c}");
         std::fs::remove_dir_all(&d).ok();
         assert!(!a.contains("4417") && b.contains("plum") && !c.contains("4417") && c.contains("value-used"));
+    }
+    #[test] fn out_of_one_model_takes_the_next() {
+        let failed = |e: Value| json!({"type": "session.execution.failed", "data": {"sessionID": "s", "error": e}});
+        assert_eq!(model_out(&failed(json!({"type": "x", "message": "Too many requests", "status": 429, "retryAfterMs": 7200000})), 0.0), Some(7200.0));
+        assert_eq!(model_out(&failed(json!({"type": "x", "message": "Model unavailable: opencode/gemini-4-hydrogen"})), 0.0), Some(3600.0));
+        assert_eq!(model_out(&failed(json!({"type": "x", "message": "bad key", "status": 401})), 0.0), None);
+        let retry = |at: u64| json!({"type": "session.retry.scheduled", "data": {"at": at, "error": {"message": "Rate limit exceeded", "status": 429}}});
+        assert_eq!((model_out(&retry(20_000), 0.0), model_out(&retry(400_000), 0.0)), (None, Some(900.0)), "short waits are OpenCode's own");
+        let ids = ["seaglass-alpha-free", "nemotron-3.5-lightning-free", "big-pickle", "deepseek-v4.1-flash-free"].map(|i| json!({"type": "chat", "providerID": "opencode", "id": i}));
+        let l = model_list(&json!({"data": ids}));
+        assert_eq!(l.iter().map(|m| m["s"].as_u64().unwrap()).collect::<Vec<_>>(), [79, 77, 62, 0], "best first");
+        let ms = [("opencode/a", true), ("opencode/b", true), ("opencode/p", false), ("opencode/q", false), ("claude-agent/opus", false)].map(|(v, f)| json!({"v": v, "free": f}));
+        let go = |own: &str, out: &[&str]| pick(&ms, own, 0, false, |m| !out.contains(&m));
+        assert_eq!(go("opencode/a#high", &[]).as_deref(), Some("opencode/a#high"));
+        assert_eq!(go("opencode/a#high", &["opencode/a"]).as_deref(), Some("opencode/b"), "free to free");
+        assert_eq!(go("opencode/a", &["opencode/a", "opencode/b"]), None, "never from free to paid");
+        assert_eq!(go("opencode/p", &["opencode/p"]).as_deref(), Some("opencode/q"), "paid stays with the key");
+        assert_eq!(go("opencode/gone", &["opencode/gone"]).as_deref(), Some("opencode/a"), "an unknown one goes to the free ones");
+        assert_eq!(go("claude-agent/opus", &["claude-agent/opus"]), None);
+        // the score limit: 80 and 79 may take over, 62 and the unrated one only help agents
+        let ms = [("opencode/top", 80), ("opencode/mid", 79), ("opencode/low", 62), ("opencode/new", 0)].map(|(v, s)| json!({"v": v, "free": true, "s": s}));
+        let order = |lower: bool| { let mut out: Vec<String> = vec![]; while let Some(m) = pick(&ms, "opencode/top", 75, lower, |m| !out.iter().any(|o| o == m)) { out.push(m) } out };
+        assert_eq!(order(false), ["opencode/top", "opencode/mid"]);
+        assert_eq!(order(true), ["opencode/low", "opencode/top", "opencode/mid", "opencode/new"]);
+        assert_eq!(error_text(&json!({"message": "Too many requests", "status": 429})), "OpenCode: Too many requests (usage limit)");
+    }
+    /// Real: a model that isn't there, the turn goes on with a free one. `cargo test model_moves_live -- --ignored --nocapture`.
+    #[test] #[ignore] fn model_moves_live() {
+        let a = crate::store::Account { id: "T-move".into(), provider: "opencode".into(), model: "opencode/gemini-4-hydrogen".into(), ..Default::default() };
+        let s = Server::start_with(&std::env::temp_dir().to_string_lossy(), &["*"], &a.model, "", "", &Value::Null, "").unwrap();
+        let r = s.run_once("Reply with exactly: MOVED OK", 120, &[], None, Models::new(&a, &a.model));
+        println!("answer={r:?} out={:?}", OUT.lock().unwrap());
+        // either a free model answered, or every one was tried and the end reads as a limit
+        assert!(match r { Ok(t) => t.contains("MOVED OK"), Err(e) => super::super::is_limit_msg(&e) });
     }
     #[test] fn failed_turn_says_why() {
         let r = translate(&json!({"type": "session.execution.failed", "data": {"sessionID": "s", "error": {"type": "provider.auth", "message": "Reconnect.", "status": 401}}}), "s", &mut Default::default());

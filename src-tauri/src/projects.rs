@@ -96,11 +96,9 @@ pub(crate) async fn who(st: St<'_>, pid: String) -> R<Value> {
     Ok(json!({"who": w, "differs": differs}))
 }
 
-#[tauri::command]
+#[tauri::command(async)] // ends processes
 pub(crate) fn remove_project(st: St, pid: String) {
-    let mut cfg = st.cfg.lock().unwrap();
-    cfg.projects.retain(|p| p.id != pid);
-    store::save(&cfg);
+    { let mut cfg = st.cfg.lock().unwrap(); cfg.projects.retain(|p| p.id != pid); store::save(&cfg); }
     claude::stop_run(&pid); // its dev server/app kept running until exit
     if let Some(l) = st.live.lock().unwrap().remove(&pid) {
         l.inbox.front(vec![Input::Reconnect]); // its loop sees the project gone and ends
@@ -314,7 +312,8 @@ pub(crate) fn continue_now(app: AppHandle, st: St, pid: String, extra: Option<St
         return;
     }
     // #87: no open task + no user text → no fresh turn (was: old plan "continue" → AI found nothing, stopped)
-    let Some(msg) = claude::cont_text(&p, st.cfg.lock().unwrap().agents_auto).or_else(|| (!p.answers.is_empty()).then(|| claude::CONTINUE_BARE.into())) else {
+    let agents = st.cfg.lock().unwrap().agents_auto; // read first: the lock must not be held while gh runs
+    let Some(msg) = claude::cont_text(&p, agents).or_else(|| (!p.answers.is_empty()).then(|| claude::CONTINUE_BARE.into())) else {
         claude::line(&app, &pid, "note", "No open tasks: nothing to continue. Send a new request to start again.");
         emit(&app, "status", json!({"pid": pid, "busy": false})); // #302 same
         return;

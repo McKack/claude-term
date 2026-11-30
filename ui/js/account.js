@@ -55,18 +55,21 @@ function toastDraw() { const box = $('toasts'); if (!box) return;
   if (!TQ.length) box.hidePopover?.(); }
 function toastOut(t, now) { const i = TQ.indexOf(t); if (i >= 0) TQ.splice(i, 1); clearTimeout(t._timer);
   if (now) t.remove(); else { t.classList.add('out'); setTimeout(() => t.remove(), 260); } toastDraw(); }
-function toast(text, kind = 'info', act, log = true, go) { // act = [label, fn] → button, stays 20s; log false = popup only (ⓘ help); go = fn that opens the toast's source on click
+// where a click on a toast or bell entry leads when it names no place itself: the project it is about (kept over a restart)
+let EVPID = '';
+const toProj = pid => { if (!P(pid)) return Promise.resolve(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); return (pid === cur ? Promise.resolve() : openProject(pid)).then(() => { if (P(pid).questions?.length) showQuestions(pid); }); };
+function toast(text, kind = 'info', act, log = true, go, pid = EVPID || (typeof cur === 'undefined' ? '' : cur)) { // pid = the project it is about. act = [label, fn] → button, stays 20s; log false = popup only (ⓘ help); go = fn that opens the toast's source on click
   // #429 same text = one entry: older copy (list + open popup) replaced, never stacked
   if (log) { const o = NOTES.findIndex(n => n.text === text); if (o >= 0) { if (!NOTES[o].seen) NUNREAD--; NOTES.splice(o, 1); }
-    NOTES.unshift({text, kind, ts: Date.now(), act, go}); NOTES.length = Math.min(NOTES.length, 50); NUNREAD++; notesSave(); try { drawGbar(); } catch {} } /* toast before S loaded */
+    NOTES.unshift({text, kind, ts: Date.now(), act, go, pid}); NOTES.length = Math.min(NOTES.length, 50); NUNREAD++; notesSave(); try { drawGbar(); } catch {} } /* toast before S loaded */
   TQ.filter(x => x._t === text).forEach(x => toastOut(x, 1));
   if (snoozed()) return; /* #402 still logged in the bell list, no popup */
-  const [ic, c] = TOASTK[kind] || TOASTK.info, t = Object.assign(document.createElement('div'), {className: 'toast glass in', _t: text, _ms: act ? 20000 : 8000, title: go ? 'Open' : ''});
+  const [ic, c] = TOASTK[kind] || TOASTK.info, t = Object.assign(document.createElement('div'), {className: 'toast glass in', _t: text, _ms: act ? 20000 : 8000, title: go || pid && pid !== cur ? 'Open' : ''});
   t.innerHTML = `<div class="row" style="gap:10px;align-items:flex-start"><span style="color:${c};flex:none;display:inline-flex;padding-top:1px">${icon(ic)}</span><span class="grow">${esc(text)}</span>${act ? `<button class="btn sm primary">${esc(act[0])}</button>` : ''}</div>`;
   let box = $('toasts'); if (!box) document.body.append(box = Object.assign(document.createElement('div'), {id: 'toasts', popover: 'manual'}));
   box.append(t); TQ.push(t); if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); /* re-show = above any popover opened since */
   requestAnimationFrame(() => requestAnimationFrame(() => t.classList.remove('in'))); toastDraw();
-  t.onclick = () => { toastOut(t); go?.(); };
+  t.onclick = () => { toastOut(t); go ? go() : pid && pid !== cur && toProj(pid); };
   if (act) t.querySelector('button').onclick = e => { e.stopPropagation(); toastOut(t); act[1](); };
 }
 /* #167 missing tool/feature/module in a tool result → install suggestion, pure regex (no AI tokens). → {k, n, f?, pkg?, label} | null
@@ -255,7 +258,7 @@ function gCard(btn, kind) {
       + `${NOTES.length ? act('Clear all', `NOTES = []; notesSave(); drawGbar(); ${close}`, 'ghost') : ''}</div>`
       + (snoozed() ? `<div class="row dim" style="gap:6px;font-size:var(--fs-sm)">${icon('bell-off')}<span class="grow">Snoozed${S.notify.snooze < 9e9 ? ' until ' + new Date(S.notify.snooze * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : ''}: no popups</span></div>` : '') /* #431 own full-width row */
       + (NOTES.map((n, i) => { const [ic, c] = TOASTK[n.kind] || TOASTK.info;
-        return `<div class="row" style="gap:8px;align-items:flex-start;font-size:12px${n.go ? ';cursor:pointer' : ''}"${n.go ? ` onclick="NSNAP[${i}].go(); ${close}"` : ''}><span style="color:${c};flex:none;display:inline-flex">${icon(ic)}</span><span class="grow sel">${esc(n.text)}</span><span class="dim" style="white-space:nowrap">${gago(n.ts)}</span></div>`
+        return `<div class="row" style="gap:8px;align-items:flex-start;font-size:12px${n.go || P(n.pid) ? ';cursor:pointer' : ''}"${n.go || P(n.pid) ? ` onclick="${n.go ? `NSNAP[${i}].go()` : `toProj('${esc(n.pid)}')`}; ${close}"` : ''}><span style="color:${c};flex:none;display:inline-flex">${icon(ic)}</span><span class="grow sel">${esc(n.text)}</span><span class="dim" style="white-space:nowrap">${gago(n.ts)}</span></div>`
           + (n.act ? `<div class="gact">${act(esc(n.act[0]), `NSNAP[${i}].act[1](); ${close}`, 'primary')}</div>` : ''); }).join('') || '<p class="dim">No notifications yet: toasts (builds, limits, errors…) land here.</p>');
     card.style.maxHeight = '60vh'; card.style.overflowY = 'auto';
   } else {

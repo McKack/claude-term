@@ -272,6 +272,7 @@ $('log').addEventListener('scroll', () => { const j = $('jump'), e = atEnd(); if
 // #327 term grid: every block child of .col padded (margin-bottom) to a whole 20px row ∴ next block starts on a row; inline notes skipped (line box = 20px already)
 const LH = 20, gridRO = new ResizeObserver(es => { const t = view !== 'chat'; for (const e of es) { const h = e.borderBoxSize[0].blockSize; e.target.style.marginBottom = t && h ? Math.ceil(h / LH - .01) * LH - h + 'px' : ''; } });
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.classList.contains('col')) [...n.children].forEach(c => gridRO.observe(c)); else if (n.parentElement?.classList.contains('col')) gridRO.observe(n); } }).observe($('log'), {childList: true, subtree: true});
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.isConnected) linkify(n); }).observe($('log'), {childList: true, subtree: true});
 // #327 scroll: native momentum, then settle on a whole row (bottom = stays at the end; ponytail: snaps after scrollend, not mid-fling)
 // #339 scroll = whole rows, no smooth/snap-after: wheel → own row steps (acc keeps touchpad deltas), any other scroll (drag, keys) quantized instantly
 // bottom pad ≡ H − padTop (mod LH) ∴ scrollMax is a whole row too (end = on grid)
@@ -463,7 +464,7 @@ function entry(e) {
   if (view === 'chat' && e.act === 'pdf') { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${icon('pdf')}${esc(e.file.split(/[\\/]/).pop())}</button>`); d.lastElementChild.onclick = () => openPdf(e.file); }
   if (view === 'chat' && e.fix?.label) { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${esc(e.fix.label)}</button>`); d.lastElementChild.onclick = () => fixGo(e.fix.url); }
   if (view === 'chat' && e.kind === 'note' && NOTEACT[e.act]) d.insertAdjacentHTML('beforeend', ` <button class="btn sm" onclick="${NOTEACT[e.act][1]}">${NOTEACT[e.act][0]}</button>`);
-  if (view !== 'chat' && (e.kind === 'out' || e.kind === 'tool')) d.onclick = () => getSelection().isCollapsed && d.classList.toggle('open'); // #312 2-line clamp ⇄ full (selecting text ≠ toggle)
+  if (view !== 'chat' && (e.kind === 'out' || e.kind === 'tool')) d.onclick = ev => getSelection().isCollapsed && !ev.target.closest('a') && d.classList.toggle('open'); // #312 2-line clamp ⇄ full (selecting text ≠ toggle)
   if (view !== 'chat' && e.kind === 'claude' && e.cmd) d.insertAdjacentHTML('beforeend', cmdOpts(e.cmd, e.text)); // the term branch above sets plain text only: /command option buttons were missing
   if (view !== 'chat' && (e.kind === 'user' || e.kind === 'claude')) return ircRow(e, d);
   if (view !== 'chat' || (e.kind !== 'user' && e.kind !== 'claude')) return d;

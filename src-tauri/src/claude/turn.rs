@@ -3,8 +3,8 @@ use super::*;
 
 pub(crate) async fn run(app: AppHandle, st: Arc<State>, pid: String, live: Arc<Live>) {
     if let Some(p) = st.project(&pid) {
-        let head = tauri::async_runtime::spawn_blocking(move || store::head(&p.path)).await.unwrap_or_default();
-        *live.built.lock().unwrap() = head;
+        let base = tauri::async_runtime::spawn_blocking(move || store::smart_base(&p.path)).await.unwrap_or_default();
+        *live.built.lock().unwrap() = base;
     }
     loop {
         if st.project(&pid).is_none() || !st.live.lock().unwrap().get(&pid).is_some_and(|l| Arc::ptr_eq(l, &live)) {
@@ -12,7 +12,8 @@ pub(crate) async fn run(app: AppHandle, st: Arc<State>, pid: String, live: Arc<L
         }
         if let Err(e) = connect_and_serve(&app, &st, &pid, &live).await {
             *live.conn.lock().unwrap() = None;
-            if let Some(o) = live.oc.lock().unwrap().take() { o.stop(); }
+            let oc = live.oc.lock().unwrap().take();
+            if let Some(o) = oc { o.stop(); }
             live.busy.store(false, SeqCst);
             emit(&app, "status", json!({"pid": pid, "busy": false}));
             if e != "reconnect" {
@@ -42,6 +43,7 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
     } else { None };
     let (model, entry) = opencode::provider_for(&acc, &key, local.as_ref().map(|(u, c)| (u.as_str(), *c)))?;
     if entry.is_some() { key.clear(); } // a custom provider carries its key in the config
+    let mut models = opencode::Models::new(&acc, &model);
     let cfg = opencode::config(entry, &mcp.url);
     let resume = p.session.clone().filter(|s| s.starts_with("ses_")).unwrap_or_default(); // `fresh` clears it: only a reconnect resumes
     let srv = Arc::new(tokio::task::spawn_blocking(move || opencode::Server::start_with(&dir, &["*"], &model, &key, &label, &cfg, &resume)).await.map_err(|e| e.to_string())??);
@@ -58,7 +60,8 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
     emit(app, "status", json!({"pid": pid, "busy": false, "connected": true}));
     let mut names = HashMap::new();
     // OpenCode has no system-prompt flag: Clauracle's rules ride in front of the session's first message
-    let mut intro = Some(system_prompt(&store::proj_cfg(&st.cfg.lock().unwrap(), &p), &p).replace("mcp__clauracle__", "clauracle_")).filter(|_| !srv.resumed); // a resumed session has its rules already
+    let pc = store::proj_cfg(&st.cfg.lock().unwrap(), &p);
+    let mut intro = Some(system_prompt(&pc, &p).replace("mcp__clauracle__", "clauracle_")).filter(|_| !srv.resumed); // a resumed session has its rules already
     loop {
         let input = live.inbox.pop().await;
         let back = match &input { Input::Msg(t) => Input::Msg(t.clone()), Input::Rich(b) => Input::Rich(b.clone()), Input::Reconnect => Input::Reconnect };
@@ -70,9 +73,15 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
         live.busy.store(true, SeqCst);
         st.with_project(pid, |p| p.working = true);
         emit(app, "status", json!({"pid": pid, "busy": true, "handover": false}));
+        if let Some(note) = models.turn_start(&srv) { line(app, pid, "note", &note); }
         if let Err(e) = srv.send(content).await { live.inbox.front(vec![back]); return Err(e); } // not taken: first in line for the next try
         loop {
             let ev = evs.recv().await.ok_or("opencode stopped")?;
+            let ev = match models.on(&srv, ev) {
+                opencode::Next::Event(e) => e,
+                opencode::Next::Wait => continue,
+                opencode::Next::Moved(note) => { line(app, pid, "note", &note); srv.send(json!(RESUMED)).await?; continue }
+            };
             let mut done = false;
             for o in opencode::translate(&ev, &srv.session, &mut names) {
                 match o {
@@ -495,9 +504,9 @@ pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live
         let mut restart_self = false; // #170: Clauracle built itself after a task → swap into the new build
         let a = if p.build.after == "smart" { "smart_run" } else { p.build.after.as_str() }.to_string(); // #182 legacy smart = smart+run
         if !was_handover && a.starts_with("smart") {
-            // #89: build + run only when the diff since the last good smart build matters (code, big or a fix)
-            let (dir, base) = (p.path.clone(), live.built.lock().unwrap().clone());
-            let why = tauri::async_runtime::spawn_blocking(move || store::smart_why(&dir, &base)).await.unwrap_or_default();
+            // #89: build + run only when the changes since the last good smart build matter (a fix or a big amount)
+            let (dir, base, fixed) = (p.path.clone(), live.built.lock().unwrap().clone(), live.fixed.load(SeqCst));
+            let why = tauri::async_runtime::spawn_blocking(move || store::smart_why(&dir, &base, fixed)).await.unwrap_or_default();
             smart = !why.is_empty();
             if smart && (p.build.build.is_empty() && p.build.run.is_empty()) {
                 smart = false;
@@ -530,8 +539,9 @@ pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live
             restart_self = good && own;
             if smart && good {
                 let dir = p.path.clone();
-                let head = tauri::async_runtime::spawn_blocking(move || store::head(&dir)).await.unwrap_or_default();
-                *live.built.lock().unwrap() = head;
+                let base = tauri::async_runtime::spawn_blocking(move || store::smart_base(&dir)).await.unwrap_or_default();
+                *live.built.lock().unwrap() = base;
+                live.fixed.store(false, SeqCst);
             }
         }
         let auto = p.cont.starts_with("auto") || (p.cont == "off" && was_handover);
@@ -555,7 +565,7 @@ pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live
             }
             return; // manual: the Continue button takes it from here
         }
-        return auto_continue(app, st, pid, live);
+        return auto_continue(app, st, pid, live, true);
     }
     if live.handing_over.swap(false, SeqCst) {
         line(app, pid, "note", "No handover came back, so the context wasn't cleared.");
@@ -580,7 +590,8 @@ pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live
 }
 
 /// Auto modes: check the limits, switch to a relay account or stop, else start the next session.
-pub(crate) fn auto_continue(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>) {
+/// `worked` = a turn just ended: only then is an empty Queue news (app start and a limit reset find it just as empty).
+pub(crate) fn auto_continue(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, worked: bool) {
     if !limit_route(app, st, pid, live) { return; } // ready stays: resumes at the reset (or Continue)
     let p = st.project(pid).unwrap();
     // #9/#67: ANY open question pauses the run (auto only; auto_answer holds them by design) ∵ a clear while the card
@@ -590,7 +601,8 @@ pub(crate) fn auto_continue(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
         emit(app, "questions", json!({"pid": pid, "questions": p.questions}));
         return; // ready stays: answer_questions → continue_now
     }
-    let msg = cont_text(&p, st.cfg.lock().unwrap().agents_auto); // ponytail: blocking gh call on a runtime worker (~1s, once per session)
+    let agents = st.cfg.lock().unwrap().agents_auto; // read first: the lock must not be held while gh runs (the window waits for it)
+    let msg = cont_text(&p, agents); // ponytail: blocking gh call on a runtime worker (~1s, once per session)
     // gh failing (logged out, token revoked) → generic continue; twice in a row = endless empty sessions burning tokens → pause
     let blind = msg.as_deref().is_some_and(|m| m.starts_with(CONTINUE_ISSUES) && pin_of(m) == 0);
     if live.blind.swap(blind, SeqCst) && blind {
@@ -598,12 +610,16 @@ pub(crate) fn auto_continue(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
         return;
     }
     if msg.is_none() && p.answers.is_empty() {
+        if !worked && p.questions.is_empty() { return; } // ready stays
         // empty Queue = done: no fresh "continue" turn ∵ it would only find nothing and stop (or invent work)
         line(app, pid, "note", "Queue is empty: all done. Send a new request to start again.");
         if !p.questions.is_empty() { // held auto_answer questions → show now, run is over
             emit(app, "questions", json!({"pid": pid, "questions": p.questions}));
         }
-        notify(app, st, &format!("{}: done", p.name), &format!("The Queue is empty. {} question(s) waiting.", p.questions.len()));
+        if worked {
+            let q = match p.questions.len() { 0 => String::new(), n => format!(" {n} question{} waiting.", if n == 1 { "" } else { "s" }) };
+            notify(app, st, pid, &format!("{}: done", p.name), &format!("The last task is finished.{q}"));
+        }
         return; // ready stays: Continue still works if tasks get added
     }
     fresh(app, st, pid, live, Some(msg.unwrap_or_else(|| CONTINUE_BARE.into())));
@@ -655,23 +671,39 @@ pub fn relay_switched(app: &AppHandle, st: &State, pid: &str, from: &str, to: &s
         (a.nick.clone(), b.nick.clone(), b.relay.clone())
     };
     let name = st.project(pid).map(|p| p.name).unwrap_or_default();
-    let g = if relay.is_empty() { String::new() } else { format!(" (group {relay})") }; // a project's own set has no group name
+    let g = format!(" (group {relay})");
     let msg = if window.is_empty() { format!("{t} has room again: switched back from {f}{g}.") }
         else { format!("{f} reached its {} limit: switched to {t}{g}.", label(window)) };
     line(app, pid, "note", &msg);
     emit(app, "project", json!(st.project(pid)));
     emit(app, "switched", json!({"pid": pid, "text": format!("{name}: {msg}")}));
-    notify(app, st, &format!("{name}: account switched"), &msg);
+    notify(app, st, pid, &format!("{name}: account switched"), &msg);
 }
 
-pub fn notify(app: &AppHandle, st: &State, title: &str, body: &str) {
+/// `pid` = the project a click on it opens ("" = only the window).
+pub fn notify(app: &AppHandle, st: &State, pid: &str, title: &str, body: &str) {
     let n = st.cfg.lock().unwrap().notify.clone();
     if (store::now() as u64) < n.snooze {
         return;
     }
     if n.desktop {
-        use tauri_plugin_notification::NotificationExt;
-        let _ = app.notification().builder().title(title).body(body).show();
+        #[cfg(windows)]
+        { // the plugin's own toasts can't be clicked on desktop; ponytail: macOS and Linux still use those, a click there only focuses the app
+            use tauri::Manager;
+            let (a, pid) = (app.clone(), pid.to_string());
+            let dev = std::env::current_exe().is_ok_and(|e| e.components().any(|c| c.as_os_str() == "target")); // not installed: no app id of its own
+            let id = if dev { tauri_winrt_notification::Toast::POWERSHELL_APP_ID.to_string() } else { app.config().identifier.clone() };
+            let _ = tauri_winrt_notification::Toast::new(&id).title(title).text1(body).on_activated(move |_| {
+                if let Some(w) = a.get_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+                if !pid.is_empty() { emit(&a, "goto", json!({"pid": pid})); }
+                Ok(())
+            }).show();
+        }
+        #[cfg(not(windows))]
+        {
+            use tauri_plugin_notification::NotificationExt;
+            let _ = (pid, app.notification().builder().title(title).body(body).show());
+        }
     }
     let (t, b, topic) = (title.to_string(), body.to_string(), n.ntfy);
     std::thread::spawn(move || store::push_phone(&topic, &t, &b));

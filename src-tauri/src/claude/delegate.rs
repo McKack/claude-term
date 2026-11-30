@@ -9,7 +9,8 @@ pub(crate) async fn run(app: &AppHandle, st: &Arc<State>, pid: &str, a: &Value) 
     let (name, task, write) = (a["account"].as_str().unwrap_or(""), a["task"].as_str().unwrap_or("").trim().to_string(), a["write"] == true);
     if task.is_empty() { return "Refused: `task` is empty.".into(); }
     let Some(p) = st.project(pid) else { return "project removed".into() };
-    let acc = match store::account_at(&st.cfg.lock().unwrap(), name) {
+    let acc = store::account_at(&st.cfg.lock().unwrap(), name); // its own statement: a match would hold the lock into the arms, and None locks it again
+    let acc = match acc {
         Some(a) => a,
         None => {
             let list: Vec<String> = st.cfg.lock().unwrap().accounts.iter().map(|a| a.nick.clone()).collect();
@@ -17,7 +18,7 @@ pub(crate) async fn run(app: &AppHandle, st: &Arc<State>, pid: &str, a: &Value) 
         }
     };
     line(app, pid, "note", &format!("Delegated to {}: {}", acc.nick, task.chars().take(80).collect::<String>().replace('\n', " ")));
-    let r = tokio::time::timeout(std::time::Duration::from_secs(SECS + 30), one_shot(app, &acc, &p.path, &p, &task, write)).await
+    let r = tokio::time::timeout(std::time::Duration::from_secs(SECS + 30), one_shot(app, &acc, &p.path, &p, &task, write, !name.contains('#'))).await
         .unwrap_or_else(|_| Err("the helper took too long".into()));
     match r {
         Ok(t) => { line(app, pid, "note", &format!("{} answered ({} characters)", acc.nick, t.chars().count())); t }
@@ -25,7 +26,8 @@ pub(crate) async fn run(app: &AppHandle, st: &Arc<State>, pid: &str, a: &Value) 
     }
 }
 
-pub(crate) async fn one_shot(app: &AppHandle, acc: &store::Account, dir: &str, p: &Project, task: &str, write: bool) -> Result<String, String> {
+/// `lower` = no model was asked for: an OpenCode account's models below its score limit go first (opencode::Models::helper).
+pub(crate) async fn one_shot(app: &AppHandle, acc: &store::Account, dir: &str, p: &Project, task: &str, write: bool, lower: bool) -> Result<String, String> {
     if store::is_claude(acc) {
         let claude = store::which("claude").ok_or("Claude Code isn't installed")?;
         let (model, hide) = (acc.model.clone(), p.hide_env);
@@ -40,7 +42,7 @@ pub(crate) async fn one_shot(app: &AppHandle, acc: &store::Account, dir: &str, p
             .await.map_err(|e| e.to_string())??)
     } else { None };
     let (acc, dir, task, hide) = (acc.clone(), dir.to_string(), task.to_string(), p.hide_env);
-    tokio::task::spawn_blocking(move || opencode_once(&acc, &key, local, &dir, &task, write, hide)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || opencode_once(&acc, &key, local, &dir, &task, write, hide, lower)).await.map_err(|e| e.to_string())?
 }
 
 fn claude_once(claude: &std::path::Path, env: Vec<(String, String)>, dir: &str, task: &str, write: bool, model: &str, hide: bool) -> Result<String, String> {
@@ -55,12 +57,12 @@ fn claude_once(claude: &std::path::Path, env: Vec<(String, String)>, dir: &str, 
 }
 
 /// Blocking: a fresh OpenCode server for this account (no clauracle MCP: a helper doesn't delegate on), one task, then stop.
-pub(crate) fn opencode_once(acc: &store::Account, key: &str, local: Option<(String, u64)>, dir: &str, task: &str, write: bool, hide: bool) -> Result<String, String> {
+pub(crate) fn opencode_once(acc: &store::Account, key: &str, local: Option<(String, u64)>, dir: &str, task: &str, write: bool, hide: bool, lower: bool) -> Result<String, String> {
     let (model, entry) = opencode::provider_for(acc, key, local.as_ref().map(|(u, c)| (u.as_str(), *c)))?;
     let key = if entry.is_some() { "" } else { key };
     let deny: &[&str] = if write { &["*"] } else { &["*", "!edit", "!write", "!patch", "!shell", "!bash", "!subagent"] }; // asks are answered below: read-only helpers get reading, the rest is refused, so nothing runs unasked
     let srv = opencode::Server::start_with(dir, deny, &model, key, &format!("clauracle-{}", acc.id), &opencode::config(entry, ""), "")?;
-    let r = srv.run_once(task, SECS, if write { &[] } else { &["read", "grep", "glob", "list", "webfetch", "websearch"] }, Some(dir).filter(|_| hide));
+    let r = srv.run_once(task, SECS, if write { &[] } else { &["read", "grep", "glob", "list", "webfetch", "websearch"] }, Some(dir).filter(|_| hide), opencode::Models::new(acc, &model).helper(lower));
     srv.stop();
     r
 }
@@ -72,7 +74,7 @@ mod tests {
     #[test] #[ignore] fn delegate_live() {
         let acc = store::Account { id: "OpenCode".into(), nick: "OpenCode (free)".into(), provider: "opencode".into(), ..Default::default() };
         let dir = std::env::temp_dir().to_string_lossy().to_string();
-        let out = opencode_once(&acc, "", None, &dir, "Reply with exactly: DELEGATE OK", false, true).unwrap();
+        let out = opencode_once(&acc, "", None, &dir, "Reply with exactly: DELEGATE OK", false, true, true).unwrap();
         println!("answer={out}");
         assert!(out.to_uppercase().contains("DELEGATE OK"));
     }

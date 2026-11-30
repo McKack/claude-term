@@ -8,7 +8,7 @@ const reloadSettings = p => { SET = null; return openSettings(p); };
 async function openSettings(p) {
   const same = !p || p === page; // re-render of the same tab keeps its scroll
   if (p) page = {gh: 'ai'}[p] || p;
-  if (p === 'gh') setTimeout(() => jumpTo('[data-f=a-gh]')); // #168 alias lands on its section
+  if (p === 'gh') return addAcct(['GitHub']); // #168 alias lands on its section
   if (!$('dlg').open) dlg(`<div style="padding:20px">${skel(30, 'b100', 'b100', 'b100', 70, 'b100', 'b100')}<small class="dim">The first time asks Claude Code which connections it has</small></div>`, 'prefs');
   if (!SET || !AGENTS) [SET, AGENTS] = await Promise.all([call('settings'), call('agents')]);
   else if (same) await refresh(); // after a change: state is a cheap in-process read
@@ -178,13 +178,38 @@ function buildPage() {
   setTimeout(depsFill);
   const p = P(), mac = p && macSigned(p), keys = RELC[cur]?.c?.sign || [],
     go = 'macPick()';
-  return sec('CI', `<div class="box" id="set-ci">${optRow('CI builds', 'Let GitHub Actions build the other platforms (costs Actions minutes).', sw(S.ci_builds, `call('set_ci_builds', {on: this.checked}).then(refresh)`))}</div>`)
+  setTimeout(cloudFill);
+  return sec('Cloud building' + infoI('Builds the platforms this computer can\'t, on a provider\'s computers. All of them run the project\'s GitHub Actions workflow, so the project must be on GitHub; a provider other than GitHub only changes which computers run it.'), `<div class="box" id="set-ci">${cloudHtml()}</div>`)
     + `
     ${fold('g-deps', 'Dependencies (this computer, WSL for Linux)' + infoI('Tools this computer needs to build the platforms your projects pick.'),`<div id="depsBox">${skel(90, 60, 'b100', 'b100', 'b100')}</div>`, 0, `<button class="ib" title="Check again" onclick="DEPSC=null; depsFill()">${icon('loop')}</button>`)}
     ${sec('Mac signing (Apple Developer ID)', `<div class="box">${p ? optRow(esc(p.name), !mac ? 'Not set up: Mac builds stay unsigned' : keys.includes('APPLE_SIGNING_IDENTITY') ? 'Keys in .env: ' + keys.join(', ') : 'Set up | signing keys not in .env yet',
       `<button class="btn sm" onclick="closeDlg(); ${go}">${icon('apple')}${mac ? 'Open' : 'Set up'}</button>`) : empty('Open a project to set up its Mac signing', startProj)}</div>`)}
     ${sec('Network Mac' + infoI('Build, sign and notarize macOS apps on a Mac on your network over SSH.'), macHtml())}`;
 }
+/* Cloud building: providers that run GitHub Actions jobs (DEVK with `cloud`), shown once an account that supports it is added.
+   Which one a project uses is read from and written to its workflow files (Rust ci_runner). */
+const CLOUD = () => Object.entries(DEVK).filter(([, k]) => k.cloud);
+const cloudAdd = () => addAcct([...(ghUsers?.length ? [] : ['GitHub']), ...CLOUD().map(([, k]) => k.name)]);
+const CLOUDR = {};
+function cloudHtml() {
+  const p = P(), r = CLOUDR[cur], own = CLOUD().filter(([id]) => (S.devs || []).some(d => d.kind === id));
+  if (!ghUsers?.length && !own.length) return empty('Add Cloud Building providers in the Accounts tab to enable Cloud Building in this section', `<button class="btn primary big" onclick="cloudAdd()">${icon('cloud')}Add a provider</button>`);
+  const opt = {github: 'GitHub', ...Object.fromEntries(own.map(([id, k]) => [id, k.name]))};
+  if (r?.now && !opt[r.now]) opt[r.now] = DEVK[r.now]?.name || r.now;
+  return optRow('Build in the cloud', 'Lets GitHub Actions build the platforms this computer can\'t. Free for public projects, private ones use your minutes.', sw(S.ci_builds, `call('set_ci_builds', {on: this.checked}).then(refresh)`))
+    + (!p ? '' : optRow(`${esc(p.name)} builds on`, !r ? 'Looking…' : r.err ? esc(r.err) : !r.files ? 'No workflow in this project yet' : own.length ? 'Changes the computers named in its workflow. Commit and push it to take effect.' : 'Add another provider to choose it here',
+      r?.files ? `<select onchange="cloudPick(this)">${options(opt, r.now)}</select>` : r && !r.err ? `<button class="btn sm" onclick="closeDlg(); rightTab('build')">Open Build &amp; Release</button>` : ''))
+    + own.map(([, k]) => optRow(k.name, k.cloud, `<button class="btn sm" data-url="${k.url}">Open</button>`)).join('')
+    + optRow('More providers', 'Blacksmith, Namespace, Depot and others', `<button class="btn sm" onclick="cloudAdd()">${icon('plus')}Add</button>`);
+}
+const cloudDraw = () => { if ($('set-ci')) $('set-ci').innerHTML = cloudHtml(); };
+function cloudFill() { const pid = cur; if (!P() || !ghUsers?.length) return;
+  call('ci_runner', {pid, to: null}).then(r => CLOUDR[pid] = r, e => CLOUDR[pid] = {err: String(e)}).then(cloudDraw); }
+async function cloudPick(s) { const pid = cur, to = s.value; s.disabled = true;
+  try { const r = CLOUDR[pid] = await call('ci_runner', {pid, to}); delete RELC[pid];
+    toast(`${P(pid).name} builds on ${to === 'github' ? 'GitHub' : DEVK[to].name} now: ${r.changed} place${r.changed === 1 ? '' : 's'} changed in its workflow. Commit and push it.`, 'ok'); }
+  catch (e) { toast(String(e), 'err'); }
+  cloudDraw(); }
 /* #147 Network Mac: guided SSH setup (#160 one-click key install). Auth = ssh keys (BatchMode) → nothing secret saved. MACT = last test (kept, no auto re-run). */
 let MACT = null;
 const macIn = (k, ph) => `<input id="mac-${k}" value="${esc(S.mac?.[k] || '')}" placeholder="${ph}" onchange="macSave()" style="width:100%">`;
@@ -349,7 +374,7 @@ async function agModelMenu(b, n, pid = '', ns = [n]) { const v = agHas(agM(pid),
   const oc = la?.provider === 'opencode' ? await ocModels() : [];
   const model = !la ? {hint: TIER[v] || agDefL(n), items: tiers(agDefL(n) + ' (default)', TIER[v] ? v : '', k => save(k))}
     : isC(la) ? {hint: TIER[mo] || (n === 'manager' ? 'Haiku' : 'Default'), items: tiers(n === 'manager' ? 'Haiku (default)' : 'Default', mo, pickM)}
-    : oc.length ? {hint: agModL(mo || la.model || OCDEF), items: oc.map(x => ({check: x.v === (mo || la.model || OCDEF), label: x.l, hint: x.free ? 'free' : x.v.split('/')[0], run: () => pickM(x.v)}))} : null;
+    : oc.length ? {hint: agModL(mo || la.model || OCDEF), items: oc.map(x => ({check: x.v === (mo || la.model || OCDEF), label: x.l, hint: ocHint(x), run: () => pickM(x.v)}))} : null;
   const tail = [...(model ? ['-', {icon: 'sparkle', label: 'Model', ...model}] : []),
     ...(n === 'manager' || la ? [] : [{icon: 'brain', label: 'Effort', hint: EFFORTS[ef], items: Object.entries(EFFORTS).map(([k, l]) => ({label: l, check: ef === k, run: () => save(v, k)}))}]),
     '-', ...(!pid ? [{title: 'Used in projects that have it switched on'}] : $('onb') ? [] : [{icon: 'gear', label: 'Choose this project\'s AIs…', run: () => { openManager(pid); jumpTo('[data-f=p-acct]'); }}])];
@@ -455,7 +480,8 @@ function aiPage() {
         <span></span><small class="dim" style="margin-top:-6px">Auto mode switches account or pauses here; held questions show then.</small>
         <span>Group</span><span class="row"><input class="grow" value="${esc(a.relay)}" placeholder="None (type a new group name)" onchange="acct('${esc(a.id)}', {relay:this.value.trim()})">
           ${RLS.length ? `<button class="ib" title="Pick a group" onclick="relayMenu(this, '${esc(a.id)}')">${icon('chev')}</button>` : ''}</span>
-        ${a.provider === 'opencode' ? `<span>Model</span><span><button class="selbtn" onclick="ocCard(this, '${esc(a.id)}')">${esc(ownModel({account: a.id}))}</button></span>`
+        ${a.provider === 'opencode' ? `<span>Model</span><span><button class="selbtn" onclick="ocCard(this, '${esc(a.id)}')">${esc(ownModel({account: a.id}))}</button></span>
+          <span>Lowest score${infoI('When this model runs out, a project moves on to this account\'s other models with this score or more, best first, then to the next account of its group. Lower ones are only used for agents and helper tasks, which take them first so the better ones last longer.')}</span><span><input type="number" min="0" max="100" value="${a.min_score ?? 75}" style="width:70px" onchange="acct('${esc(a.id)}', {min_score: Math.max(0, Math.min(100, Math.round(+this.value) || 0))})"></span>`
           : a.provider && a.provider !== 'claude' && !prov(a).local ? `<span>Model</span><span><input class="mono" style="width:100%" data-list="am-${esc(a.id.replace(/\W/g, '_'))}" autocomplete="off" value="${esc(a.model || '')}" placeholder="Empty = the provider maps Claude's models" onfocus="acctModels(this, '${esc(a.provider)}')" onchange="acctModel('${esc(a.id)}', '${esc(a.provider)}', this.value.trim())"><datalist id="am-${esc(a.id.replace(/\W/g, '_'))}"></datalist></span>` : ''}
       </div>
       ${cxGroup('a-cx', 'Connections &amp; Skills for new projects', a.id, a)}${cxFold('a-plugin', 'Plugins & mods for new projects', 'plugin', a.id, a)}
@@ -465,11 +491,11 @@ function aiPage() {
     return `<div class="relay"><div class="rh">${r ? `<input class="rname" value="${esc(r)}" title="Rename this group" onchange="relayRename(${i}, this.value)">` : '<b>Not in a group</b>'}
       <small class="dim">${as.length} account${as.length === 1 ? '' : 's'}${r && as.length > 1 ? ', first with room is used' : ''}</small><span class="grow"></span>${r && !as.length ? `<button class="ib" title="Remove this empty group" onclick="relayDrop(${i})">${icon('trash')}</button>` : ''}</div>
       <div class="accts rl" data-r="${r ? i : ''}">${as.map((a, k) => row(a, r && k + 1)).join('')}</div></div>`; }).join('');
-  return acctSteps() + youHtml() + sec('AI Providers' + infoI('Accounts in one group take over from each other when one hits its limit, in their order: the first one with room is used, and a backup hands back as soon as an account above it has room again. Add other providers or a model on this computer to a group to use them as backups.' + (RLS.length ? ' Drag an account by its title to reorder it or move it to another group.' : '')),
+  return acctSteps() + youHtml() + sec('AI Providers' + infoI('Accounts in one group take over from each other when one hits its limit, in their order, never an account of another group and none without a group. An OpenCode account goes through its own models first, models on this computer come last: the first one with room is used, and a backup hands back as soon as an account above it has room again. Add other providers or a model on this computer to a group to use them as backups.' + (RLS.length ? ' Drag an account by its title to reorder it or move it to another group.' : '')),
     list + `<div class="grid2" style="grid-template-columns:120px 1fr">
       <span>Models folder</span><span class="row"><input id="lmDir" class="grow mono" value="${esc(S.local_dir || '')}" onchange="localDir(this.value.trim())"><button class="btn" onclick="localDir()">Choose…</button></span>
       <span></span><small class="dim" style="margin-top:-6px">Downloaded local models and their engine go here (several GB each). Empty = default.</small></div>`, `<button class="btn sm" title="Add group" onclick="relayAdd()">${icon('plus')}Group</button><button class="btn sm" title="Add account" onclick="addAcctDlg()">${icon('plus')}Account</button>`)
-    + devFoundHtml() + `${fold('a-gh', 'All other accounts and services' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam) and shared services (Vercel, Supabase, Stripe, DirectAdmin, Cloudflare). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
+    + devFoundHtml() + `${fold('a-gh', 'All other accounts and services' + infoI('GitHub, Google, developer accounts (Apple, Google Play, Steam), cloud building (Blacksmith, Namespace…) and shared services (Vercel, Supabase, Stripe, DirectAdmin, Cloudflare). Projects pick theirs in the project manager, and one account can serve any number of projects.'),
       `<div class="idcards accts">${otherCards() || empty('No other accounts yet', `<button class="ib" title="Add an account" onclick="otherAdd(this)">${icon('plus')}</button>`)}</div><p id="ghMsg" class="hint"></p>`,
       new Set(ghUsers).size + (GACC || []).length + (S.devs || []).length || '', `<button class="ib" title="Add an account" onclick="event.preventDefault(); otherAdd(this)">${icon('plus')}</button>`, true)}
     ${fold('a-habits', 'How you work' + infoI('What you usually make and where it goes. Decides which accounts onboarding asks for, and pre-fills new projects.'), habitsHtml(), '', '', false)}
@@ -535,6 +561,13 @@ const DEVK = {
   // web hosting over the DirectAdmin API (Login Key); DNS on Cloudflare is its own service (#602)
   directadmin: {name: 'DirectAdmin', ic: 'globe', svc: ['website'], url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_URL', 'DA_USER', 'DA_KEY'], hint: 'Web hosting'},
   cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'},
+  // cloud building: the provider's GitHub App runs the jobs, so there is no key, only where it is switched on. `cloud` = what it offers (Nov 2026)
+  blacksmith: {name: 'Blacksmith', ic: 'cloud', svc: [], url: 'https://app.blacksmith.sh', keys: ['BLACKSMITH_ORG'], hint: '3000 free minutes a month', cloud: '3000 free Linux minutes a month (Windows counts 2x, macOS 20x). Organizations only.'},
+  namespace: {name: 'Namespace', ic: 'cloud', svc: [], url: 'https://cloud.namespace.so/workspace/ghrunners', keys: ['NAMESPACE_ORG'], hint: '30-day trial', cloud: 'Linux, Windows and macOS. Paid after a 30-day trial.'},
+  depot: {name: 'Depot', ic: 'cloud', svc: [], url: 'https://depot.dev/sign-up', keys: ['DEPOT_ORG'], hint: '7-day trial', cloud: 'Linux, Windows and macOS. $20 a month with 2000 minutes, 7-day trial. Organizations only.'},
+  warpbuild: {name: 'WarpBuild', ic: 'cloud', svc: [], url: 'https://app.warpbuild.com', keys: ['WARPBUILD_ORG'], hint: 'Paid per minute', cloud: 'Linux, Windows and macOS, paid per minute.'},
+  avrea: {name: 'Avrea', ic: 'cloud', svc: [], url: 'https://console.avrea.com/', keys: ['AVREA_ORG'], hint: 'Linux, $12 free a month', cloud: 'Linux only: the other platforms stay on GitHub. $12 credit a month. Organizations only.'},
+  ubicloud: {name: 'Ubicloud', ic: 'cloud', svc: [], url: 'https://console.ubicloud.com', keys: ['UBICLOUD_ORG'], hint: 'Linux, $2.50 free a month', cloud: 'Linux only: the other platforms stay on GitHub. $2.50 credit a month, card required.'},
   // a server reached over SSH (cPanel, Plesk, a VPS): Clauracle makes the deploy key and installs it with the password
   ssh: {name: 'SSH server', ic: 'term', svc: ['website'], url: '', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY'], hint: 'Web hosting over SSH'}};
 /* The account dialog walks through these steps: t title, how = where to click and what to copy, url = the page to open,
@@ -561,6 +594,8 @@ const DEVGUIDE = {
   ssh: [{t: 'Your server', how: 'The address and user name from your host\'s welcome email or control panel (cPanel: <b>SSH Access</b>).', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER']},
     {t: 'Deploy key', how: 'Clauracle makes the key and copies the public part: add it in the hosting panel, or install it here with the server password (used once, not saved).',
       x: () => `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button></span><span class="row" style="margin-top:6px"><input id="dkPw" type="password" placeholder="Server password" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`, keys: ['SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY']}]};
+for (const [id, k] of Object.entries(DEVK)) if (k.cloud) DEVGUIDE[id] = [{t: `Switch ${k.name} on for GitHub`, how: `Sign in with GitHub and install ${k.name}'s GitHub App where your projects are. ${k.cloud}`, url: k.url},
+  {t: 'Where it is on', how: 'The GitHub organization (or account) you installed it for.', keys: k.keys}];
 // a step's number turns into a check once all its fields are filled
 const devTick = () => document.querySelectorAll('#dlg2 .stepper > li[data-keys]').forEach((li, i) => { const ks = li.dataset.keys.split(' ').filter(Boolean);
   li.querySelector('.sn').innerHTML = ks.length && ks.every(x => $('dk-' + x)?.value.trim()) ? icon('check') : li.dataset.n; });
@@ -596,7 +631,7 @@ function devCard(d) {
 }
 async function devDlg(kind, id = '', use = '') { // use = project id that takes the account right after Save
   const k = DEVK[kind], d = S.devs.find(x => x.id === id), vals = Object.fromEntries(id ? await call('dev_keys', {id}).catch(() => []) : []);
-  const inp = x => devLong(x) ? `<textarea id="dk-${x}" class="mono" rows="2" style="width:100%">${esc(vals[x] || '')}</textarea>` : `<input id="dk-${x}" class="mono" type="password" value="${esc(vals[x] || '')}">`;
+  const inp = x => devLong(x) ? `<textarea id="dk-${x}" class="mono" rows="2" style="width:100%">${esc(vals[x] || '')}</textarea>` : `<input id="dk-${x}" class="mono" type="${/_ORG$/.test(x) ? 'text' : 'password'}" value="${esc(vals[x] || '')}">`;
   const dl = $('dlg2'), g = DEVGUIDE[kind] || [], rest = k.keys.filter(x => !g.some(s => s.keys?.includes(x)));
   const steps = [...g, ...(rest.length ? [{t: g.length ? 'Other keys' : 'Keys', keys: rest}] : [])];
   dl.innerHTML = `<div class="small-dlg"><h2>${d ? 'Edit' : 'Add'} ${k.name} account${infoI('Saved once on this computer. A project that picks this account in Settings › Projects › Accounts gets these keys in its .env.')}</h2>
@@ -703,7 +738,13 @@ async function devSshInstall() {
 async function devRm(id) { if (await sure('Remove this developer account? Projects keep the keys already in their .env.', 'Remove', 'Cancel', undefined, true)) { await call('dev_remove', {id}); delete DEVKEYS[id]; await refresh(); acctDraw(); } }
 const otherAdd = el => menuAt(el, [{label: 'GitHub', run: () => S.gh ? addGh() : install('gh', el).then(ok => ok && acctDraw())},
   {label: 'Google', run: () => GACC === false ? install('gcloud', el).then(ok => ok && (GACC = null, acctDraw())) : gAdd()}, '-',
-  ...Object.entries(DEVK).map(([kind, k]) => ({label: k.name, icon: k.ic, hint: k.hint || 'Developer account', run: () => devDlg(kind)}))]);
+  ...Object.entries(DEVK).filter(([, k]) => !k.cloud).map(([kind, k]) => ({label: k.name, icon: k.ic, hint: k.hint || 'Developer account', run: () => devDlg(kind)})),
+  {title: 'Cloud building'}, ...CLOUD().map(([kind, k]) => ({label: k.name, icon: k.ic, hint: k.hint, run: () => devDlg(kind)}))]);
+// shows where an account is added: Accounts page, the section, the cursor opens its + menu, the fitting entries light up
+const addAcct = async names => { folds['a-gh'] = true; await openSettings('ai');
+  for (let i = 0; i < 60 && GACC === null; i++) await pwait(100); // the Google accounts arriving redraw the page: the menu would go with it
+  await pwait(200); return guide([{at: '[data-f=a-gh] > summary .ib[title="Add an account"]', click: 1},
+  {mark: () => [...document.querySelectorAll('.menu button')].filter(b => names.includes(b.querySelector('.grow')?.firstChild?.textContent.trim()))}]); };
 async function gAdd() { toast('Finish signing in to Google in your browser…', 'info');
   try { await call('gcloud_login'); GACC = null; acctDraw(); } catch (e) { toast(String(e), 'err'); } }
 /* First-run setup: one step per slide, sliding sideways, Next at the bottom right. Everything a session would otherwise
@@ -737,7 +778,7 @@ async function onbLocal() {
   catch (e) { toast(String(e), 'err'); }
 }
 const PW_AI = () => { if (odemo() || !wizP()) return wizDemo('Which AI works on it'); const p = wizP(); mp = p.id;
-  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">Switch on one or more. Several take over from each other in order when one runs out.</p>
+  return `<h1>Which AI works on ${esc(p.name)}</h1><p class="dim">Switch on one or more. Several of the same group take over from each other in order when one runs out.</p>
     <div class="idcards">${aiCards(p).join('')}<button class="btn" onclick="addAcctDlg()">${icon('plus')}Add AI account</button></div>`; };
 const PW_MAIN = () => { if (odemo() || !wizP()) return wizDemo('Main AI'); const p = wizP(), a = S.accounts.find(x => x.id === p.account), m = p.model || '';
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -1056,7 +1097,7 @@ function provPick(k) { PV = k; $('loginMsg').textContent = '';
 // Size in billions of parameters = the largest "<n>b" in the name ("550b-a55b" = 550); 0 = unknown.
 const sizeB = n => Math.max(0, ...[...n.matchAll(/(?<![a-z\d.])(\d+(?:\.\d+)?)b(?![a-z\d])/gi)].map(m => +m[1]));
 /* [pattern on the model id, maker, coding/agent score 0-100]; first match wins. Small sizes are capped (a 9B "qwen3.5" is not a 400B one).
-   ponytail: rough estimates from public leaderboards (2026-11), like the local list in local.rs; refresh when new families come out. */
+   ponytail: rough estimates from public leaderboards (2026-11), like the local list in local.rs and SCORES in opencode.rs; refresh when new families come out. */
 const MSCORE = [[/claude.*opus/, 'Anthropic', 92], [/claude.*sonnet/, 'Anthropic', 88], [/claude.*haiku/, 'Anthropic', 74], [/claude/, 'Anthropic', 70],
   [/gpt-5.*nano/, 'OpenAI', 58], [/gpt-5.*mini/, 'OpenAI', 72], [/gpt-5.*codex/, 'OpenAI', 90], [/gpt-5/, 'OpenAI', 88], [/gpt-oss.*120b/, 'OpenAI', 70], [/gpt-oss/, 'OpenAI', 64], [/gpt-4\.1(?!-n)/, 'OpenAI', 62], [/gpt|\bo[134]\b/, 'OpenAI', 55],
   [/gemini.*flash-lite/, 'Google', 60], [/gemini-[3-9].*pro/, 'Google', 89], [/gemini-[3-9].*flash/, 'Google', 78], [/gemini-2\.5-pro/, 'Google', 74], [/gemini-2\.5-flash/, 'Google', 63], [/gemini|gemma/, 'Google', 55],
@@ -1089,11 +1130,12 @@ function acctModels(i, k) { const dl = $(i.dataset.list); if (dl.options.length)
 /* OpenCode accounts: model and effort from OpenCode's own list (a model's variants are its effort levels), kept on the account.
    Returns the Model › and Effort › menu items; done() redraws whatever showed them. */
 let OCM = null;
-// OpenCode's own (free) models first, then the providers it is signed in to
+// OpenCode's own (free) models first, then the providers it is signed in to; best score first in both (Rust model_list)
+const ocHint = x => [x.s && 'score ' + x.s, x.free ? 'free' : x.v.split('/')[0]].filter(Boolean).join(' | ');
 const ocModels = () => OCM ||= call('opencode_models').then(ms => ms.sort((a, b) => b.v.startsWith('opencode/') - a.v.startsWith('opencode/'))).catch(() => (OCM = null, []));
 async function ocItems(id, done, hot) { const a = S.accounts.find(x => x.id === id), ms = await ocModels(), m = a.model || OCDEF, ef = a.effort || '';
   const set = ch => call('update_account', {id, changes: ch}).then(refresh).then(done), lv = ms.find(x => x.v === m)?.e || [];
-  return [{icon: 'sparkle', label: 'Model', hint: ms.find(x => x.v === m)?.l || m.split('/').pop(), hot, items: ms.length ? ms.map(x => ({check: x.v === m, label: x.l, hint: x.free ? 'free' : x.v.split('/')[0],
+  return [{icon: 'sparkle', label: 'Model', hint: ms.find(x => x.v === m)?.l || m.split('/').pop(), hot, items: ms.length ? ms.map(x => ({check: x.v === m, label: x.l, hint: ocHint(x),
       run: () => set({model: x.v === OCDEF ? '' : x.v, ...(ef && !x.e.includes(ef) ? {effort: ''} : {})})})) : [{title: 'OpenCode did not list its models'}]},
     {icon: 'brain', label: 'Effort', hint: ef ? effName(ef) : 'Default', hot, items: lv.length ? ['', ...lv].map(k => ({check: ef === k, label: k ? effName(k) : 'Default', run: () => set({effort: k})}))
       : [{title: 'This model has one effort level'}]}];

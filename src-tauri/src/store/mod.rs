@@ -52,6 +52,7 @@ pub struct Account {
     pub model: String,    // "" = the endpoint maps Claude's model names itself; else every Claude Code model role uses it
     pub api: String,      // "" = Anthropic Messages API; "openai" = OpenAI chat completions, reached through oai.rs
     pub effort: String,   // OpenCode accounts: the model's variant (reasoning effort); "" = the model's default
+    pub min_score: Option<u64>, // OpenCode accounts: a project only moves on to models with at least this score (None = MIN_SCORE); agents may use the ones below
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -722,11 +723,20 @@ pub enum Route {
 
 /// Limit hit → another account of the relay with room, else stretch (+5, then +10 points over the set limit, never
 /// past 100) to keep going until a window resets, else pause until the earliest reset. No relay = the account alone.
-/// The accounts that take over from each other: the project's own set (more than one switched on), else the account's group, else it alone.
+/// The AIs switched on for a project: its own set, else (an older project that never picked) the account's group, else it alone.
 pub fn members<'a>(cfg: &'a Config, set: &[String], account: &str) -> Vec<&'a Account> {
-    if set.len() > 1 { return cfg.accounts.iter().filter(|a| set.contains(&a.id)).collect(); }
+    if !set.is_empty() { return cfg.accounts.iter().filter(|a| set.contains(&a.id) || a.id == account).collect(); }
     let me = account_or_main(cfg, account);
     if me.relay.is_empty() { vec![me] } else { cfg.accounts.iter().filter(|a| a.relay == me.relay).collect() }
+}
+
+/// The ones that take over from each other at a limit: those of the account's own group, never another group's and none without a group.
+/// Models on this computer come last, wherever they stand in the list.
+fn takers<'a>(cfg: &'a Config, set: &[String], account: &str) -> Vec<&'a Account> {
+    let me = account_or_main(cfg, account);
+    let mut t: Vec<&Account> = members(cfg, set, account).into_iter().filter(|a| a.id == me.id || (!me.relay.is_empty() && a.relay == me.relay)).collect();
+    t.sort_by_key(|a| on_this_computer(a)); // stable: the list's order within each
+    t
 }
 
 pub fn relay_route(cfg: &Config, set: &[String], account: &str) -> Route {
@@ -735,7 +745,7 @@ pub fn relay_route(cfg: &Config, set: &[String], account: &str) -> Route {
         return relay_pick(cfg, set, account).filter(|n| rank(cfg, n) < rank(cfg, account)).map_or(Route::Stay, Route::Switch);
     }
     if let Some(n) = relay_pick(cfg, set, account) { return Route::Switch(n); }
-    let members = members(cfg, set, account);
+    let members = takers(cfg, set, account);
     let most = |id: &str| usage(cfg, id).values().cloned().fold(0.0, f64::max);
     for extra in [5.0, 10.0] {
         if let Some(a) = members.iter().filter(|a| over_by(cfg, &a.id, extra).is_none())
@@ -749,7 +759,7 @@ pub fn relay_route(cfg: &Config, set: &[String], account: &str) -> Route {
 /// When the relay (or a lone account) has room again: each account is free once its last blocking window resets,
 /// the relay once its first account is. No reset time known → look again in an hour.
 pub fn relay_free_at(cfg: &Config, set: &[String], account: &str) -> f64 {
-    let members = members(cfg, set, account);
+    let members = takers(cfg, set, account);
     let t = now();
     let free_at = |a: &Account| cfg.usage.get(&a.id).map(|w| w.iter()
         .filter(|(k, v)| v.resets_at.is_some_and(|r| r > t) && v.utilization * 100.0 >= match k.as_str() { "five_hour" => a.limits.five_hour, "seven_day" => a.limits.seven_day, _ => 100.0 })
@@ -769,13 +779,21 @@ pub fn mark_limit_hit(cfg: &mut Config, account: &str, text: &str) {
 
 /// Another account of the same relay that's under its limits: the first in the relay's order (its priority).
 pub fn relay_pick(cfg: &Config, set: &[String], account: &str) -> Option<String> {
-    members(cfg, set, account).into_iter().find(|a| a.id != account && over_limit(cfg, &a.id).is_none()).map(|a| a.id.clone())
+    takers(cfg, set, account).into_iter().find(|a| a.id != account && over_limit(cfg, &a.id).is_none()).map(|a| a.id.clone())
 }
 
-/// Priority inside a relay = position in the account list (the AI accounts page sets it by drag).
-fn rank(cfg: &Config, id: &str) -> usize {
-    cfg.accounts.iter().position(|a| a.id == id).unwrap_or(usize::MAX)
+/// Runs on this computer: the last resort of its group.
+fn on_this_computer(a: &Account) -> bool {
+    a.provider == "local" || a.provider == "lmstudio" || a.provider == "ollama" && !a.model.ends_with("-cloud") && !a.model.ends_with(":cloud")
 }
+
+/// Priority inside a relay = position in the account list (the AI accounts page sets it by drag), models on this computer last.
+fn rank(cfg: &Config, id: &str) -> (bool, usize) {
+    cfg.accounts.iter().enumerate().find(|(_, a)| a.id == id).map_or((true, usize::MAX), |(i, a)| (on_this_computer(a), i))
+}
+
+/// Score an OpenCode model needs before a project moves on to it by itself.
+pub const MIN_SCORE: u64 = 75;
 
 // ---- finding and running CLIs ----------------------------------------------------------------
 
@@ -1075,8 +1093,11 @@ mod tests {
         assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("B"), "the first in the relay's order");
         assert_eq!(relay_pick(&cfg, &[], "D"), None, "no relay, no switch");
         let set = ["A".to_string(), "D".to_string()];
-        assert_eq!(relay_pick(&cfg, &set, "A").as_deref(), Some("D"), "the project's own set wins over the group");
-        assert_eq!(relay_route(&cfg, &set, "D"), Route::Stay, "A above D is still full");
+        assert_eq!(relay_pick(&cfg, &set, "A"), None, "switched on for the project, but not in A's group");
+        assert_eq!(relay_free_at(&cfg, &set, "A"), soon);
+        let set = ["A".to_string(), "C".to_string(), "D".to_string()];
+        assert_eq!(relay_pick(&cfg, &set, "A").as_deref(), Some("C"), "B is in the group but not switched on");
+        assert_eq!(relay_route(&cfg, &set, "C"), Route::Stay, "A above C is still full");
         record_usage(&mut cfg, "B", &serde_json::json!({"status": "rejected", "rateLimitType": "seven_day", "resetsAt": soon}));
         assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("C"));
         assert_eq!(relay_route(&cfg, &[], "C"), Route::Stay, "A above C is still full");
@@ -1085,6 +1106,15 @@ mod tests {
         assert_eq!(over_limit(&cfg, "A"), None, "a reset window no longer counts");
         assert_eq!(relay_route(&cfg, &[], "C"), Route::Switch("A".into()), "back to the higher one once it has room");
         assert_eq!(relay_route(&cfg, &[], "A"), Route::Stay);
+        // one AI switched on = that one alone, and a model on this computer is the group's last resort wherever it stands
+        record_usage(&mut cfg, "A", &ev(0.95));
+        assert_eq!(relay_pick(&cfg, &["A".to_string()], "A"), None, "the group's others are switched off here");
+        cfg.accounts.insert(0, Account { id: "L".into(), relay: "team".into(), provider: "local".into(), ..Default::default() });
+        assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("C"), "before the local one");
+        assert_eq!(relay_route(&cfg, &[], "C"), Route::Stay, "never from a cloud AI back to the local one");
+        assert_eq!(relay_route(&cfg, &[], "L"), Route::Switch("C".into()), "off the local one once another has room");
+        record_usage(&mut cfg, "C", &ev(0.95));
+        assert_eq!(relay_pick(&cfg, &[], "A").as_deref(), Some("L"), "nothing else left");
     }
 
     #[test]

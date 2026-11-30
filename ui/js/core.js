@@ -178,5 +178,20 @@ function sure1(text, ok = 'OK', cancel = 'Cancel', html, danger) { // danger: th
     d.querySelectorAll('button').forEach(b => b.onclick = () => d.close(b.value)); d.showModal(); d.querySelector(danger ? '.ghost, .danger' : '.primary').focus(); }); // danger: Enter lands on Cancel
 }
 const say = text => sure(String(text), 'OK', '');
-document.addEventListener('click', e => { const u = e.target.closest('[data-url]')?.dataset.url; if (u && (e.ctrlKey || !e.target.closest('[contenteditable=true]'))) { /* in an editor a click places the caret; Ctrl+click opens */ e.preventDefault(); T.opener.openUrl(u); } });
+document.addEventListener('click', e => { const u = e.target.closest('[data-url]')?.dataset.url; if (u && (e.ctrlKey || !e.target.closest('[contenteditable=true]'))) { /* in an editor a click places the caret; Ctrl+click opens */ e.preventDefault(); e.altKey && cur && /^https?:/.test(u) ? webOpen(u) : T.opener.openUrl(u); } });
+// plain addresses in the chat become links: [start, shown text, url] per address
+const URL_RX = /\bhttps?:\/\/[^\s<>"'`|]+|\bwww\.[\w-]+\.[^\s<>"'`|]+|\b(?:localhost|127\.0\.0\.1):\d+[^\s<>"'`|]*/gi;
+const urlsIn = s => [...s.matchAll(URL_RX)].map(m => { let u = m[0];
+  // punctuation after the address is not part of it, a closing bracket only when it was opened inside
+  for (let c; (c = u.at(-1)), /[.,;:!?*~]/.test(c) || c === ')' && u.split(')').length > u.split('(').length || c === ']' && u.split(']').length > u.split('[').length || c === '}';) u = u.slice(0, -1);
+  return [m.index, u, /^https?:/i.test(u) ? u : 'http://' + u]; }).filter(x => !/^https?:\/*$/i.test(x[1]));
+function linkify(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), ns = [];
+  for (let n = el.nodeType === 3 ? el : w.nextNode(); n; n = w.nextNode()) ns.push(n);
+  for (const n of ns) { const us = urlsIn(n.data); // .tl: one-line tool rows, a click there opens the details
+    if (!us.length || n.parentElement?.closest('a, button, textarea, select, [contenteditable=true], [data-url], .tl')) continue;
+    const f = document.createDocumentFragment(); let at = 0;
+    for (const [i, t, u] of us) { const a = document.createElement('a'); a.href = '#'; a.className = 'lnk'; a.dataset.url = u; a.textContent = t; f.append(n.data.slice(at, i), a); at = i + t.length; }
+    f.append(n.data.slice(at)); n.replaceWith(f); }
+}
 

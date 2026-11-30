@@ -76,6 +76,14 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
         return (true, String::new());
     }
     let say = |t: &str, done: Option<bool>| emit(app, "build", json!({"pid": pid, "step": step, "line": t, "done": done, "local": local})); // #361 local = this-machine pass only (UI: "Local build", no bundle list)
+    if step == "deploy" && cmd.trim() == crate::release::SITE_STEP {
+        say("$ upload site/ to DirectAdmin", None);
+        let r = tauri::async_runtime::spawn_blocking(move || crate::release::site_upload(&p)).await.unwrap_or(Err("upload panicked".into()));
+        let (ok, t) = match r { Ok(t) => (true, t), Err(e) => (false, e) };
+        say(&t, None);
+        say(if ok { "✓ done" } else { "✗ failed" }, Some(ok));
+        return (ok, t);
+    }
     // #175 marker: still there at the next start = the app died mid-build → resume_builds() starts it again
     let marker = store::home().join(format!("building-{pid}"));
     if step == "build" { let _ = std::fs::write(&marker, ""); }
@@ -107,7 +115,9 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
         emit(app, "build", json!({"pid": pid, "step": step, "line": e, "done": false})); return (false, e); }
     let mut tail: VecDeque<String> = VecDeque::new();
     let mut ok = true;
-    for (shown, mut c, input) in cmds {
+    let mut cmds = VecDeque::from(cmds);
+    let mut again = cfg!(windows) && step == "build";
+    while let Some((shown, mut c, input)) = cmds.pop_front() {
     say(&format!("$ {shown}"), None);
     if input.is_some() { // the Mac pass: copy the tree over first
         say(&format!("syncing source → {}:{}", mac.host.trim(), store::mac_dir(&mac, pid)), None);
@@ -122,6 +132,7 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
     c.current_dir(&p.path).envs(sign.iter().cloned()).envs(store::gh_env(&p.gh)).envs(store::gcloud_env(&p.gaccount, &p.gcp))
         .stdin(if input.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    if step == "run" { c.env("BROWSER", "none"); } // the Browser tab shows it, so the dev server opens no window of its own
     let mut child = match c.spawn() {
         Ok(mut c) => {
             c.id().map(crate::track);
@@ -177,7 +188,8 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
             tail.pop_front();
         }
     }
-    ok = child.wait().await.map(|s| s.success()).unwrap_or(false);
+    let code = child.wait().await.ok();
+    ok = code.is_some_and(|s| s.success());
     BUILDING.lock().unwrap().remove(pid);
     if ok && input.is_some() {
         say("pulling Mac bundles back", None);
@@ -186,6 +198,13 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
             say(&format!("pull failed: {e}"), None);
             ok = false;
         }
+    }
+    // Node tools (expo export) sometimes crash with an access violation while shutting down, all work done: once more
+    if again && code.and_then(|s| s.code()) == Some(0xC000_0005u32 as i32) {
+        again = false;
+        say("crashed while shutting down (0xC0000005): running it once more", None);
+        cmds.push_front((cmd.clone(), shell(&cmd), None));
+        continue;
     }
     if !ok { break; }
     }

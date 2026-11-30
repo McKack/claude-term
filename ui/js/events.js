@@ -1,11 +1,13 @@
 // ---- events from Rust ----
-T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
-  shell: () => { const s = SH[d.pid]; if (!s) return; if (d.exit) { s.dead = true; s.term.write('\r\n\x1b[2m[shell ended: press a key for a new one]\x1b[0m\r\n'); } else s.term.write(d.d); },
+T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid || ''; try { ({
+  goto: () => toProj(d.pid), // a desktop notification was clicked
+  shell: () => { const s = SH[d.pid]; if (!s) return; if (d.exit) { s.dead = true; s.term.write('\r\n\x1b[2m[shell ended: press a key for a new one]\x1b[0m\r\n'); } else { s.term.write(d.d); srvShell(d.pid, d.d); } },
   line: () => { if (d.kind === 'claude') live[d.pid] = '';
     if (d.task != null) { const l = logs[d.pid] || []; // a background agent's end notice: find its launch by agentId, drop repeats
       d.result_of ||= l.find(x => x.result_of && d.task && (x.text || '').includes('agentId: ' + d.task))?.result_of;
       if (!d.result_of || l.some(x => x.result_of === d.result_of && !ASYNC.test(x.text))) return; }
     if (d.kind === 'tool') issueGuess(d.pid, d); else if (d.result_of) { issueResult(d); missCheck(d.pid, d.text); if (d.kind === 'err') fixCheck(d.pid, d.text); }
+    if (d.kind === 'tool') srvTool(d.pid, d); else if (d.result_of || d.kind === 'claude') srvScan(d.pid, d.text);
     if (d.kind === 'tool' && d.id) (PEND[d.pid] ||= new Map()).set(d.id, Date.now()); else if (d.result_of) PEND[d.pid]?.delete(d.result_of);
     if (d.kind === 'tool' && !d.parent) setDoing(d.pid, 'Running: ' + d.text.replace(/\s+/g, ' ').slice(0, 60), d.id);
     else if (d.result_of && d.result_of === doing[d.pid]?.id) setDoing(d.pid, 'Thinking');
@@ -22,7 +24,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
   weburl: () => { if (d === 'about:blank') return; webUrl[cur] = webNav = d; const u = $('wurl'); if (u && document.activeElement !== u) u.value = d; }, // in-app browser navigated
   delta: () => { if (hand[d.pid] === true) return; live[d.pid] = (live[d.pid] || '') + d.text;
     if (d.pid === cur) { const el = $('live'), stick = atEnd(); if (el) el.innerHTML = md(live[d.pid]); else { const box = $('log').querySelector('.col'), n = box.appendChild(liveEl(d.pid)); hatch(box, n); } toEnd(stick); } },
-  status: () => { if ('busy' in d) { if (d.busy) readAll(d.pid); if (busy[d.pid] && !d.busy) lastBusy[d.pid] = Date.now(); if (d.busy && !busy[d.pid]) { setDoing(d.pid, 'Thinking'); TURN0[d.pid] = Date.now(); if (lastBusy[d.pid]) delete WORK[d.pid]; /* #226 new turn (seen idle this run): recompute, never carry an old turn's #N */ } const flip = !busy[d.pid] !== !d.busy; busy[d.pid] = d.busy; workOf(d.pid); if (!cur) drawHome(); else if (flip && d.pid === cur) { drawAtp(); tabDots(); if (!$('ready').hidden) drawChrome(); /* Continue ↔ Queue label */ } /* Plan row 0 Working look on/off */ }
+  status: () => { if ('busy' in d) { if (d.busy) readAll(d.pid); if (busy[d.pid] && !d.busy) lastBusy[d.pid] = Date.now(); if (d.busy && !busy[d.pid]) { setDoing(d.pid, 'Thinking'); TURN0[d.pid] = Date.now(); if (lastBusy[d.pid]) delete WORK[d.pid]; /* #226 new turn (seen idle this run): recompute, never carry an old turn's #N */ } const flip = !busy[d.pid] !== !d.busy; busy[d.pid] = d.busy; workOf(d.pid); if (!cur) drawHome(); else if (flip && d.pid === cur) { drawAtp(); tabDots(); if (!d.busy && svcOf(P()).length) svcCheck(); if (!$('ready').hidden) drawChrome(); /* Continue ↔ Queue label */ } /* Plan row 0 Working look on/off */ }
     if (d.busy === false) { repDone(d.pid); if (reading[d.pid] && !d.connected) readNote(d.pid, false); /* connected = new session up, Continue msg not sent yet → keep the pill */ live[d.pid] = ''; delete PEND[d.pid]; const tri = triaging[d.pid] || contQ[d.pid], cq = contQ[d.pid]; delete triaging[d.pid]; delete contQ[d.pid];
       Promise.all([refresh(), d.pid === cur && pollTeam()]).then(() => { /* pollTeam: issue mode's Queue may have changed */ if (d.pid === cur) drawChrome(); if (tri && !queue[d.pid]?.length) { const r = cq && P(d.pid).ready, t = nextUp(d.pid)[0]; contGo(d.pid); if (r) contNote(d.pid, t); } else { if (cq) contQ[d.pid] = true; /* Continue clicked + msgs queued: msgs first, Continue after (was dropped) */ flushQueue(d.pid); } }); } /* after refresh: ready/idle bar + new Next known; sent during triage → triaged again first */ // refresh: HANDOVER/CHANGES may have changed (Tasks tab)
     if ('context' in d) { ctx[d.pid] = d.context; const t = tk(d.pid); if (d.tokens != null) t.now = d.tokens; t.saved += Math.min(t.drop, Math.max(0, (d.max || 2e5) - t.now)); saveCtx(); }
@@ -36,7 +38,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
   queued: () => refresh(),
   mac_setup: () => macLine(d.line),
   ctxmenu: () => CTXP ? (clearTimeout(CTXP.t), CTXP.show(d.sp)) : d.sp.length && call('ctx_pick', {id: -1}), // #390 late → release deferral
-  switched: () => toast(d.text, 'warn'), // #398 auto relay switch
+  switched: () => toast(d.text, 'warn', 0, true, () => toProj(d.pid)), // #398 auto relay switch
   paused: () => { const t = new Date(d.until * 1000), at = `${t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}, ${t.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})}`; // Rust has no local time: the page writes it
     const msg = `${d.relay ? `All usage limits of the ${d.relay} group are hit` : 'The usage limits are hit'}: work is paused until ${at}.${P(d.pid)?.cont?.startsWith('auto') ? ' It carries on by itself then.' : ''}`;
     addEntry(d.pid, {kind: 'note', text: msg}); toast(P(d.pid) ? `${P(d.pid).name}: ${msg}` : msg, 'warn', 0, true, P(d.pid) && (() => openProject(d.pid))); },
@@ -48,6 +50,8 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }
     if (Array.isArray(d.commands)) cmds[d.pid] = [{name: 'ask', argumentHint: '<question>', description: 'Clauracle: ask a question; answered, never filed as a task'}, {name: 'build', argumentHint: '[windows|linux|macos|ios|android|all]', description: 'Clauracle: build a local copy and run it; or build one target / all'}, {name: 'janitor', description: 'Clauracle: run the Storage Janitor now (old build caches, Claude Code versions and temp files)'}, ...d.commands.map(c => typeof c === 'string' ? {name: c} : c)]; },
   build: () => { const b = builds[d.pid] ||= {out: ''}; if (d.line != null) b.out += d.line + '\n';
+    if (d.step === 'run' && /^\$ /.test(d.line || '')) /\b(tauri|electron)\b/i.test(d.line) ? delete SRV[d.pid] : srvStart(d.pid); /* a desktop app's server is not a page of its own */
+    if (d.step === 'run') srvScan(d.pid, d.line);
     if (d.step === 'run' && b.live !== (d.done == null)) { b.live = d.done == null; if (d.pid === cur && tab === 'build') drawRight(); }
     if (d.step === 'build' && b.busy && d.line && d.pid === cur && tab === 'build' && /\.(exe|msi|msix|dmg|pkg|appimage|deb|rpm|ipa|apk|aab)\b/i.test(d.line) && /Finished \d+ bundle/.test(b.out.slice(b.from || 0))) drawRight(); /* #174 an artifact landed → tick it */
     if (d.step === 'build' && 'local' in d) b.local = d.local; /* #361 every line: buildNow sets busy before the 1st event */
@@ -63,7 +67,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => ({
     if (d.pid === cur && tab === 'build') { const o = $('buildOut'); if (o) { o.textContent = b.out; o.scrollTop = o.scrollHeight; } } },
   login_url: () => { const m = $('loginMsg'); if (m) m.innerHTML = `Finish signing in in your browser. Didn't open? <a href="#" data-url="${esc(d.url)}">Open the sign-in page</a>`; },
   gh_code: () => { const m = $('ghMsg'); if (m) m.innerHTML = `Enter <b style="font-size:18px" class="sel mono">${esc(d.code)}</b> at <a href="#" data-url="${esc(d.url)}">github.com/login/device</a>`; T.opener.openUrl(d.url); },
-}[event] || (() => {}))());
+}[event] || (() => {}))(); } finally { EVPID = ''; } });
 
 // ---- question card: numbered, choices (recommended pre-picked), Other with its own text, a note under each ----
 const notOther = o => !/^\s*other\b/i.test(o.label || ''); // #220: AI's own "Other — I'll say…" = our built-in Other → shown once

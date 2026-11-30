@@ -265,7 +265,8 @@ pub struct Live {
     nagged: AtomicBool,       // pin refusal already sent → 2nd ready goes through (AI insists: blocked/waiting)
     blind: AtomicBool,
     pub continuing: AtomicBool, // a Continue's fresh session is on its way (cleared when its message goes out) → 2nd click ignored        // last auto continue couldn't read the issues (gh failing) → a 2nd in a row pauses
-    built: Mutex<String>,     // #89 smart build: HEAD at session start / last good smart build = diff base
+    built: Mutex<(String, u64)>, // smart build: store::smart_base at session start / after the last good smart build
+    fixed: AtomicBool,        // ready said a bug was fixed; kept until a good smart build
     hits: Mutex<Vec<f64>>,    // times a limit made this run switch or stretch: 3 within 15 min = a loop → pause
     stretched: Mutex<String>, // "account+extra" already announced, so the stretch note shows once
     limit_hit: AtomicBool,    // this turn ended on the CLI's limit message
@@ -302,7 +303,7 @@ pub fn limit_route(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>
         let key = format!("{n}+{extra}");
         if *live.stretched.lock().unwrap() != key {
             let (nick, relay) = { let c = st.cfg.lock().unwrap(); let a = store::account_or_main(&c, &n); (a.nick.clone(), a.relay.clone()) };
-            let who = if p.accounts.len() > 1 { "Every AI of this project is".to_string() } else if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} group is") };
+            let who = if relay.is_empty() { format!("{nick} is") } else { format!("Every account of the {relay} group this project can use is") };
             line(app, pid, "note", &format!("{who} at its set limit: {nick} goes on up to {extra}% past it until a limit resets."));
             *live.stretched.lock().unwrap() = key;
         }
@@ -319,7 +320,7 @@ fn pause(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, until: f
     emit(app, "status", json!({"pid": pid, "busy": false}));
     let mins = ((until - store::now()) / 60.0).max(1.0).round() as u64;
     let what = if relay.is_empty() { "The usage limits are hit".to_string() } else { format!("All usage limits of the {relay} group are hit") };
-    notify(app, st, &format!("{}: paused", p.name), &format!("{what}: work is paused for {}h {:02}m, until a limit resets.", mins / 60, mins % 60));
+    notify(app, st, pid, &format!("{}: paused", p.name), &format!("{what}: work is paused for {}h {:02}m, until a limit resets.", mins / 60, mins % 60));
     if !p.questions.is_empty() {
         emit(app, "questions", json!({"pid": pid, "questions": p.questions}));
     }
@@ -330,7 +331,7 @@ fn pause(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, until: f
         if live.pause_gen.load(SeqCst) != gen || live.busy.load(SeqCst) { return; }
         live.hits.lock().unwrap().clear();
         if st.project(&pid).is_some_and(|p| p.ready) {
-            tauri::async_runtime::spawn_blocking(move || auto_continue(&app, &st, &pid, &live));
+            tauri::async_runtime::spawn_blocking(move || auto_continue(&app, &st, &pid, &live, false));
         } else if st.project(&pid).is_some() && limit_route(&app, &st, &pid, &live) {
             // stopped mid-task by the limit: the same session carries on (a new account needs a new process)
             line(&app, &pid, "note", "A limit reset: resuming.");
@@ -530,13 +531,15 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn running_exe_is_moved_aside_before_a_build() {
+        use std::os::windows::process::CommandExt;
         let root = std::env::temp_dir().join(format!("clauracle-lock-{}", std::process::id()));
         let dir = root.join("target/debug");
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("app.exe");
         std::fs::copy(r"C:\Windows\System32\ping.exe", &exe).unwrap();
         let mut child = std::process::Command::new(&exe).args(["-n", "30", "127.0.0.1"])
-            .stdout(std::process::Stdio::null()).spawn().unwrap();
+            .stdout(std::process::Stdio::null())
+            .creation_flags(0x0800_0000).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(std::fs::remove_file(&exe).is_err(), "a running exe should be locked");
         free_locked_exes(root.to_str().unwrap());

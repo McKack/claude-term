@@ -44,7 +44,7 @@ const SERVICES = {
     get links() { return HOSTS[siteOf().host]?.links; }},
   // #602 DNS works alone or with any host: Cloudflare (Clauracle adds the record, target from the host or typed) or by hand (the exact record shown)
   dns: {name: 'DNS', note: 'Points your address at the website',
-    get keys() { return siteOf().dns === 'cloudflare' ? ['CLOUDFLARE_API_TOKEN'] : []; },
+    get keys() { return ['cloudflare', 'directadmin'].includes(siteOf().dns) ? DEVK[siteOf().dns].keys : []; },
     get steps() { return dnsSteps(); },
     get links() { return siteOf().dns === 'cloudflare' ? [['Cloudflare DNS', 'https://dash.cloudflare.com/']] : []; }},
   steam: {name: 'Steam', note: 'Game releases', keys: ['STEAM_APP_ID', 'STEAM_WEB_API_KEY'],
@@ -81,7 +81,7 @@ const HOSTS = {
   // the arctim.no way, hosting half: DirectAdmin API with a Login Key (no SSH). DNS is the DNS service (Cloudflare or by hand)
   directadmin: {name: 'DirectAdmin', how: `the DirectAdmin API: a deploy script that POSTs the files multipart to $DA_URL/CMD_API_FILE_MANAGER (action=upload, path=$SITE_PATH plus the sub folder, file1..fileN; basic auth DA_USER:DA_KEY; one call per folder; success = "error=0" in the reply; on Git Bash set MSYS_NO_PATHCONV=1)`,
     keys: ['DA_URL', 'DA_USER', 'DA_KEY', 'SITE_PATH'], dns: 'an **A** record to the server\'s IP (the host in the DirectAdmin address)', links: [],
-    steps: [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'In DirectAdmin: **Login Keys** › **Create key**, allowing at least **CMD_API_SHOW_DOMAINS**, **CMD_API_SUBDOMAINS**, **CMD_API_SSL** and **CMD_API_FILE_MANAGER**. Then add it here once: every project can reuse it',
+    steps: [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'In DirectAdmin: **Login Keys** › **Create key**, allowing at least **CMD_API_SHOW_DOMAINS**, **CMD_API_SUBDOMAINS**, **CMD_API_SSL** and **CMD_API_FILE_MANAGER** (**CMD_API_DOMAIN** too for a new domain). Then add it here once: every project can reuse it',
         a: () => devSel('directadmin')},
       autoStep('dasub', 'Clauracle makes the subdomain on the server and fills **SITE_PATH** (skipped when it exists)', 'Make subdomain', 'SITE_PATH'),
       autoStep('dassl', 'Clauracle turns on **HTTPS** (Let\'s Encrypt) once the address answers in DNS: until the DNS service has pointed it here it says so. A new name can take a few minutes', 'Turn on HTTPS')]},
@@ -98,8 +98,8 @@ const HOSTS = {
     links: [['Sites', 'https://app.netlify.com/'], ['Tokens', 'https://app.netlify.com/user/applications#personal-access-tokens']]},
   vercel: {name: 'Vercel', how: 'vercel deploy --prod', keys: ['VERCEL_TOKEN'], dns: 'a **CNAME** to cname.vercel-dns.com (Project › Domains)',
     steps: [devStep('vercel', 'VERCEL_TOKEN', 'Vercel', 'token')], links: [['Tokens', 'https://vercel.com/account/tokens']]},
-  ghpages: {name: 'GitHub Pages', how: 'a GitHub Actions Pages workflow with a CNAME file', keys: [], dns: 'a **CNAME** to <owner>.github.io',
-    steps: [autoStep('ghpages', 'Turn on **Pages** with source **GitHub Actions** (repo must be on GitHub)', 'Turn on Pages'), 'HTTPS|Optional: tick **Enforce HTTPS** once the domain check passes'], links: [['Pages docs', 'https://docs.github.com/pages']]},
+  ghpages: {name: 'GitHub Pages', how: 'a GitHub Actions Pages workflow (Clauracle sets the address in the Pages settings itself)', keys: [], dns: 'a **CNAME** to <owner>.github.io',
+    steps: [autoStep('ghpages', 'Turn on **Pages** with source **GitHub Actions** and your address on it (repo must be on GitHub)', 'Turn on Pages'), 'HTTPS|Optional: tick **Enforce HTTPS** once the domain check passes'], links: [['Pages docs', 'https://docs.github.com/pages']]},
 };
 const SITEPG = {landing: ['Landing page', '/'], privacy: ['Privacy Policy', '/privacy'], terms: ['Terms of Service', '/terms']};
 const siteOf = (p = P()) => ({pages: Object.keys(SITEPG), ...(p.site || {})});
@@ -107,7 +107,9 @@ const siteUrl = (pg, p) => `https://${siteOf(p).domain}${SITEPG[pg][1]}`;
 async function siteSet(ch) {
   if ('host' in ch) { stepReset('website'); stepReset('dns'); } // other host = other steps (and another DNS target)
   if ('dns' in ch) stepReset('dns');
-  if ('domain' in ch) { ch.domain = ch.domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); delete BUNDLE[cur]; delete RELC[cur]; }
+  for (const k of ['domain', 'domain2']) if (k in ch) ch[k] = ch[k].trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if ('domain2' in ch || 'target2' in ch) stepReset('dns');
+  if ('domain' in ch) { delete BUNDLE[cur]; delete RELC[cur]; }
   await setP({site: {...siteOf(), ...ch}}); await refresh(); drawServices();
 }
 const siteTog = (pg, on) => siteSet({pages: Object.keys(SITEPG).filter(k => k === pg ? on : siteOf().pages.includes(k))});
@@ -118,22 +120,39 @@ function siteHtml() {
     + `<div class="box" style="margin:0">${Object.entries(SITEPG).map(([k, [n, path]]) => optRow(esc(n), `<span class="mono">${s.domain ? esc(s.domain) : ''}${path}</span>`,
       sw(s.pages.includes(k), `siteTog('${k}', this.checked)`))).join('')}</div>`
     + (s.domain ? bundleRow() + '<p class="hint">Bundle ID suggestion follows this address, reversed</p>' : '')
-    + (h && s.domain && s.pages.length ? `<button class="btn primary block" onclick="siteMake()">${icon('sparkle')}Make &amp; deploy the website</button>` : '');
+    + (h && s.domain && s.pages.length ? `<button class="btn primary block" onclick="siteMake()">${icon('sparkle')}${s.host === 'directadmin' ? 'Make the website' : 'Make &amp; deploy the website'}</button>` : '')
+    + (s.host === 'directadmin' && s.domain ? `<button class="btn block" onclick="siteDeploy(this)" title="Uploads this project's site folder to the server">${icon('up')}Deploy site/</button>` : '');
+}
+// Clauracle's own upload of site/; it becomes the project's Deploy step when none is set
+async function siteDeploy(b) {
+  const pid = cur; b.disabled = true; b.innerHTML = '<span class="spin"></span>Deploying…';
+  try { const v = await call('site_auto', {pid, host: 'dadeploy'}); toast('Deployed ' + v, 'ok', ['Open it', () => T.opener.openUrl(siteUrl('landing', P(pid)))]);
+    if (!P(pid).build.deploy && pid === cur) { await setP({build: {...P(pid).build, deploy: 'clauracle:site'}}); await refresh(); } }
+  catch (e) { const [t, act] = siteFix(String(e), 'dadeploy', b, 'website'); toast(t, 'err', act); }
+  if (pid === cur) drawServices();
 }
 // #602 hosts whose DNS target Clauracle knows (A record to the server / the host's CNAME); others need it typed
-const DNS_AUTO = ['directadmin', 'vercel'];
+const DNS_AUTO = ['directadmin', 'vercel', 'ghpages'];
 function dnsSteps() {
-  const s = siteOf(), h = HOSTS[s.host], d = `**${s.domain || 'your subdomain'}**`, to = s.target ? `**${s.target}**` : h?.dns || 'the address your host gives you';
-  if (s.dns === 'manual') return [`Add the record|At your DNS provider add ${d} → ${to}. Keep it DNS only (not proxied) if the host makes its own certificate`];
+  // the second address takes the same steps, named with a 2 (Rust site_second): on this repository's GitHub Pages unless a target is typed
+  const s = siteOf(), all = [{n: '', d: s.domain, host: s.host, target: s.target}, ...s.domain2 ? [{n: '2', d: s.domain2, host: s.target2 ? '' : 'ghpages', target: s.target2}] : []];
+  const pages = all[1]?.host ? [autoStep('ghpages2', `Turn on **Pages** for this repository with **${s.domain2}** as its address`, 'Set Pages address', undefined, 'dns')] : [];
+  const add = (h, t) => [...all.map(x => autoStep(h + x.n, t(x.d ? `**${x.d}**` : '**your subdomain**', x.target ? 'to ' + x.target : x.host === 'directadmin' ? 'to the server' : DNS_AUTO.includes(x.host) ? 'to ' + HOSTS[x.host].name : 'type where it points below'), x.n ? 'Add second record' : 'Add DNS record', undefined, 'dns')), ...pages];
+  if (s.dns === 'manual') return [...all.map((x, i) => { const r = siteOk()?.to[i]?.split(' '); // the exact record, once known
+    return {n: x.n ? 'Add second record' : 'Add the record', h: 'dnsman' + x.n, t: `At your DNS provider add ${x.d ? `**${x.d}**` : '**your subdomain**'} → ${r ? `${r[0] === 'A' ? 'an **A**' : 'a **CNAME**'} record to **${r[1]}**` : x.target ? `**${x.target}**` : HOSTS[x.host]?.dns || 'the address your host gives you'}. Keep it DNS only (not proxied) if the host makes its own certificate`}; }), ...pages];
+  if (s.dns === 'directadmin') return [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'Pick the DirectAdmin account; its Login Key must also allow **CMD_API_DNS_CONTROL**', a: () => devSel('directadmin')},
+    ...add('dadns', (d, where) => `Clauracle adds the record for ${d} on DirectAdmin (${where}), if the domain's nameservers are that server's`)];
   if (s.dns !== 'cloudflare') return [];
   return [{n: 'Cloudflare token', k: 'CLOUDFLARE_API_TOKEN', t: 'The button opens Cloudflare with the token filled in (**DNS: Edit**, **Zone: Read**): press **Continue to summary** › **Create Token**, then add it here',
       a: () => `<button class="btn sm" data-url="${CF_TOKEN_URL}">Make token</button>` + devSel('cloudflare')},
-    autoStep('cfdns', `Clauracle adds the record for ${d} on Cloudflare (${s.target ? 'to ' + s.target : DNS_AUTO.includes(s.host) ? 'to the server' : 'type where it points below'}; DNS only, so the host can get its certificate)`, 'Add DNS record', undefined, 'dns')];
+    ...add('cfdns', (d, where) => `Clauracle adds the record for ${d} on Cloudflare (${where}; DNS only, so the host can get its certificate)`)];
 }
 function dnsHtml() {
-  const s = siteOf();
-  return field('DNS', `<select onchange="siteSet({dns:this.value})">${options({'': 'Pick how the name is pointed…', cloudflare: 'Cloudflare: Clauracle adds the record', manual: 'I do it myself: show me the record'}, s.dns || '')}</select>`)
-    + (s.dns && !DNS_AUTO.includes(s.host) ? field('Points to', `<input class="mono" placeholder="IP address or host name" value="${esc(s.target || '')}" onchange="siteSet({target:this.value.trim()})">`) : '')
+  const s = siteOf(), f = (k, n, ph) => field(n, `<input class="mono" placeholder="${ph}" value="${esc(s[k] || '')}" onchange="siteSet({${k}:this.value.trim()})">`);
+  return field('DNS', `<select onchange="siteSet({dns:this.value})">${options({'': 'Pick how the name is pointed…', cloudflare: 'Cloudflare: Clauracle adds the record', directadmin: 'DirectAdmin: Clauracle adds the record', manual: 'I do it myself: show me the record'}, s.dns || '')}</select>`)
+    + (s.dns && (s.target || !DNS_AUTO.includes(s.host) || s.host === 'ghpages' && !P().owner) ? f('target', 'Points to', 'IP address or host name') : '')
+    + (s.dns && s.domain ? f('domain2', 'Second address (optional)', 'app.example.com') : '')
+    + (s.dns && s.domain2 ? f('target2', 'Second one points to', s.host === 'ghpages' ? 'IP address or host name' : 'this repository\'s GitHub Pages') : '')
     + (s.dns && !s.domain ? '<p class="hint">Set the address under Website first</p>' : '');
 }
 function sitePrompt() {
@@ -142,8 +161,9 @@ function sitePrompt() {
   return `Make the project website as a small static site in site/ (plain HTML/CSS, unless the project already has a web setup): ${pg}, served at https://${s.domain}. `
     + `Read the README and code first; plain voice of this app, no template filler. Privacy policy and terms must match what the app really collects and does `
     + `(what's required by Google Play / App Store); ask me via the ask tool for the owner name, contact email and country if you can't find them. `
-    + `Deploy to ${h.name} via ${h.how}${h.keys.length ? `, with a deploy script that reads ${h.keys.join(', ')} from .env at run time (never print or commit them)` : ''}. `
-    + `Tell me the deploy command so I can set it as the project's Deploy step.`;
+    + (s.host === 'directadmin' ? 'Clauracle uploads site/ itself (Deploy site/ under the Website service), so write no deploy script and do not deploy. Only if the pages can\'t live in site/: d' : 'D')
+    + `eploy to ${h.name} via ${h.how}${h.keys.length ? `, with a deploy script that reads ${h.keys.join(', ')} from .env at run time (never print or commit them)` : ''}. `
+    + (s.host === 'directadmin' ? '' : `Tell me the deploy command so I can set it as the project's Deploy step.`);
 }
 async function siteMake() { const text = sitePrompt(); if (await sure(`Ask Clauracle?\n\n${text}\n${estTok()}`)) sendNow(cur, {text, atts: []}); }
 // the project's Apple Developer account card (Mac signing needs nothing else)
@@ -182,7 +202,7 @@ function svcMenu(el) {
     const items = Object.entries(pr).flatMap(([n, ids]) => { ids = ids.filter(left);
       return n && ids.length > 1 ? [{title: n}, ...ids.map(id => ({...it(id), sub: 1}))] : ids.map(it); });
     return items.length && {label: t, items};
-  }), {label: 'App stores', hint: 'Apple, Google Play, Steam: a developer account', run: () => openSettings('gh')}].filter(Boolean);
+  }), {label: 'App stores', hint: 'Apple, Google Play, Steam: a developer account', run: () => addAcct(['Apple Developer', 'Google Play', 'Steam'])}].filter(Boolean);
   menuAt(el, menu.length ? menu : [{title: 'All services added'}]);
 }
 let envKeys = {files: [], have: new Set()};
@@ -196,7 +216,7 @@ async function drawServices() {
   $('envBox').innerHTML = secretsFold(files);
   if (!ids.length) {
     box.innerHTML = empty('No services yet', `<button class="btn sm" onclick="svcMenu(this)">${icon('plus')}Add a service</button>`);
-    SVCDOT[cur] = false; tabDots();
+    SVCDOT[cur] = ''; tabDots();
     return envJump(files);
   }
   box.innerHTML = ids.map(id => { const x = SERVICES[id], miss = x.keys.filter(k => !envKeys.have.has(k));
@@ -215,8 +235,22 @@ async function drawServices() {
     + (ids.every(svcDone) ? `<div class="nextstep"><p><span class="nw">All services and secrets set up.</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="closeDlg(); rightTab('build')"><span class="nw">Next step:&nbsp;</span>Build &amp; Release ${icon('go')}</button>
       ${(u => u.length ? `<button class="btn sm block" onclick="svcWire()" title="${esc(u.map(id => SERVICES[id].name).join(', '))}: Claude checks the code and adds a task on the GitHub tab to wire in each one the app doesn't use yet">${icon('back')}Go back: Integrate ${u.length} service${u.length > 1 ? 's' : ''}</button>` : '')(svcUnwired(p))}</div>` : '');
   if (ids.includes('google')) drawCloud();
-  SVCDOT[cur] = ids.some(id => !svcDone(id)); tabDots();
+  SVCDOT[cur] = svcNext(); tabDots();
   envJump(files);
+  const pid = cur; siteLive().then(ch => ch && pid === cur && drawServices());
+}
+const svcNext = () => svcOf(P()).find(id => !svcDone(id)) || ''; // first service with a step or key still open
+// what is still open, read again (project opened, turn ended): keys or records may have been set outside the Services page
+async function svcCheck() {
+  const pid = cur; SVCDOT[pid] ??= '';
+  const files = await call('env_list', {pid}).catch(() => null);
+  if (pid !== cur) return delete SVCDOT[pid]; // asked again when the project is opened
+  if (!files) return;
+  envKeys = {files, have: new Set(files.flatMap(f => f.keys.filter(([, v]) => v).map(([k]) => k)))};
+  await siteLive();
+  if (pid !== cur) return;
+  SVCDOT[pid] = svcNext();
+  if (!$('ready').hidden) drawChrome();
 }
 // the account kind whose setup guide gets these missing keys of a service (the one the project uses first), if any
 const guideOf = (id, ks) => { const on = k => S.devs?.some(d => d.kind === k && (P(cur).devs || []).includes(d.id));
@@ -249,7 +283,24 @@ function stepAuto(id) {
   const h = k => envKeys.have.has(k), st = SERVICES[id].steps || [];
   // every key filled means the steps that produce them are done; the website's DNS step can't be read from keys
   if (SERVICES[id].keys.every(h) && id !== 'website' && id !== 'dns') return stepReq(st);
-  return st.flatMap((x, i) => x.k && h(x.k) ? [i] : []); // a step's own key set means that step is done
+  // a step's own key set means that step is done; DNS and HTTPS are done once the address answers (however that was set up)
+  const live = siteOk(), up = Object.fromEntries(SITEUP.map(([h, n]) => [h, live?.up[n]]));
+  return st.flatMap((x, i) => x.k && h(x.k) || up[x.h] ? [i] : []);
+}
+// steps a working address ticks → which entry of site_live's `up`
+const SITEUP = [...['cfdns', 'dadns', 'dnsman'].flatMap(h => [[h, 0], [h + '2', 2]]), ['dassl', 1], ['ghpages2', 3]];
+// the website addresses as last seen (Rust site_live), asked again after 5 minutes while a step waits for it
+const SITELIVE = {};
+const siteKey = () => JSON.stringify([siteOf().domain, siteOf().host, siteOf().dns, siteOf().target, siteOf().domain2, siteOf().target2]);
+const siteOk = () => SITELIVE[cur]?.k === siteKey() ? SITELIVE[cur].v : null;
+async function siteLive() { // → true when the answer changed
+  const pid = cur, k = siteKey(), was = SITELIVE[pid], old = JSON.stringify(siteOk());
+  if (!siteOf().domain || was?.k === k && Date.now() - was.t < 300e3 || !['website', 'dns'].some(id => svcOf(P()).includes(id)
+    && (SERVICES[id].steps || []).some((x, i) => SITEUP.some(([h]) => h === x.h) && !stepOf(id).d.includes(i)))) return false;
+  SITELIVE[pid] = {k, t: Date.now(), v: siteOk()};
+  const v = await call('site_live', {pid}).catch(() => null);
+  if (v) SITELIVE[pid].v = v;
+  return !!v && JSON.stringify(v) !== old;
 }
 function stepSync(id) { // → true if new steps got ticked (persisted)
   const s = stepOf(id), n = stepAuto(id).filter(i => !(s.a || []).includes(i));

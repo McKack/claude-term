@@ -120,7 +120,7 @@ pub(crate) fn update_account(st: St, id: String, changes: Value) {
     if let Some(a) = cfg.accounts.iter_mut().find(|a| a.id == id) {
         let mut v = json!(a);
         for (k, val) in changes.as_object().cloned().unwrap_or_default() {
-            if ["nick", "limits", "relay", "model", "effort"].contains(&k.as_str()) {
+            if ["nick", "limits", "relay", "model", "effort", "min_score"].contains(&k.as_str()) {
                 v[k] = val;
             }
         }
@@ -201,7 +201,7 @@ pub(crate) fn set_notify(st: St, notify: Value) {
 
 #[tauri::command(async)]
 pub(crate) fn test_notify(app: AppHandle, st: St) {
-    claude::notify(&app, &st, "Clauracle", "Notifications work.");
+    claude::notify(&app, &st, "", "Clauracle", "Notifications work.");
 }
 
 #[tauri::command(async)]
@@ -518,6 +518,9 @@ pub(crate) async fn git_do(st: St<'_>, pid: String, action: String, arg: String)
 pub(crate) fn web_view(app: AppHandle, url: String, rect: Option<[f64; 4]>, zoom: f64, nav: bool) -> R<()> {
     use tauri::{LogicalPosition as P, LogicalSize as Z};
     let e = |e: tauri::Error| e.to_string();
+    // one call at a time: a resize while the first call still creates the view must not create a second one
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
     let wv = app.get_webview("web");
     let Some([x, y, w, h]) = rect else { return wv.map_or(Ok(()), |v| v.hide().map_err(e)) };
     let u: tauri::Url = url.parse().map_err(|_| "bad address")?;
@@ -586,6 +589,20 @@ pub(crate) async fn reach(host: String, port: u16) -> bool {
     tauri::async_runtime::spawn_blocking(move || (host.as_str(), port).to_socket_addrs().ok().and_then(|mut a| a.next())
         .is_some_and(|a| std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(600)).is_ok()))
         .await.unwrap_or(false)
+}
+
+/// Does this local address answer with a web page? Waits up to 20 s: a dev server prints its address before it is ready.
+#[tauri::command]
+pub(crate) async fn serves(url: String) -> bool {
+    let local = url.parse::<tauri::Url>().is_ok_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1")));
+    local && tauri::async_runtime::spawn_blocking(move || {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            if let Ok(r) = ureq::get(&url).set("Accept", "text/html").timeout(std::time::Duration::from_secs(10)).call() { return r.content_type() == "text/html" }
+            if std::time::Instant::now() > end { return false }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }).await.unwrap_or(false)
 }
 
 /// Start page for the in-app browser: the browser profile's homepage (or first startup page) from its Preferences.
