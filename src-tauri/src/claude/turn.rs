@@ -515,7 +515,7 @@ pub fn summary(input: &Value) -> String {
 
 pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, conn: Option<&Conn>) {
     let Some(p) = st.project(pid) else { return };
-    if !p.gh.is_empty() {
+    if p.push && !p.gh.is_empty() {
         // commits Claude made → pushed in the background (user: no Push button chores); GitHub tab refetches on `pushed`
         let (app, pid, dir, gh) = (app.clone(), pid.to_string(), p.path.clone(), p.gh.clone());
         tauri::async_runtime::spawn_blocking(move || match crate::store::auto_push(&dir, &gh) {

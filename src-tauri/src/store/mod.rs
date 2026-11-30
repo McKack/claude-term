@@ -125,6 +125,7 @@ pub struct Project {
     pub services: Vec<String>, // Services tab: what it signs in with, gets paid through, ships to (ids in the UI's list)
     pub working: bool,        // a turn is running; still true at startup = it was cut off (crash/restart): resume it
     pub ai_credit: bool,      // let Claude credit itself in commits/PRs (Co-Authored-By etc.); off by default
+    pub push: bool,           // push the branch by itself after a turn (claude::after_turn)
     pub allow: Vec<String>,   // tools this project never asks for ("Always allow" on a permission card)
     pub stage: String,        // release wizard: "" | alpha | beta | rc | published
     pub rel_auto: bool,       // Release panel tick: successful build + version ahead of last tag → gh release (UI does it)
@@ -148,7 +149,7 @@ impl Default for Project {
             off: vec![], on: None, mode: "default".into(), model: String::new(), effort: String::new(), ponytail: true, unslop: String::new(), cont: "manual".into(),
             context_limit: 50.0, session: None, prev_session: None, ready: false, questions: vec![], answers: String::new(),
             build: Build::default(), hide_env: true,
-            owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![],
+            owner: String::new(), shared: false, keep: false, used: 0.0, working: false, gaccount: String::new(), gcp: String::new(), services: vec![], allow: vec![], ai_credit: false, push: true, stage: String::new(), rel_auto: false, order: vec![], work: 0, targets: vec![], wired: vec![], license: String::new(), site: serde_json::Value::Null, devs: vec![],
             agent_models: None, agent_effort: None, agents_off: None, issues: None,
         }
     }
