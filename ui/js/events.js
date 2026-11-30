@@ -48,6 +48,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   janitor: () => toast(`Storage Janitor freed ${mb(d.freed)} (old caches, Claude Code versions, temp files)`, 'ok'),
   questions: () => refresh().then(() => { hiddenQs[d.pid] = false; if (d.pid === cur) drawLog(); }),
   ask: () => addEntry(d.pid, {kind: 'ask', ...d}),
+  part: () => addEntry(d.pid, {kind: 'part', part: d.part, text: d.text}),
   usage: () => { S.usage[d.account] = d.usage; if (P()) drawChrome(); },
   commands: () => { if (Array.isArray(d.agents)) { agSkillOff(d.pid, CCAGS[d.pid], d.agents); CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }

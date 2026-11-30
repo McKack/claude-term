@@ -1,9 +1,10 @@
 // Clauracle Bot: stands at the end of the chat, shows what is going on (mood) and gives the notifications in his bubble.
 // Editor and Terminal view, an open dialog or a scrolled-up chat: the normal toasts and the bell card do it instead.
 const botSin = Math.sin, PAUSED = {}, BOTN = []; // pid → limit ends (unix s); notifications in the bubble now
-let BOTM = 'Idle', BOTP = null, BOTLOOK = [0, 0], BOTBLINK = 0, BOTPOKE = 0, BOTLIST = false, BOTALL = false, BOTEND = true, BOTERR = 0, BOTDONE = 0, BOTYOURS = 0, BOTTALK = [0, 0], BOTKEY = 0, BOTSEEN = Date.now(), BOTHTML = null, BOTWAS = '', BOTHOV = false;
+let BOTM = 'Idle', BOTP = null, BOTLOOK = [0, 0], BOTBLINK = 0, BOTPOKE = 0, BOTLIST = false, BOTALL = false, BOTEND = true, BOTERR = 0, BOTDONE = 0, BOTYOURS = 0, BOTTALK = [0, 0], BOTKEY = 0, BOTSEEN = Date.now(), BOTHTML = null, BOTWAS = '', BOTTOLD = 0, BOTHOV = false;
 const botOn = () => LOOK.bot !== false && typeof cur !== 'undefined' && !!cur && !$('log').classList.contains('term') && !$('main').classList.contains('edit');
-const botVisible = () => { if (!botOn() || $('botrow').hidden || document.querySelector('dialog[open]')) return false;
+const botEl = () => $('onbbot') || $('botsvg'); // onboarding: he stands there
+const botVisible = () => { if (!botOn() || $('onb') || $('botrow').hidden || document.querySelector('dialog[open]')) return false;
   const l = $('log').getBoundingClientRect(), r = $('botsvg').getBoundingClientRect(); return r.height > 0 && r.top + r.height / 2 < l.bottom && r.bottom > l.top; };
 // hands = [x, y]; eye = open | up | focus | wide | happy | sad | closed; t in seconds
 const botPen = t => { const q = (t * .6) % 4.6, n = Math.floor(q), f = q % 1; return n > 3 ? [150, 138] : [106 + 40 * f + botSin(t * 23) * 2, 140 + n * 2 + botSin(t * 29) * 2.5]; };
@@ -41,7 +42,7 @@ function botDraw(t) {
   const [y, tilt, lx, ly, rx, ry] = BOTP, poke = BOTPOKE > t, prop = m.keys || m.pad, dy = prop ? 0 : y, look = m.zz ? [0, 2] : prop ? [BOTLOOK[0] * .25, 2] : BOTLOOK, sq = poke ? 1 - botSin((BOTPOKE - t) * 16) * .08 : 1;
   const hand = (x, yy, p) => `<g transform="translate(${x.toFixed(1)} ${yy.toFixed(1)})" class="bh">${p ? '<path d="M0 -20h24a7 7 0 0 1 0 14H0Z"/>' : ''}<circle r="20"/></g>`;
   const eye = t < BOTBLINK && m.eye !== 'happy' ? 'closed' : m.eye, STAR = 'M0 -13Q2 -2 13 0Q2 2 0 13Q-2 2 -13 0Q-2 -2 0 -13Z';
-  $('botsvg').innerHTML = `<ellipse cx="126" cy="206" rx="${72 + y * .8}" ry="7" fill="currentColor" opacity=".13"/>
+  botEl().innerHTML = `<ellipse cx="126" cy="206" rx="${72 + y * .8}" ry="7" fill="currentColor" opacity=".13"/>
     <g transform="translate(0 ${y.toFixed(1)}) rotate(${tilt.toFixed(1)} 126 100) translate(126 165) scale(${2 - sq} ${sq}) translate(-126 -165)"><path d="${botBlob(poke ? t * 5 : t, poke ? 3.5 : 1)}" class="bb"/>${botEyes(eye, look[0], look[1])}${m.talk && !still ? botMouth(t) : ''}</g>
     ${m.pad ? botPencil(rx, ry) + hand(rx, ry) + BOTPAD + hand(lx, ly) : (m.keys ? botKeys([lx, ly], [rx, ry]) : '') + hand(lx, ly + dy) + hand(rx, ry + dy, m.point)}
     ${m.stars ? [[40, -18, 1.1], [214, -24, .8], [126, -30, .7]].map(([x, yy, s], i) => `<path d="${STAR}" class="bb" transform="translate(${x} ${yy + botSin(t * 4 + i) * 6}) scale(${s + botSin(t * 6 + i) * .15})"/>`).join('') : ''}${m.zz && !still ? [0, 1, 2].map(i => { const q = (t * .3 + i / 3) % 1; return `<text x="${206 + q * 34}" y="${40 - q * 56}" font-size="${16 + q * 16}" font-weight="800" class="bb" opacity="${1 - q}">z</text>`; }).join('') : ''}`;
@@ -86,11 +87,13 @@ function botText() {
   return '';
 }
 // one outline drawn to its size: corners and tail keep their shape, only the straight sides grow
-function botOutline() { const b = $('botbub'), w = b.offsetWidth, h = b.offsetHeight; if (!w || !h) return;
+function botOutline(b = $('botbub')) { const w = b.offsetWidth, h = b.offsetHeight; if (!w || !h) return;
   const o = 1, R = w - o, B = h - o, r = Math.min(LOOK.corners === 'square' ? 2 : 18, (h - 26) / 2);
-  $('botshape').firstElementChild.setAttribute('d', `M${o + r} ${o}H${R - r}a${r} ${r} 0 0 1 ${r} ${r}V${B - r}a${r} ${r} 0 0 1 ${-r} ${r}H${o + r}a${r} ${r} 0 0 1 ${-r} ${-r}V${B - r}v-1c-1 -4 -6 -3 -11 -3c-4 0 -4 -3 -1 -5c7 -4 12 -8 12 -14V${o + r}a${r} ${r} 0 0 1 ${r} ${-r}Z`);
-  if (BOTEND) $('log').scrollTop = $('log').scrollHeight; }
+  b.firstElementChild.firstElementChild.setAttribute('d', `M${o + r} ${o}H${R - r}a${r} ${r} 0 0 1 ${r} ${r}V${B - r}a${r} ${r} 0 0 1 ${-r} ${r}H${o + r}a${r} ${r} 0 0 1 ${-r} ${-r}V${B - r}v-1c-1 -4 -6 -3 -11 -3c-4 0 -4 -3 -1 -5c7 -4 12 -8 12 -14V${o + r}a${r} ${r} 0 0 1 ${r} ${-r}Z`);
+  if (BOTEND && b.id) $('log').scrollTop = $('log').scrollHeight; }
 function botTick() {
+  document.documentElement.classList.toggle('nobot', LOOK.bot === false);
+  if ($('onbbot')) { BOTM = Date.now() - BOTTOLD < 1400 ? 'Speaking' : ONB === OPG.length - 1 ? 'Done' : 'Listening'; return; }
   const on = botOn(); $('botrow').hidden = !on; document.documentElement.classList.toggle('hasbot', on);
   if (!on) return;
   const now = Date.now(); if (!BOTHOV) for (let i = BOTN.length; i--;) if (BOTN[i].end < now) BOTN.splice(i, 1);
@@ -114,12 +117,12 @@ $('botbub').addEventListener('pointerenter', () => BOTHOV = true);
 $('botbub').addEventListener('pointerleave', () => { BOTHOV = false; BOTN.forEach(n => n.end = Math.max(n.end, Date.now() + 2500)); });
 $('log').addEventListener('scroll', () => BOTEND = atEnd());
 $('prompt').addEventListener('input', () => BOTKEY = BOTSEEN = Date.now());
-addEventListener('pointermove', e => { BOTSEEN = Date.now(); if (!botOn()) return; const r = $('botsvg').getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, l = Math.hypot(dx, dy) || 1, n = Math.min(1, l / 200); BOTLOOK = [dx / l * 7 * n, dy / l * 6 * n]; });
-new ResizeObserver(botOutline).observe($('botbub'));
+addEventListener('pointermove', e => { BOTSEEN = Date.now(); if (!botOn() && !$('onbbot')) return; const r = botEl().getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, l = Math.hypot(dx, dy) || 1, n = Math.min(1, l / 200); BOTLOOK = [dx / l * 7 * n, dy / l * 6 * n]; });
+new ResizeObserver(() => botOutline()).observe($('botbub')); addEventListener('resize', () => { const s = document.querySelector('#onb .osay'); if (s) botOutline(s); });
 setInterval(() => BOTBLINK = performance.now() / 1e3 + .13, 3600);
 setInterval(botTick, 300); botTick();
 // shortcut: 30 drawings a second, 12 while idle or asleep, none when he can't be seen or motion is off (then one per mood)
 let botLast = 0, botDrawn = '';
-(function loop(ms) { requestAnimationFrame(loop); if (document.hidden || !botOn()) return;
+(function loop(ms) { requestAnimationFrame(loop); if (document.hidden || !botOn() && !$('onbbot')) return;
   if (!LOOK.motion) { if (botDrawn !== BOTM) { botDrawn = BOTM; botDraw(.6); } return; } botDrawn = '';
-  if (ms - botLast < (/Idle|Asleep/.test(BOTM) && BOTPOKE < ms / 1e3 ? 80 : 32) || !botVisible() && ms - botLast < 1000) return; botLast = ms; botDraw(ms / 1e3); })(performance.now());
+  if (ms - botLast < (/Idle|Asleep/.test(BOTM) && BOTPOKE < ms / 1e3 ? 80 : 32) || !$('onbbot') && !botVisible() && ms - botLast < 1000) return; botLast = ms; botDraw(ms / 1e3); })(performance.now());

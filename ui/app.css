@@ -99,9 +99,10 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--acc
 /* Clauracle Bot (bot.js): at the end of the chat, instead of the Working pill */
 #botrow { flex-direction:row; align-items:flex-end; gap:0; margin-top:10px; } #botrow[hidden], .hasbot #log:not(.term) #skel { display:none; }
 #botsvg { width:124px; height:108px; flex:none; margin:0 8px 0 -12px; overflow:visible; cursor:pointer; color:var(--text); }
-#botsvg .bb { fill:var(--accent); } #botsvg .bh { fill:color-mix(in srgb, var(--accent) 84%, #000); } #botsvg .be { fill:var(--bg); } #botsvg .bl { fill:none; stroke:var(--bg); stroke-width:11; stroke-linecap:round; }
-#botbub { position:relative; max-width:min(560px, calc(100% - 140px)); min-width:0; margin:0 0 26px 14px; padding:11px 16px; min-height:44px; overflow-wrap:anywhere; } #botbub.off { visibility:hidden; }
-#botshape { position:absolute; inset:0; width:100%; height:100%; overflow:visible; fill:var(--card); stroke:var(--accent); stroke-width:1.5; stroke-linejoin:round; pointer-events:none; } #bottext { position:relative; }
+:is(#botsvg, #onbbot) .bb { fill:var(--accent); } :is(#botsvg, #onbbot) .bh { fill:color-mix(in srgb, var(--accent) 84%, #000); } :is(#botsvg, #onbbot) .be { fill:var(--bg); } :is(#botsvg, #onbbot) .bl { fill:none; stroke:var(--bg); stroke-width:11; stroke-linecap:round; }
+:is(#botbub, .botbub) { position:relative; max-width:min(560px, calc(100% - 140px)); min-width:0; margin:0 0 26px 14px; padding:11px 16px; min-height:44px; overflow-wrap:anywhere; } #botbub.off { visibility:hidden; }
+:is(#botshape, .botshape) { position:absolute; inset:0; width:100%; height:100%; overflow:visible; fill:var(--card); stroke:var(--accent); stroke-width:1.5; stroke-linejoin:round; pointer-events:none; } #bottext, .botbub > div { position:relative; }
+.part .pbody { margin-top:10px; max-height:440px; overflow:auto; } .part.typing > :not(.bdots), .part:not(.typing) > .bdots { display:none; }
 .bn { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-top:1px solid var(--line); } .bn:first-child { border:0; padding-top:0; } .bn small { display:block; } .bnh { margin-bottom:4px; --ib:var(--ib-md); }
 .bdots i { display:inline-block; width:8px; height:8px; margin-right:5px; border-radius:50%; background:var(--accent); animation:bdot .9s infinite alternate; } .bdots i:nth-child(2) { animation-delay:.2s; } .bdots i:nth-child(3) { animation-delay:.4s; } @keyframes bdot { to { opacity:.2; translate:0 -3px; } }
 #gbell:has(.gnum) { padding-right:16px; } .gnum { position:absolute; top:-1px; right:1px; font-style:normal; min-width:15px; height:15px; padding:0 3px; border-radius:99px; background:var(--accent); color:var(--on-accent); font:700 var(--fs-xs)/15px system-ui; text-align:center; }
@@ -547,9 +548,12 @@ pre.diff .ctx { color:var(--faint); }
 .idcard.pick { width:190px; padding:6px 10px; } .idcard.pick > span { flex:1; } .idcard.pick > svg:last-child { width:14px; height:14px; color:var(--dim); }
 /* first-run setup: one step per slide, the track slides sideways */
 #onb { position:fixed; left:0; right:0; bottom:0; z-index:40; background:var(--bg); display:flex; flex-direction:column; overflow:hidden; }
-#onb .otrack { flex:1; display:flex; min-height:0; transition:transform .35s ease; }
-#onb .oslide { flex:0 0 100%; overflow:auto; display:flex; justify-content:center; padding:48px 24px 24px; }
-#onb .oslide > div { width:min(560px, 100%); } #onb h1 { font-size:26px; margin:0 0 6px; } #onb h3 { margin:22px 0 8px; font-size:var(--fs-md); }
+#onb .otrack { flex:1; min-height:0; overflow:auto; display:flex; padding:24px; position:relative; }
+#onb .ocol { width:min(640px, 100%); margin:auto; display:flex; flex-direction:column; gap:14px; } #onb .ocard { margin-left:14px; } #onb .new .ocard { animation:rise .25s ease-out; } #onb .ocard > :first-child { margin-top:0; }
+#onb .opast { display:flex; align-items:center; gap:8px; padding:6px 12px; border:0; border-radius:var(--r); background:none; color:var(--dim); font:inherit; text-align:left; cursor:pointer; } #onb .opast:hover { background:var(--hover); color:var(--text); } #onb .opast .i { color:var(--ok); } #onb .ocol:has(.opast) { gap:8px; } #onb .opast + .obot { margin-top:14px; }
+#onb .obot { display:flex; align-items:flex-end; } #onb .osay b { font-size:var(--fs-lg); } #onb .osay p { margin:4px 0 0; } #onb .osay .bdots, #onb.typing .osay > div { display:none; } #onb.typing .osay .bdots { display:block; } #onb.typing .ocard { visibility:hidden; }
+#onbbot { width:150px; height:130px; flex:none; margin-right:8px; overflow:visible; color:var(--text); } .nobot #onbbot { display:none; }
+#onb h3 { margin:22px 0 8px; font-size:var(--fs-md); }
 #onb .ologo { width:56px; height:56px; color:var(--accent); margin-bottom:18px; }
 #onb .obar { display:flex; align-items:center; gap:8px; padding:14px 24px; border-top:1px solid var(--line); }
 #onb .odots { display:flex; gap:6px; } #onb .odots i { width:7px; height:7px; border-radius:50%; background:var(--line2); } #onb .odots i.on { background:var(--accent); }

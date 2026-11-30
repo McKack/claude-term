@@ -43,7 +43,7 @@ const startProj = `<button class="btn sm" onclick="menuAt(this, addItems())">${i
 const options = (map, val) => Object.entries(map).map(([k, l]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(l)}</option>`).join('');
 
 // Project manager: every project's own GitHub, connections, skills, build and token savers
-const setM = changes => ('license' in changes && delete RELC[mp], call('update_project', {pid: mp, changes}).then(() => $('onb') ? refresh().then(onbDraw) : openSettings('projects'))); // #412 licence change → dep fits stale; #586 the setup wizard saves through it too
+const setM = changes => ('license' in changes && delete RELC[mp], call('update_project', {pid: mp, changes}).then(() => $('onb') || inPart() ? refresh().then(onbDraw) : openSettings('projects'))); // #412 licence change → dep fits stale; #586 the setup wizard saves through it too
 function openManager(pid) {
   if (pid && pid !== mp) { mp = pid; $('dlg').querySelector('.body')?.scrollTo(0, 0); }
   return openSettings('projects');

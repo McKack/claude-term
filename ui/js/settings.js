@@ -342,7 +342,7 @@ const agDefL = n => TIER[AGDEF[n] || AGENTS.find(a => a.name.trim() === n)?.mode
 // the pick as an AI card (same look as the project's AI cards): icon, kind on top, name below, chevron
 // #586 pid = the project's own picks (None = Settings > Agents, copied on its first change); no pid = the defaults for new projects
 const agM = pid => (pid && P(pid)?.agent_models) || S.agent_models || {}, agE = pid => (pid && P(pid)?.agent_effort) || S.agent_effort || {};
-const agRedraw = () => $('onb') ? onbDraw() : openSettings();
+const agRedraw = () => $('onb') || inPart() ? onbDraw() : openSettings();
 // ns = every agent behind the row: they share its pick
 async function agSave(pid, ns, model, effort) {
   if (!pid) { for (const name of ns) await call('set_agent_model', {name, model, effort}); return refresh().then(agRedraw); }
@@ -529,7 +529,7 @@ async function devImport(i) { const f = FOUND[i];
   try { await call('dev_import', {kind: f.kind, keys: f.keys, pids: f.pids, name: f.names[0], ssh: f.ssh || null}); FOUND = null; await refresh(); acctDraw();
     toast(f.ssh ? `${f.names[0]} saved as an SSH server account` : `${DEVK[f.kind].name} saved as an account, used by ${f.names.join(', ')}`, 'ok'); }
   catch (e) { toast(String(e), 'err'); } }
-const acctDraw = async () => { if (!$('onb')) return reloadSettings(); SET = await call('settings'); ghUsers = SET.gh_users; await refresh(); onbDraw(); };
+const acctDraw = async () => { if (!$('onb') && !inPart()) return reloadSettings(); SET = await call('settings'); ghUsers = SET.gh_users; await refresh(); onbDraw(); };
 function otherCards() {
   if (GACC === null) gAccts().then(() => $('onb') ? onbDraw() : page === 'ai' && $('dlg').open && openSettings());
   return [...new Set(ghUsers)].map(ghCard)
@@ -848,7 +848,7 @@ const HMAKE = {websites: 'Websites', apps: 'Apps', games: 'Games', tools: 'Tools
 const HWEB = {directadmin: 'A web hotel with DirectAdmin', cpanel: 'A web hotel with cPanel', ssh: 'My own server', ghpages: 'GitHub Pages', netlify: 'Netlify', vercel: 'Vercel', none: 'Nowhere yet'};
 const HDOM = {cloudflare: 'Cloudflare', other: 'Another company', none: 'I have no domain yet'};
 async function habSet(ch) { if (odemo()) { Object.assign(HABD, ch); return onbDraw(); }
-  await call('set_habits', {habits: {...hab(), ...ch}}); await refresh(); $('onb') ? onbDraw() : reloadSettings(); }
+  await call('set_habits', {habits: {...hab(), ...ch}}); await refresh(); $('onb') || inPart() ? onbDraw() : reloadSettings(); }
 const habTog = (k, v, on) => { const a = hab()[k] || []; return habSet({[k]: on ? [...new Set([...a, v])] : a.filter(x => x !== v)}); };
 const habApps = h => (h.makes || []).some(x => x === 'apps' || x === 'games');
 function habitsHtml(h = hab(), set = 'habSet', tog = 'habTog') { const m = h.makes || [];
@@ -892,13 +892,19 @@ function onbOpen(mode = '', pages = ONBS) {
     ${mode === 'demo' ? '<span class="pill">Demo, nothing is saved</span>' : ''}<span class="grow"></span><span class="odots"></span><span class="grow"></span><button class="btn ghost" id="oback" onclick="onbGo(-1)">Back</button><button class="btn primary" id="onext" onclick="onbGo(1)"></button></div></div>`);
   if (!SET) call('settings').then(x => { SET ||= x; ghUsers = SET.gh_users; onbDraw(); }).catch(() => {});
   if (mode !== 'demo' && mode !== 'proj') T.notification?.isPermissionGranted?.().then(ok => { ONOTE = ok ? 'granted' : null; onbDraw(); }).catch(() => {});
-  onbDraw();
+  $('onb').classList.add('typing'); onbDraw(); // he starts to speak; after a click he never makes you wait
+  setTimeout(() => { $('onb')?.classList.remove('typing'); const s = document.querySelector('#onb .osay'); if (s) botOutline(s); }, 300);
 }
 function onbDraw() {
-  const o = $('onb'); if (!o) return;
+  const o = $('onb'); if (!o) return partsDraw(); // the same controls inside the chat
   const w = $('wbar'); o.style.top = (w && !w.hidden ? w.offsetHeight : 0) + 'px'; // the own title bar stays usable
-  o.querySelector('.otrack').innerHTML = OPG.map(f => `<div class="oslide"><div>${f()}</div></div>`).join('');
-  o.querySelector('.otrack').style.transform = `translateX(-${ONB * 100}%)`;
+  // a conversation: steps done so far (one line each), then Clauracle Bot says the current one above its controls
+  const pg = OPG.map(f => pageSplit(f())), c = pg[ONB], tr = o.querySelector('.otrack'), same = tr._n === ONB, top = tr.scrollTop; tr._n = ONB;
+  if (!same) BOTTOLD = Date.now();
+  tr.innerHTML = `<div class="ocol${same ? '' : ' new'}">${pg.slice(1, ONB).map((x, i) => `<button class="opast" onclick="ONB = ${i + 1}; onbDraw()">${icon('check')}<span class="grow">${x.t}</span><span class="dim">Change</span></button>`).join('')}
+    <div class="obot"><svg id="onbbot" viewBox="-30 -44 300 260" aria-hidden="true"></svg><div class="osay botbub"><svg class="botshape" aria-hidden="true"><path/></svg><div><b>${c.t}</b>${c.p ? `<p>${c.p}</p>` : ''}</div>${botDots}</div></div>
+    ${c.rest ? `<div class="ocard">${c.rest}</div>` : ''}</div>`;
+  tr.scrollTop = same ? top : tr.querySelector('.obot').offsetTop - 80; botOutline(tr.querySelector('.osay')); botTick(); botDraw(performance.now() / 1e3);
   o.querySelector('.odots').innerHTML = OPG.map((_, i) => `<i class="${i === ONB ? 'on' : ''}"></i>`).join('');
   const pj = OPG.indexOf(ONB_PROJ); // first run: no way past the project step without a project
   $('oback').hidden = ONB <= (OMODE === 'proj' ? 1 : 0); $('oskip').hidden = ONB === OPG.length - 1 || !odemo() && OMODE !== 'proj' && !S.projects.length && pj > -1 && ONB >= pj;
@@ -908,7 +914,7 @@ function onbDraw() {
 const onbGo = d => { if (d > 0 && onbGate()) return; if (ONB + d >= OPG.length) return onbEnd(); ONB = Math.max(0, ONB + d); onbDraw(); };
 // a project set up here (made in onboarding, or the add flow's wizard) goes on to its connections
 function onbEnd() { if (!odemo() && OMODE !== 'proj') try { localStorage.onb = 1; } catch {}
-  const p = !odemo() && P(WIZP); WIZP = ''; $('onb')?.remove(); if (p) askConn(p); }
+  const p = !odemo() && P(WIZP); WIZP = ''; OMODE = ''; $('onb')?.remove(); if (p) askConn(p); }
 // Open folder / Clone from onboarding: the add flow runs its own wizard
 function onbProj(f) { WIZP = ''; onbEnd(); f(); }
 async function onbNotify() {

@@ -402,7 +402,7 @@ function openFile(abs) {
 layout();
 drawSide();
 applyView();
-refresh().then(() => { S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) onbOpen(); });
+refresh().then(() => { S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => onbOpen()) : onbOpen(); /* needs bot.js */ });
 // First run: Clauracle's recommended skills install themselves in the background, once each (removing one later sticks).
 // ponytail: the "tried" list lives in localStorage; a failed install (no Node, offline) is tried again on the next start.
 const appSkillsInit = async () => { let done; try { done = JSON.parse(localStorage.appSkills || '[]'); } catch { done = []; }

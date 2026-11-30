@@ -429,6 +429,7 @@ const isProcess = e => e.kind === 'tool' && (/^mcp__clauracle__/.test(e.text) ||
 function entry(e) {
   if (e.kind === 'ask') return askCard(e);
   if (e.kind === 'answered') return answeredCard(e);
+  if (e.kind === 'part') return partRow(e);
   if (isProcess(e)) return null;
   if (e.kind === 'claude' && /^No response requested\.?$/.test(e.text.trim())) return null; // Claude's filler after a restart call
   if (view === 'chat' && (e.kind === 'out' || e.kind === 'think')) return null;
@@ -655,9 +656,9 @@ async function repPdf(rid, pid = cur) { // rid = that task, none = 7-day (#413: 
 function liveEl(pid) { const d = document.createElement('div'); d.className = 'msg claude'; d.id = 'live'; d.innerHTML = md(live[pid]);
   return view === 'chat' ? chatRow('claude', d, new Date().toISOString()) : d; }
 function addEntry(pid, e) {
-  if (hand[pid] === true && !['err', 'ask', 'answered'].includes(e.kind)) return; // a handover turn: only the pill shows
+  if (hand[pid] === true && !['err', 'ask', 'answered', 'part'].includes(e.kind)) return; // a handover turn: only the pill shows
   // writing plan/handover/changes = wrapping up → "Preparing plan…"; reading them (every fresh start) ≠ that, and real work after ends it
-  const wrap = isProcess(e) && (/^mcp__clauracle__/.test(e.text) || /^(Edit|MultiEdit|Write)\b/.test(toolName(e)));
+  const wrap = isProcess(e) && (/^mcp__clauracle__(?!browser|show|delegate|ui\b)/.test(e.text) || /^(Edit|MultiEdit|Write)\b/.test(toolName(e)));
   if (busy[pid] && (wrap ? !hand[pid] : e.kind === 'tool' && !isProcess(e) && hand[pid] === 'soft')) { hand[pid] = wrap ? 'soft' : false; if (pid === cur) drawChrome(); }
   e.ts ||= new Date().toISOString(); // all kinds: #214 report timeline/worked time
   (logs[pid] ||= []).push(e); saveLog(pid);

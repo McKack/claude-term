@@ -3,9 +3,13 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Onboarding and project setup are a conversation: Clauracle Bot says each step, the app's own cards sit under it, earlier steps stay above with Change.
+- Clauracle can put its own controls into the chat (AI accounts, main AI, helpers, build commands, project setup, other accounts); only you change them.
+- Fixed: using the Browser tab, a helper account or the app's window no longer shows as "Preparing handover".
 - Simple view (first button of the view switch): only the chat. The sidebars are gone, their icons sit in the top bar and slide a panel in, everything before your newest question is faded until you scroll up, and usage and builds stay along the bottom.
 - Clauracle Bot: a small character at the end of the chat shows what is going on (thinking, typing, writing a task down, asking, waiting for your step, resting at a limit) and gives the notifications in his speech bubble, several at a glance; the bell shows how many are new. Switch him off in Settings > Appearance.
 - The AI uses the Browser tab itself: it opens pages, reads, clicks, types, checks console errors and takes screenshots there, while you watch. Other websites ask you once per site. Payments, terms, deleting, creating keys, passwords and other final steps are refused and highlighted for you; keys on a page are hidden from the AI. Screenshots work on Windows for now.
+- Links that ask for a new tab open in the Browser tab, sign-in popups in a small window (both did nothing before).
 - Every project has its own browser, with its own logins and history (logins from the old shared one have to be done again).
 - Landing pages Clauracle makes highlight the phrases that sell in the product's own accent colour.
 - The app icon is Indigo, like the default accent.

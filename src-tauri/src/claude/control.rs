@@ -186,6 +186,9 @@ try {
 } catch (e) { out.push('Error: ' + e); }
 call('ui_reply', {id: ID, text: out.join('\n')}); })()"#;
 
+/// What `show` may put in the chat (the same keys as PARTS in ui/js/parts.js).
+const PARTS: [&str; 6] = ["ai", "model", "agents", "build", "setup", "accounts"];
+
 pub(crate) fn tool_list() -> Value {
     let q = json!({"type": "object", "required": ["questions"], "properties": {"questions": {"type": "array", "items": {
         "type": "object", "required": ["question", "options"], "properties": {
@@ -208,6 +211,12 @@ pub(crate) fn tool_list() -> Value {
           as in Clauracle's account list; an unknown name returns the list.", "inputSchema": {"type": "object", "required": ["account", "task"],
           "properties": {"account": {"type": "string"}, "task": {"type": "string"}, "write": {"type": "boolean"}}}},
         crate::browser::tool(),
+        {"name": "show", "description": "Put one of Clauracle's own controls into the chat, so the user sets something right there instead of \
+          looking for it in Settings. You pick which one; only the user changes it, and you are not told what they did. ai = which AI accounts \
+          work on this project; model = the main AI's model and effort; agents = the helpers and their AIs; build = build, run and deploy \
+          commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts. `text` = one short \
+          plain line above it, saying what to do.", "inputSchema": {"type": "object", "required": ["part"], "properties": {
+            "part": {"type": "string", "enum": PARTS}, "text": {"type": "string"}}}},
         {"name": "lesson", "description": "Record a never-again rule after a mistake that cost time (yours or a tool's \
           quirk), so every future session avoids it. One line, compressed: fragments, symbols (→ = ≠ ∵), ≤ 120 chars. \
           Not for task notes or project facts.", "inputSchema": {"type": "object", "required": ["rule"],
@@ -352,6 +361,13 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 });
                 text("Armed. When this turn ends the context is cleared and a fresh session continues from the task list and HANDOVER.md. End the turn now.")
             }
+            Some("show") => {
+                let a = &m["params"]["arguments"];
+                let Some(part) = a["part"].as_str().filter(|p| PARTS.contains(p)) else { return text(&format!("Unknown part. One of: {}", PARTS.join(", "))) };
+                let line: String = a["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect();
+                emit(app, "part", json!({"pid": pid, "part": part, "text": line}));
+                text("Shown in the chat. The user takes it from there; go on with what doesn't depend on it.")
+            }
             Some("lesson") => {
                 // one line: a newline could smuggle a fake prompt section into every later session
                 let rule: String = m["params"]["arguments"]["rule"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
@@ -416,3 +432,11 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
 
 // ---- build / run / deploy: plain commands, output streamed to the Build panel ------------------------
 
+#[cfg(test)]
+#[test]
+fn every_part_exists_in_the_page() {
+    let js = include_str!("../../../ui/js/parts.js");
+    let map = &js[js.find("const PARTS").unwrap()..js.find("// page function").unwrap()];
+    for p in PARTS { assert!(map.contains(&format!("{p}: [")), "{p} is missing in parts.js"); }
+    assert!(tool_list()["tools"].as_array().unwrap().iter().any(|t| t["name"] == "show" && t["inputSchema"]["properties"]["part"]["enum"].as_array().unwrap().len() == PARTS.len()));
+}
