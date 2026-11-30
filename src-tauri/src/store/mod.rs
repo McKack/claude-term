@@ -22,7 +22,9 @@ mod tasks;
 pub use tasks::*;
 
 pub const MAIN: &str = "Main"; // the account `claude` itself is logged in as (no stored token)
-const KEYRING: &str = "clauracle";
+/// Debug builds: scripts/live.js runs a copy with its own settings, keychain entries and app ID, beside the user's Pubbi.
+pub fn test_home() -> Option<PathBuf> { if cfg!(debug_assertions) { std::env::var_os("PUBBI_HOME").map(PathBuf::from) } else { None } }
+fn keyring_name() -> &'static str { if test_home().is_some() { "pubbi-test" } else { "clauracle" } }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
@@ -391,7 +393,7 @@ pub fn projects_root(cfg: &Config) -> PathBuf {
 }
 
 pub fn home() -> PathBuf {
-    dirs::home_dir().unwrap_or_default().join(".clauracle")
+    test_home().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".clauracle"))
 }
 
 /// App-wide developer account (Apple, Google Play, Steam): its keys are copied into a project's .env when the project picks it.
@@ -506,7 +508,7 @@ fn import_claude_term(cfg: &mut Config) {
         if id.is_empty() || id == MAIN {
             continue;
         }
-        let tok = keyring::Entry::new(KEYRING, id).ok().and_then(|e| e.get_password().ok())
+        let tok = keyring::Entry::new(keyring_name(), id).ok().and_then(|e| e.get_password().ok())
             .or_else(|| keyring::Entry::new("claude-term", id).ok().and_then(|e| e.get_password().ok()));
         if let Some(tok) = tok {
             set_token(id, &tok);
@@ -573,27 +575,27 @@ pub fn perms_probe() -> bool {
     for d in ["Desktop", "Documents", "Downloads"] {
         let _ = std::fs::read_dir(home.join(d));
     }
-    let Ok(e) = keyring::Entry::new(KEYRING, "permission-check") else { return false };
+    let Ok(e) = keyring::Entry::new(keyring_name(), "permission-check") else { return false };
     let ok = e.set_password("ok").is_ok() && e.get_password().is_ok();
     let _ = e.delete_credential();
     ok
 }
 
-pub fn get_token(id: &str) -> Option<String> { keyring::Entry::new(KEYRING, id).ok().and_then(|e| e.get_password().ok()) }
+pub fn get_token(id: &str) -> Option<String> { keyring::Entry::new(keyring_name(), id).ok().and_then(|e| e.get_password().ok()) }
 
 pub fn set_token(id: &str, token: &str) {
-    if let Ok(e) = keyring::Entry::new(KEYRING, id) {
+    if let Ok(e) = keyring::Entry::new(keyring_name(), id) {
         let _ = e.set_password(token.trim());
     }
 }
 
 pub fn drop_token(id: &str) {
-    if let Ok(e) = keyring::Entry::new(KEYRING, id) { let _ = e.delete_credential(); }
+    if let Ok(e) = keyring::Entry::new(keyring_name(), id) { let _ = e.delete_credential(); }
 }
 
 pub fn account_env(id: &str, _a: &Account) -> Vec<(String, String)> {
     if id == MAIN { return vec![]; }
-    let Some(t) = keyring::Entry::new(KEYRING, id).ok().and_then(|e| e.get_password().ok()) else { return vec![] };
+    let Some(t) = keyring::Entry::new(keyring_name(), id).ok().and_then(|e| e.get_password().ok()) else { return vec![] };
     endpoint_env(t)
 }
 
@@ -649,7 +651,7 @@ pub fn remove_account(cfg: &mut Config, id: &str) {
     if cfg.default_account == id {
         cfg.default_account = MAIN.into();
     }
-    if let Ok(e) = keyring::Entry::new(KEYRING, id) {
+    if let Ok(e) = keyring::Entry::new(keyring_name(), id) {
         let _ = e.delete_credential();
     }
 }

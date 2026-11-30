@@ -133,6 +133,7 @@
     <button class="ib ptog" title="Sidebar: projects and files" onclick="toggleLeft()"><svg class="i"><use href="#i-panelL"/></svg></button>
     <span class="title" id="pname"></span><span id="branch" hidden title="Branches: switch, new, push" onclick="branchMenu(this)"></span><span class="grow"></span>
     <span class="seg vsw"><button data-v="simple" onclick="UI.simple = true; setView('chat')" title="Simple view: only the chat, panels slide in" aria-label="Simple view"><svg class="i"><use href="#i-sparkle"/></svg></button><button data-v="chat" onclick="UI.simple = false; setView('chat')" title="Chat view" aria-label="Chat view"><svg class="i"><use href="#i-chat"/></svg></button><button data-v="edit" onclick="setView('edit')" title="Editor view" aria-label="Editor view"><svg class="i"><use href="#i-pen"/></svg></button><button data-v="term" onclick="setView('term')" title="Terminal view" aria-label="Terminal view"><svg class="i"><use href="#i-term"/></svg></button></span>
+    <button class="ib" id="simView" title="View: simple, chat, editor, terminal" onclick="menuAt(this, viewItems())"><svg class="i"><use href="#i-chat"/></svg></button>
     <button class="ib" id="simMenu" title="Pubbi menu: search, tabs, settings" onclick="startMenu($('acctBtn'))"><svg class="i"><use href="#i-user"/></svg></button>
     <button class="ib ptog" title="Side panel: Plan &amp; Develop, Build, .env, Code, Browser" onclick="toggleRight()"><svg class="i"><use href="#i-panel"/></svg></button>
   </div>
@@ -140,20 +141,21 @@
   <div id="ptabs"><div id="pgrip" title="Drag to resize, double-click to collapse"></div><button data-k="term" onclick="panelTab('term')"><svg class="i"><use href="#i-term"/></svg>Terminal</button><button data-k="shell" onclick="panelTab('shell')"><svg class="i"><use href="#i-code"/></svg>Shell</button><span class="grow"></span><button class="ib" id="pcol" title="Collapse / expand the panel" onclick="UI.pc = !UI.pc; applyView()"><svg class="i"><use href="#i-chev"/></svg></button></div>
   <div id="log"><div class="col"></div><!-- skeleton of Claude's next message: sits after the log column (drawLog keeps it) -->
     <div class="col" id="skel" hidden><div class="crow claude"><span id="skelav"><svg class="av"><use href="#i-logo"/></svg></span><div class="cb"><div class="cm"><b>Pubbi</b><span id="skelts"></span></div></div></div><div id="dockpill"><div id="handpill" hidden>Preparing handover…</div><div id="workpill" hidden><svg class="i"><use href="#i-sparkle"/></svg><span id="worktext">Thinking</span></div></div></div>
-    <div class="col" id="botrow" hidden><svg id="botsvg" viewBox="-30 -44 300 260" role="img" aria-label="Pubbi"></svg><div id="botbub" class="off"><svg id="botshape" aria-hidden="true"><path/></svg><div id="bottext" aria-live="polite"></div></div></div></div>
+    <div class="col" id="botrow" hidden><svg id="botsvg" viewBox="-30 -44 300 260" role="img" aria-label="Pubbi"></svg><div id="botbub" class="off"><svg id="botshape" aria-hidden="true"><path/></svg><div id="bottext" aria-live="polite"></div></div></div><div class="col" id="qr" hidden></div></div>
   <div id="dock" hidden><button class="npill" id="jump" hidden onclick="toEnd(true)" title="Jump to the newest"><svg class="i" style="transform:rotate(180deg)"><use href="#i-up"/></svg><span></span></button><div class="col">
     <div id="queue" hidden><div id="qrow"></div><button class="ib qnav l" title="Scroll left" onclick="qscroll(-1)"><svg class="i"><use href="#i-chev"/></svg></button><button class="ib qnav" title="Scroll right" onclick="qscroll(1)"><svg class="i"><use href="#i-chev"/></svg></button></div>
     <div id="suggest" hidden></div>
     <div id="ready" hidden><svg class="i ok"><use href="#i-loop"/></svg><span class="grow" id="readytext" onmouseenter="readyMore(this)" onclick="if (!event.target.closest('button') &amp;&amp; readyMore(this)) this.classList.toggle('full')"></span><button class="btn primary sm" id="contBtn" onclick="contClick(cur)">Continue</button><button id="readyx" title="Show the whole task" onclick="$('readytext').classList.toggle('full')"></button></div>
-    <div id="composer"><div id="cgrip" title="Drag to resize, double-click to fit the text"></div>
+    <div id="composer"><div id="meav" aria-hidden="true"></div><div id="cgrip" title="Drag to resize, double-click to fit the text"></div>
       <div id="slash" hidden></div>
       <div id="attw"><button class="aarr" onclick="attScroll(-1)"><svg class="i" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><div id="atts" onscroll="attArr()"></div><button class="aarr r" onclick="attScroll(1)"><svg class="i"><use href="#i-chev"/></svg></button></div>
       <div id="pwrap"><div id="pback" aria-hidden="true"></div><textarea id="prompt" rows="1" placeholder="Message Pubbi..."></textarea></div>
       <div class="tb">
-        <button class="ib" title="Attach files" onclick="pickFiles()"><svg class="i"><use href="#i-clip"/></svg></button>
+        <button class="ib" id="cmore" title="More: files, skills, start fresh" onclick="menuAt(this, moreItems())"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button class="ib" id="tFile" title="Attach files" onclick="pickFiles()"><svg class="i"><use href="#i-clip"/></svg></button>
         <button class="ib" id="tSkill" title="Skills for this project" onclick="skillMenu(this)"><svg class="i"><use href="#i-tools"/></svg></button>
         <button class="ib" id="tCont" title="Clear & continue mode" onclick="menuAt(this, contItems())"><svg class="i"><use href="#i-loop"/></svg></button>
-        <button class="ib" title="Clear & continue now: write the handover, then start fresh" onclick="call('prepare_handover', {pid:cur})"><svg class="i"><use href="#i-eraser"/></svg></button>
+        <button class="ib" id="tFresh" title="Clear & continue now: write the handover, then start fresh" onclick="call('prepare_handover', {pid:cur})"><svg class="i"><use href="#i-eraser"/></svg></button>
         <div id="status"></div><!-- #278 status row inside the composer, right-aligned ∴ composer sits lower -->
         <button class="ib" id="tWeb" onclick="S.web = !S.web; call('set_off', {item: 'web', off: !S.web, scope: 'global'}); drawChrome()"><svg class="i"><use href="#i-globe"/></svg></button>
         <button class="btn ghost sm" id="cancelEdit" hidden title="Put the queued message back, unchanged, in its place" onclick="cancelEdit()" style="margin-right:6px"><svg class="i"><use href="#i-x"/></svg>Cancel edit</button>

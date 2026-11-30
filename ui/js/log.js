@@ -229,7 +229,7 @@ function icoFit(bs, tight) { bs.forEach(b => b.classList.remove('ic')); for (con
 // #332 What next? presets: one line, labels drop from the last preset back, primary (Build) last; term view = [text] buttons, no icons ∴ skipped
 function readyFit() { const r = $('readytext'); if (!r.querySelector('.btn') || $('log').classList.contains('term') || r.classList.contains('full')) return; const t = () => r.scrollWidth > r.clientWidth; r.classList.remove('wrap'); icoFit([...r.querySelectorAll('.btn')].reverse(), t); r.classList.toggle('wrap', t()); } // icons still too wide → wrap
 { new ResizeObserver(() => readyFit()).observe($('readytext')); }
-let DH = 0; new ResizeObserver(() => { const h = $('dock').offsetHeight; if (h) { DH = h; $('main').style.setProperty('--dh', h + 'px'); } }).observe($('dock'));
+let DH = 0; new ResizeObserver(() => { const h = $('dock').offsetHeight; if (h) { DH = h; document.body.style.setProperty('--dh', h + 'px'); } }).observe($('dock'));
 new ResizeObserver(() => { const s = SH[cur]; if (s?.term.element && $('shellbox').offsetHeight) s.fit.fit(); }).observe($('shellbox'));
 // panel grip: drag = height (snaps shut under 60px, like the side rails), double-click = collapse
 $('pgrip').ondblclick = () => { UI.pc = !UI.pc; applyView(); };
@@ -252,7 +252,7 @@ function drawLog() {
   if (P().questions.length && !hiddenQs[cur] && (qsOpen[cur] || P().cont === 'auto' || P().cont === 'off')) box.appendChild(qsKeep(cur));
   const lg = $('log'), same = drawLog.pid === cur, stick = !same || atEnd(), top = lg.scrollTop; drawLog.pid = cur;
   const f = document.activeElement?.closest?.('.card.qs') && document.activeElement, sel = f && [f.selectionStart, f.selectionEnd];
-  lg.replaceChildren(box, $('skel'), $('botrow'));
+  lg.replaceChildren(box, $('skel'), $('botrow'), $('qr'));
   if (f?.isConnected) { f.focus({preventScroll: true}); if (sel?.[0] != null) f.setSelectionRange(...sel); } // moved card = blurred → typing goes on
   if (stick) toEnd(true); else lg.scrollTop = top; // redraw while scrolled up: stay put (no jump)
 }
@@ -340,13 +340,16 @@ function gtSend(inp) {
   const m = gtNames().find(([r]) => v.toLowerCase().startsWith('@' + r.toLowerCase()));
   if (m) { const rest = v.slice(m[0].length + 1).trim(); v = m[1] ? `To the ${m[1]} agent (SendMessage if it still runs, else start it): ${rest}` : rest; }
   if (!v) return;
-  inp.value = '';
+  inp.value = ''; sayNow(v);
+}
+function sayNow(v) {
   const k = $('prompt').value, ka = atts[cur], ed = editing[cur]; // the composer's own draft stays put
   delete editing[cur]; atts[cur] = []; $('prompt').value = v; send();
   $('prompt').value = k; atts[cur] = ka; if (ed) editing[cur] = ed; grow(); drawAtts(); keepDraft();
 }
 // consecutive tool lines share one compact group in chat view; the same call again bumps "×N" on its line; click → what it did
 function put(box, e) {
+  if (e.part === 'preview' && e.old) return; // an earlier session's preview
   if (e.kind === 'user') box._gt = null; // a new turn starts a new thread
   if (UI.gt && view === 'chat' && gtPut(box, e)) return;
   const el = entry(e);
@@ -495,12 +498,13 @@ function midJump(id) { const el = $('log').querySelector(`.crow[data-mid="${id}"
 // sent text: "@[^id]" alone means nothing to Claude → quote what it points at (first 400 chars)
 const midTxt = (pid, t) => [...new Set([...t.matchAll(/(?:#|@\[\^)\[?(\w{4})\]/g)].map(m => m[1]))].map(id => { const e = midEntry(pid, id);
   return e ? `\n\n(#[${id}] = reply reference to ${e.kind === 'user' ? 'my' : 'your'} earlier message: "${bare(e.text).trim().slice(0, 400).replace(/\n+/g, ' ')}${e.text.length > 400 ? '…' : ''}")` : ''; }).join('');
+const TAIL = '<svg class="tl" viewBox="0 0 27 24" aria-hidden="true"><path d="M26 1C19 5 9 5 1 3C6 11 14 18 26 22"/></svg>'; // of a speech bubble (simple view)
 function chatRow(kind, inner, ts) {
   const w = document.createElement('div'), me = P()?.gh, id = ts && mid(ts, kind);
   w.className = 'crow ' + kind; if (id) w.dataset.mid = id;
   w.innerHTML = (kind === 'claude' ? '<svg class="av"><use href="#i-logo"/></svg>' : me ? avGh(me) : `<span class="av" style="background:var(--accent)">${icon('user')}</span>`)
     + `<div class="cb"><div class="cm"><b>${kind === 'claude' ? 'Pubbi' : esc(S.you?.nick || me || 'You')}</b>${ts ? `<span>${esc(tm(ts))}</span>` : ''}${id ? `<button class="mid" data-tip="Reply to this message (adds #[${id}] to your message)" onclick="midRef('${id}')">#${id}</button>` : ''}</div></div>`;
-  w.querySelector('.cb').append(inner);
+  w.querySelector('.cb').append(inner); w.querySelector('.cb').insertAdjacentHTML('beforeend', TAIL);
   return w;
 }
 // ponytail: shell colouring by regex (strings, $vars, -flags, | ; && operators, # comments, command words); not a parser
@@ -534,12 +538,17 @@ function runLine(es) {
   const st = ds.every(d => 'old_string' in d) && ds.map(d => dstat(d.old_string, d.new_string)), gist = st ? `−${st.reduce((s, x) => s + x[0], 0)} +${st.reduce((s, x) => s + x[1], 0)}` : '';
   return `${TICON[n] ? icon(TICON[n]) : icon('term')} <span class="sh-c">${esc(n)}</span>${fpath(ds[0])} <span class="sh-m">${gist}</span> <small class="sh-m">×${es.length}</small>`;
 }
+// a closed card in the simple view: what was done, in words
+function actSum(g) { const all = [...g._tabs.values()].flatMap(t => t.es), of = rx => all.filter(e => rx.test(toolName(e))), names = l => [...new Set(l.map(e => (e.detail?.file_path || e.detail?.notebook_path || '').split(/[\\/]/).pop()).filter(Boolean))];
+  const ed = names(of(/^(Edit|MultiEdit|Write|NotebookEdit)$/)), rd = of(/^(Read|Grep|Glob)$/).length, sh = of(/^(Bash|PowerShell)$/).length, web = of(/browser|^Web/).length, rest = all.length - of(/^(Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob|Bash|PowerShell)$|browser|^Web/).length;
+  const s = [ed.length && `changed ${ed.length > 3 ? ed.length + ' files' : ed.join(', ')}`, rd && 'looked through the project', sh && (sh > 1 ? `ran ${sh} commands` : 'ran a command'), web && 'used the web', rest && !ed.length && !rd && !sh && !web && 'did some work'].filter(Boolean).join(', ');
+  return s.charAt(0).toUpperCase() + s.slice(1); }
 function drawAct(g) {
   const on = g._tabs.get(g._on), last = on.es.at(-1), runs = [], n = [...g._tabs.values()].reduce((s, t) => s + t.es.length, 0); // n: entries in the whole card, shown as +N while collapsed
   on.es.forEach(e => { const r = runs.at(-1); g._on !== 'sh' && r && toolName(r[0]) === toolName(e) ? r.push(e) : runs.push([e]); });
   g.innerHTML = `<div class="tbar"><i></i><i></i><i></i><span class="ttabs">${[...g._tabs].map(([k, t]) =>
       `<button data-k="${esc(k)}" class="${k === g._on ? 'on' : ''}" title="${esc(t.title)}">${esc(t.label)}${t.es.length > 1 ? `<small>×${t.es.length}</small>` : ''}</button>`).join('')}</span>
-    ${g._on === 'sh' ? '<button class="cp" title="Copy the last command">Copy</button>' : ''}<button class="tx" title="${g._open ? 'Collapse' : 'Show all lines'}">${icon('chev')}</button></div>
+    ${g._on === 'sh' ? '<button class="cp" title="Copy the last command">Copy</button>' : ''}<span class="tsum">${esc(actSum(g))}</span><button class="tx" title="${g._open ? 'Collapse' : 'Show all lines'}">${icon('chev')}</button></div>
     <div class="tl">${runs.map((es, i) => `<div data-i="${i}" title="${esc(es[0].detail?.description || 'Details')}"><span class="lt">${runLine(es)}</span>${i === runs.length - 1 && n > 1 ? `<small class="more">+${n}</small>` : ''}</div>`).join('')}</div>`;
   g.classList.toggle('open', !!g._open);
   g.querySelector('.tbar').onclick = e => { if (!e.target.closest('.ttabs button, .cp')) { g._open = !g._open; drawAct(g); } };

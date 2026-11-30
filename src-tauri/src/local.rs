@@ -111,7 +111,7 @@ pub(crate) fn local_models(st: St) -> Value {
             "fits": m.4 <= ram.max(vram), "have": model_file(&d, m.0).is_some_and(|f| f.exists())})).collect::<Vec<_>>()})
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn local_dir_set(st: St, dir: String) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.local_dir = dir;

@@ -56,7 +56,7 @@ static RUN: Mutex<Option<HashMap<String, (u64, bool)>>> = Mutex::new(None); // p
 fn run_now(pid: &str) -> Option<(u64, bool)> { RUN.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_default().get(pid).copied() }
 
 /// what: "stop" | "skip" (go on without the agent key)
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn svc_say(pid: String, what: String) {
     let mut r = RUN.lock().unwrap_or_else(|p| p.into_inner());
     let m = r.get_or_insert_default();

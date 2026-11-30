@@ -420,7 +420,7 @@ function setSide(t) { UI.st = t; layout('l'); drawSide(); }
 function toggleLeft() { UI.lc = !UI.lc; layout('l'); }
 // #421 icon bar click: active icon of an open panel → collapse, else open on it
 function barL(s) { if (!LC() && s === UI.st) return toggleLeft(); UI.lc = false; setSide(s); }
-function barR(t) { if (!RC() && t === tab) return toggleRight(); UI.tab = t; expandRight(t); }
+function barR(t) { if (t === 'web' && webSimple()) return webUp() && webSeen() ? prevClose() : webShow(); if (!RC() && t === tab) return toggleRight(); UI.tab = t; expandRight(t); }
 // open project's name in the window title and under the sidebar brand; nothing at Home
 function brandProj() { const n = (cur && P()?.name) || '', t = (S.check ? 'TEST ' : '') + (n ? 'Pubbi - ' + n : 'Pubbi');
   $('bproj').textContent = n; $('brand').classList.toggle('wp', !!n); $('wtitle').textContent = t;
@@ -543,7 +543,36 @@ const HEAT = {};
 const webUrl = {}, QRS = new Map(); // QR svg per url (cached)
 let BROWSERS = null, LAN = null, webPhone = false;
 const webAuto = {}; // pid → address picked here, not typed or opened by the AI: it goes when another project answers there
+// simple view: the browser is a preview in the chat, one box that moves with its message; comments on it are sent to the chat together
+const PVBOX = document.createElement('div'), PREV = {}; PVBOX.id = 'pvbox'; // pid → {on, list: [{n, label, sel, text}]}
+const webSimple = () => document.body.classList.contains('simple'), prevOf = pid => PREV[pid] ||= {on: false, seq: 0, list: []};
+const webUp = () => webSimple() ? PVBOX.isConnected : !RC() && tab === 'web';
+const webShow = () => { if (!webSimple()) return webUp() ? drawWeb() : barR('web'); if (webUp() && logs[cur].at(-1)?.part === 'preview') drawWeb(); else { prevDrop(); addEntry(cur, {kind: 'part', part: 'preview', text: 'Preview'}); drawLog(); } toEnd(true); };
+const prevDrop = () => { logs[cur] = (logs[cur] || []).filter(e => e.part !== 'preview'); delete PVBOX.dataset.pid; PVBOX.remove(); saveLog(cur); };
+function prevClose() { const v = prevOf(cur); if (v.on) prevPick(); prevDrop(); drawLog(); syncWeb(); }
+const webSeen = () => { const l = $('log').getBoundingClientRect(), r = PVBOX.querySelector('#web, #webnone')?.getBoundingClientRect(); return !!r && r.top >= l.top - 2 && r.bottom <= l.bottom + 2; };
+async function prevPick() { const v = prevOf(cur), pid = cur; v.on = !v.on; prevDraw(); try { await call('web_pick', {pid, a: {do: 'pick', on: v.on, n: v.seq}}); } catch (e) { v.on = false; toast(String(e), 'err'); } prevDraw(); }
+setInterval(async () => { const pid = cur, v = pid && PREV[pid]; if (!v?.on || !webUp() || prevOf.busy) return; prevOf.busy = true;
+  try { const r = await call('web_pick', {pid, a: {do: 'picked'}});
+    if (!r) await call('web_pick', {pid, a: {do: 'pick', on: true, n: v.seq}}); // another page since
+    else for (const x of JSON.parse(r)) { v.seq = Math.max(v.seq, x.n); v.list.push({...x, url: webUrl[pid], text: ''}); prevDraw(); if (pid === cur) PVBOX.querySelector(`[data-n="${x.n}"] input`)?.focus(); }
+  } catch {} prevOf.busy = false; }, 400);
+function prevDraw() { const b = PVBOX.querySelector('#pvnotes'); if (!b) return; const v = prevOf(cur), n = v.list.filter(x => x.text.trim()).length, end = atEnd();
+  b.innerHTML = v.list.map(x => `<div class="row pvn" data-n="${x.n}"><b>${x.n}</b><input class="grow" placeholder="What about “${esc(x.label)}”?" value="${esc(x.text)}"><button class="ib" title="Remove" data-x>${icon('x')}</button></div>`).join('')
+    + `<div class="row"><button class="btn sm${v.on ? ' on' : ''}" data-p>${icon('chat')}${v.on ? 'Press what you mean' : 'Comment'}</button><span class="grow"></span>${v.list.length ? `<button class="btn primary sm" data-s ${n ? '' : 'disabled'}>Send ${n > 1 ? n + ' comments' : 'the comment'}</button>` : ''}</div>`;
+  if (end) toEnd(true); }
+PVBOX.addEventListener('input', e => { const r = e.target.closest('.pvn'); if (!r) return; const v = prevOf(cur); v.list.find(x => x.n === +r.dataset.n).text = e.target.value;
+  const n = v.list.filter(x => x.text.trim()).length, s = PVBOX.querySelector('[data-s]'); s.disabled = !n; s.textContent = `Send ${n > 1 ? n + ' comments' : 'the comment'}`; });
+PVBOX.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.pvn')) { e.preventDefault(); prevSend(); } });
+PVBOX.addEventListener('click', e => { const t = e.target, v = prevOf(cur), r = t.closest('.pvn');
+  if (t.closest('[data-p]')) prevPick(); else if (t.closest('[data-s]')) prevSend();
+  else if (t.closest('[data-x]')) { v.list = v.list.filter(x => x.n !== +r.dataset.n); call('web_pick', {pid: cur, a: {do: 'unpin', n: +r.dataset.n}}).catch(() => {}); prevDraw(); } });
+function prevSend() { const v = prevOf(cur), l = v.list.filter(x => x.text.trim()); if (!l.length) return; const pages = [...new Set(l.map(x => x.url))];
+  const say = l.map((x, i) => `${i + 1}. “${x.label}”: ${x.text.trim()}${x.sel ? ` (\`${x.sel}\`${pages.length > 1 ? ' on ' + x.url : ''})` : ''}`).join('\n');
+  v.list = []; v.seq = 0; v.on = false; call('web_pick', {pid: cur, a: {do: 'pick', on: false}}).catch(() => {}); prevDraw(); sayNow(`About the preview (${pages[0]}):\n${say}`); }
+async function webElse(btn) { BROWSERS ||= await call('browsers'); menuAt(btn, BROWSERS.flatMap(b => (b.profiles.length ? b.profiles : [{dir: '', name: 'default'}]).map(p => ({label: b.name, hint: p.name, run: () => call('open_in_browser', {exe: b.exe, profile: p.dir, url: webUrl[cur] || ''}).catch(e => toast(String(e), 'err'))})))); }
 async function drawWeb() {
+  const chat = webSimple(), host = chat ? PVBOX : $('rbody'); if (chat) { if (!webUp()) return; if ($('rbody').querySelector('#web')) $('rbody').replaceChildren(); }
   BROWSERS ||= await call('browsers');
   // only this project's own server: from its build log, else one that runs out of its folder (found below); else an empty page
   let url = webUrl[cur] || '';
@@ -564,29 +593,33 @@ async function drawWeb() {
       <a class="mono" data-url="${esc(purl)}" style="display:block;overflow-wrap:anywhere;color:var(--accent);cursor:pointer">${esc(purl)}</a></div></div>${fix}`;
   }
   // reload ↔ go: typing a different address turns it into "go"
-  $('rbody').innerHTML = `<div class="row" style="margin-bottom:8px"><button class="ib" id="wgo" title="Reload" onclick="webGo()">${icon('refresh')}</button>
+  host.innerHTML = `<div class="row" style="margin-bottom:8px"><button class="ib" id="wgo" title="Reload" onclick="webGo()">${icon('refresh')}</button>
     <input id="wurl" class="grow sel mono" style="min-width:0" value="${esc(url)}" onkeydown="if(event.key==='Enter')webGo()"
       oninput="const g = this.value !== webUrl[cur]; $('wgo').innerHTML = icon(g ? 'go' : 'refresh'); $('wgo').title = g ? 'Go' : 'Reload'">
-    <span class="seg"><button class="${webPhone ? '' : 'on'}" title="Desktop" onclick="webPhone=false; drawWeb()">${icon('monitor')}</button><button class="${webPhone ? 'on' : ''}" title="Phone" onclick="webPhone=true; drawWeb()">${icon('phone')}</button></span></div>
+    <span class="seg"><button class="${webPhone ? '' : 'on'}" title="Desktop" onclick="webPhone=false; drawWeb()">${icon('monitor')}</button><button class="${webPhone ? 'on' : ''}" title="Phone" onclick="webPhone=true; drawWeb()">${icon('phone')}</button></span>${chat ? `<button class="ib" title="Open in another browser" onclick="webElse(this)">${icon('go')}</button><button class="ib" title="Close the preview" onclick="prevClose()">${icon('x')}</button>` : ''}</div>
     ${phone}${webPhone ? `<div class="phone"><div class="screen"><div class="sbar"><b id="ptime">${new Date().toTimeString().slice(0, 5)}</b><i class="cam"></i><span class="bat"></span></div>
       <div id="web"></div></div></div>` : url ? `<div id="web"></div>` : `<div id="webnone">${webNone()}</div>`}`
-    + `<div class="row" style="margin-top:8px"><small class="dim">Open in</small><select id="bsel" class="grow">${opts || '<option value="">no Chromium browser found</option>'}</select>
-      <button class="btn" onclick="openIn()">Open</button></div>`;
-  const ph = $('rbody').querySelector('.phone'); // fit the 414px-wide phone into the panel (zoom keeps its 390px viewport)
-  if (ph) ph.style.zoom = Math.min(1, ($('rbody').clientWidth - 4) / 414, (innerHeight - 330) / 868);
-  syncWeb(); webOwn();
+    + (chat ? url ? '<div id="pvnotes"></div>' : '' : `<div class="row" style="margin-top:8px"><small class="dim">Open in</small><select id="bsel" class="grow">${opts || '<option value="">no Chromium browser found</option>'}</select>
+      <button class="btn" onclick="openIn()">Open</button></div>`);
+  if (chat) prevDraw();
+  const ph = host.querySelector('.phone'); // fit the 414px-wide phone into the panel (zoom keeps its 390px viewport)
+  if (ph) ph.style.zoom = Math.min(1, (host.clientWidth - 4) / 414, (chat ? prevH() : innerHeight - 330) / 868);
+  syncWeb(); webOwn(); if (chat) toEnd(true);
 }
+// as high as fits with its address row over it and, while it is the newest message, the comments and time under it
+const prevH = () => { const l = $('log'), w = PVBOX.querySelector('#web, .phone')?.getBoundingClientRect(), under = w ? l.scrollHeight - l.scrollTop + l.getBoundingClientRect().top - w.bottom : 0;
+  return Math.max(180, Math.round(l.clientHeight - 64 - (logs[cur]?.at(-1)?.part === 'preview' ? Math.max(60, under) : 110))); };
 const webNone = () => empty(`Nothing is running for ${esc(P()?.name || 'this project')}`, P()?.build.run ? `<button class="btn sm" onclick="call('run_step', {pid: cur, step: 'run'})">${icon('play')}Run</button>`
   : `<button class="btn sm" onclick="openManager(cur); jumpTo('[data-f=p-build]')">Set the Run command</button>`);
 async function webOwn() { const pid = cur, u = webUrl[pid] || '', port = localPort(u);
   if (u && (!port || webAuto[pid] !== u)) return;
-  const l = await servers(); if (pid !== cur || tab !== 'web' || RC() || (webUrl[pid] || '') !== u) return;
+  const l = await servers(); if (pid !== cur || !webUp() || (webUrl[pid] || '') !== u) return;
   const mine = l.filter(s => s.pid === pid).sort((a, b) => b.start - a.start)[0];
   if (u && !l.some(s => s.port === port && s.pid !== pid && !l.some(x => x.port === port && x.pid === pid))) return; // its own, or nobody's we know
   if (!u && !mine) return;
   webUrl[pid] = webAuto[pid] = mine ? 'http://localhost:' + mine.port : ''; webNav[pid] = ''; drawWeb(); }
 function webGo() { const v = $('wurl').value.trim(); if (!v) return; delete webAuto[cur]; webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav[cur] = ''; drawWeb(); } // no webNav → (re)load
-function webOpen(u) { webUrl[cur] = webAuto[cur] = u; webNav[cur] = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
+function webOpen(u) { webUrl[cur] = webAuto[cur] = u; webNav[cur] = ''; webShow(); }
 // a local web server that just started (Run, the AI's shell, the Terminal) opens in the Browser tab, once per start
 const SRV = {}, WEBDUE = {}, WEBSHOW = {}; // pid → {seen, done}; pid → address to show when that project is opened; pid → the AI opened a page meanwhile
 const SERVE_RX = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)\b|\b(?:vite|next|nuxt|astro|ng|hugo|jekyll|rails|flask|gatsby|wrangler|netlify|vercel)\s+(?:dev|start|serve|server|run|s|preview)\b|\bvite\s*(?:$|[&;|]|--)|\bhttp\.server\b|\b(?:http-server|live-server|uvicorn|gunicorn|runserver)\b|\bnpx\s+(?:-y\s+)?serve\b|\bphp\s+-S\b|\bdotnet\s+(?:run|watch)\b|\b(?:go|cargo)\s+run\b|\b(?:node|python3?|py|deno|bun)\b[^&;|]*\b(?:server|app|main|index|serve)\.\w+/m;
@@ -611,7 +644,10 @@ function srvShell(pid, d) { const t = SHTAIL[pid] = ((SHTAIL[pid] || '') + d).sl
 let webAt = ''; const webNav = {}; // pid → address its view has loaded
 function syncWeb() {
   const el = $('web'), z = LOOK.scale / 100, r = el?.getBoundingClientRect();
-  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip');
+  const chat = el && PVBOX.contains(el), lap = e => { const b = e.getBoundingClientRect(); return b.width > 4 && b.right > r.left + 2 && b.left < r.right - 2; };
+  if (chat && !el.closest('.phone')) { const h = prevH() + 'px'; if (el.style.height !== h) { const end = atEnd(); el.style.height = h; if (end) toEnd(true); return; } }
+  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip') || chat && (Date.now() - webScroll < 200 || !webSeen() || [$('side'), $('right')].some(x => !x.classList.contains('rail') && !x.classList.contains('dock') && lap(x)));
+  el?.classList.toggle('away', !!chat && cover);
   const rect = r?.width && r.height && !cover ? [r.x, r.y, r.width, r.height].map(v => v * z) : null;
   const ph = el?.closest('.phone'), wz = ph ? z * (+ph.style.zoom || 1) : 1; // phone: keep its 390px viewport
   const url = webUrl[cur] || '', nav = !!rect && url !== webNav[cur], key = JSON.stringify([cur, rect, wz, url]);
@@ -619,6 +655,7 @@ function syncWeb() {
   if (!cur) return;
   call('web_view', {pid: cur, url, rect, zoom: wz, nav}).catch(e => { if (nav) toast(String(e), 'err'); });
 }
+let webScroll = 0; $('log').addEventListener('scroll', () => { if (webSimple() && PVBOX.isConnected) { webScroll = Date.now(); syncWeb(); } }); // a native view can't be cut off at the log's edge: it steps aside while the chat scrolls or it isn't all in view
 setInterval(syncWeb, 250);
 function openIn() {
   const v = $('bsel').value; if (!v) return;

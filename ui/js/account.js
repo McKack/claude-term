@@ -203,14 +203,14 @@ const bnames = pid => { const b = GHI[pid]?.g?.builds || [], t = b[0]?.mtime; re
 function drawGbar() {
   const el = $('gbar'); if (!el) return;
   const p = cur && P(), acct = p ? p.account : S.accounts[0]?.id, u = S.usage[acct] || {};
-  const meter = (k, l, ic) => u[k] == null ? '' : `<span title="${l} usage: ${u[k]}%${resetIn(acct, k) ? ', ' + resetIn(acct, k) : ''}">${icon(ic)}<span class="bar"><i style="width:${u[k]}%"></i></span>${u[k]}%</span>`;
+  const meter = (k, l, ic) => u[k] == null ? '' : `<span data-m="${k}" title="${l} usage: ${u[k]}%${resetIn(acct, k) ? ', ' + resetIn(acct, k) : ''}">${icon(ic)}<span class="bar"><i style="width:${u[k]}%"></i></span>${u[k]}%</span>`;
   const wk = gbusy(), bd = gbuilds(), what = () => 'Working…' /* #203 short state only; command → card tooltip */, wait = gwait(), last = glast();
   // #195 ONE AI button (left): activity + context + usage; its card = activity, account/model, context, usage, timers
   const nag = wk.reduce((n, x) => n + agentsOf(x.id).filter(a => a.running).length, 0); // one project: +N after its name; several: a bot count
   const lead = wk.length ? `<i class="gdot"></i><span class="gt">${wk.length > 1 ? `Pubbi working in ${wk.length} projects` : `<b>${esc(wk[0].name)}</b>${nag ? ` +${nag}` : ''} | ${esc(what(wk[0]))}`}</span>${wk.length > 1 && nag ? `<span>${icon('bot')}${nag}</span>` : ''}`
     : wait.length ? `${icon('sparkle')}<span class="gt">${wait.length > 1 ? `${wait.length} projects waiting on you` : `<b>${esc(wait[0].name)}</b> | ${esc(wait[0].why)}`}</span>`
     : `${icon('sparkle')}<span class="gt">Pubbi idle</span>`;
-  const ai = `<button class="stats" onclick="gCard(this, 'ai')" title="AI: activity, account, context, usage and session time">${lead}${p ? `<span>${icon('doc')}${ctx[cur] ?? '?'}%</span>` : ''}${localUse(u) ? `<span title="Used ${localUse(u)}">${icon('clock')}${u.day_k}k | ${u.week_k}k</span>` : meter('five_hour', '5-hour', 'clock') + meter('seven_day', 'Weekly', 'cal')}</button>`;
+  const ai = `<button class="stats" onclick="gCard(this, 'ai')" title="AI: activity, account, context, usage and session time">${lead}${p ? `<span data-m="ctx" title="Context used">${icon('doc')}<span class="bar sb"><i style="width:${ctx[cur] ?? 0}%"></i></span>${ctx[cur] ?? '?'}%</span>` : ''}${localUse(u) ? `<span title="Used ${localUse(u)}">${icon('clock')}${u.day_k}k | ${u.week_k}k</span>` : meter('five_hour', '5-hour', 'clock') + meter('seven_day', 'Weekly', 'cal')}</button>`;
   const bl = bd.length ? `<button onclick="gCard(this, 'build')" title="Builds in progress"><span class="spin"></span><span class="gt">Building ${bd.length > 1 ? bd.length + ' projects' : `<b>${esc(bd[0].name)}</b>`}</span></button>`
     : last ? `<button onclick="gCard(this, 'build')" title="Last build"><span class="${last.b.ok ? 'ok' : 'bad'}">${icon(last.b.ok ? 'check' : 'x')}</span><span class="gt">${last.b.ok ? 'Built' : 'Build failed'} <b>${esc(last.p.name)}</b> | ${gago(last.b.at)}</span></button>`
     : `<button onclick="gCard(this, 'build')" title="Builds">${icon('hammer')}<span class="gt">No builds</span></button>`;

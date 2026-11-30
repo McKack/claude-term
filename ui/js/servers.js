@@ -20,7 +20,7 @@ let SRVLOOK = Date.now();
 async function srvTick() { if (S.check) return;
   const now = Date.now();
   for (const p of S.projects) if (busy[p.id] || builds[p.id]?.busy) srvUse(p.id);
-  const web = !document.hidden && tab === 'web' && !RC() && webUrl[cur]; // a pointer over the page itself isn't seen here
+  const web = !document.hidden && webUp() && webUrl[cur]; // a pointer over the page itself isn't seen here
   if (cur && now - SRVHAND < (web ? 2 * 3600e3 : 120e3)) srvUse(cur);
   // nothing can be due while every project was used lately; after that one look each 5 minutes
   if (now - SRVLOOK < SRVWARN || S.projects.every(p => now - (SRVUSED[p.id] || 0) < SRVIDLE)) return;

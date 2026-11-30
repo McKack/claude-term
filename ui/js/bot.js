@@ -6,21 +6,21 @@ const botOn = () => LOOK.bot !== false && typeof cur !== 'undefined' && !!cur &&
 const botEl = () => $('onbbot') || $('botsvg'); // onboarding: he stands there
 const botVisible = () => { if (!botOn() || $('onb') || $('botrow').hidden || document.querySelector('dialog[open]')) return false;
   const l = $('log').getBoundingClientRect(), r = $('botsvg').getBoundingClientRect(); return r.height > 0 && r.top + r.height / 2 < l.bottom && r.bottom > l.top; };
-// hands = [x, y]; eye = open | up | focus | wide | happy | sad | closed; t in seconds
+// h = which hands he uses now (left, right): the others are not shown; hands = [x, y]; eye = open | up | focus | wide | happy | sad | closed; t in seconds
 const botPen = t => { const q = (t * .6) % 4.6, n = Math.floor(q), f = q % 1; return n > 3 ? [150, 138] : [106 + 40 * f + botSin(t * 23) * 2, 140 + n * 2 + botSin(t * 29) * 2.5]; };
 const BOTMOOD = {
   Idle: {eye: 'open', f: t => [botSin(t * 2) * 2.4, -3, [40, 154 + botSin(t * 2 + 1) * 5], [230, 122 + botSin(t * 2 + 2) * 5]]},
   Listening: {eye: 'open', f: t => [botSin(t * 2) * 1.2, 5, [42, 154], [222, 66 + botSin(t * 3) * 3]]},
-  Thinking: {eye: 'up', f: t => [botSin(t * 1.6) * 2, -5 + botSin(t * 1.6) * 2, [42, 154], [152 + botSin(t * 5) * 3, 162 + botSin(t * 5) * 3]]},
+  Thinking: {h: [0, 1], eye: 'up', f: t => [botSin(t * 1.6) * 2, -5 + botSin(t * 1.6) * 2, [42, 154], [152 + botSin(t * 5) * 3, 162 + botSin(t * 5) * 3]]},
   Speaking: {eye: 'open', talk: 1, f: t => [botSin(t * 2.4) * 2.4, -2, [36, 148], [230, 112 + botSin(t * 4) * 8]]},
-  Noting: {eye: 'open', pad: 1, f: t => [-9 + botSin(t * 2), 2, [80, 186], botPen(t)]},
-  Working: {eye: 'focus', keys: 1, f: t => [-10 + Math.abs(botSin(t * 9)), botSin(t * 4.5), [86 + botSin(t * 3) * 10, 190 - Math.max(0, botSin(t * 18)) * 20], [166 + botSin(t * 3.7) * 10, 190 - Math.max(0, -botSin(t * 18)) * 20]]},
-  Asking: {eye: 'open', f: t => [botSin(t * 2.4) * 2.4, -2, [36, 148], [230, 112 + botSin(t * 4) * 8]]},
-  Yours: {eye: 'wide', point: 1, f: t => [botSin(t * 3) * 2, 3, [40, 152], [234 + botSin(t * 6) * 6, 92]]},
-  Done: {eye: 'happy', stars: 1, f: t => [-Math.abs(botSin(t * 5)) * 11, botSin(t * 5) * 3.6, [32, 40 + botSin(t * 10) * 9], [220, 36 - botSin(t * 10) * 9]]},
-  Stuck: {eye: 'sad', f: t => [4 + botSin(t), -5, [54, 168], [196, 34 + botSin(t * 4) * 3]]},
+  Noting: {h: [1, 1], eye: 'open', pad: 1, f: t => [-9 + botSin(t * 2), 2, [80, 186], botPen(t)]},
+  Working: {h: [1, 1], eye: 'focus', keys: 1, f: t => [-10 + Math.abs(botSin(t * 9)), botSin(t * 4.5), [86 + botSin(t * 3) * 10, 190 - Math.max(0, botSin(t * 18)) * 20], [166 + botSin(t * 3.7) * 10, 190 - Math.max(0, -botSin(t * 18)) * 20]]},
+  Asking: {h: [0, 1], eye: 'open', f: t => [botSin(t * 2.4) * 2.4, -2, [36, 148], [230, 112 + botSin(t * 4) * 8]]},
+  Yours: {h: [0, 1], eye: 'wide', point: 1, f: t => [botSin(t * 3) * 2, 3, [40, 152], [234 + botSin(t * 6) * 6, 92]]},
+  Done: {h: [1, 1], eye: 'happy', stars: 1, f: t => [-Math.abs(botSin(t * 5)) * 11, botSin(t * 5) * 3.6, [32, 40 + botSin(t * 10) * 9], [220, 36 - botSin(t * 10) * 9]]},
+  Stuck: {h: [0, 1], eye: 'sad', f: t => [4 + botSin(t), -5, [54, 168], [196, 34 + botSin(t * 4) * 3]]},
   Asleep: {eye: 'closed', zz: 1, f: t => [6 + botSin(t * 1.2) * 2.4, -7, [54, 174], [196, 172]]},
-  News: {eye: 'happy', f: t => [botSin(t * 2.4) * 2.4, 2, [40, 152], [230, 78 + botSin(t * 8) * 12]]}};
+  News: {h: [0, 1], eye: 'happy', f: t => [botSin(t * 2.4) * 2.4, 2, [40, 152], [230, 78 + botSin(t * 8) * 12]]}};
 // the star of the app mark (#i-logo: body and the two eyes), about 200 units wide here, its curves drifting a little; w = how strong
 const BOTD = [...document.querySelectorAll('#i-logo path')].map(p => p.getAttribute('d')), BOTFIT = 'translate(126 98) scale(.41) translate(-250 -258)';
 // the body's points made absolute (the mark is one M and relative curves), around the middle
@@ -42,14 +42,14 @@ const botKeys = (l, r) => { let s = '<rect x="42" y="172" width="168" height="46
   for (let j = 0; j < 3; j++) for (let i = 0; i < 10; i++) { if (!j && i > 2 && i < 8) continue; const x = 49.5 + i * 15.6, y = 176 + j * 12, w = !j && i === 2 ? 91 : 12.6, hit = [l, r].some(h => h[1] > 185 && h[0] > x - 9 && h[0] < x + w + 9);
     s += `<rect x="${x}" y="${y + 3}" width="${w}" height="8" rx="3" fill="#565d8c"/><rect x="${x}" y="${y + (hit ? 2.5 : 0)}" width="${w}" height="8" rx="3" fill="${hit ? '#c4caff' : '#8c94c4'}"/>`; } return s; };
 function botDraw(t) {
-  const m = BOTMOOD[BOTM], [gy, gt, gl, gr] = m.f(t * .7), goal = [gy, gt, ...gl, ...gr], still = !LOOK.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const m = BOTMOOD[BOTM], [gy, gt, gl, gr] = m.f(t * .7), goal = [gy, gt, ...gl, ...gr, ...(m.h || [0, 0])], still = !LOOK.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
   BOTP = BOTP && !still ? BOTP.map((v, i) => v + (goal[i] - v) * .25) : goal;
-  const [y, tilt, lx, ly, rx, ry] = BOTP, poke = BOTPOKE > t, prop = m.keys || m.pad, dy = prop ? 0 : y, look = m.zz ? [0, 2] : prop ? [BOTLOOK[0] * .25, 2] : BOTLOOK, sq = poke ? 1 - botSin((BOTPOKE - t) * 16) * .08 : 1;
-  const hand = (x, yy, p) => `<g transform="translate(${x.toFixed(1)} ${yy.toFixed(1)})" class="bh">${p ? '<path d="M0 -20h24a7 7 0 0 1 0 14H0Z"/>' : ''}<circle r="20"/></g>`;
+  const [y, tilt, lx, ly, rx, ry, hl, hr] = BOTP, poke = BOTPOKE > t, prop = m.keys || m.pad, dy = prop ? 0 : y, look = m.zz ? [0, 2] : prop ? [BOTLOOK[0] * .25, 2] : BOTLOOK, sq = poke ? 1 - botSin((BOTPOKE - t) * 16) * .08 : 1;
+  const hand = (x, yy, n, p) => n < .05 ? '' : `<g transform="translate(${x.toFixed(1)} ${yy.toFixed(1)}) scale(${n.toFixed(2)})" class="bh">${p ? '<path d="M0 -20h24a7 7 0 0 1 0 14H0Z"/>' : ''}<circle r="20"/></g>`;
   const eye = t < BOTBLINK && m.eye !== 'happy' ? 'closed' : m.eye, STAR = 'M0 -13Q2 -2 13 0Q2 2 0 13Q-2 2 -13 0Q-2 -2 0 -13Z';
   botEl().innerHTML = `<ellipse cx="126" cy="206" rx="${72 + y * .8}" ry="7" fill="currentColor" opacity=".13"/>
     <g transform="translate(0 ${y.toFixed(1)}) rotate(${tilt.toFixed(1)} 126 100) translate(126 165) scale(${2 - sq} ${sq}) translate(-126 -165)"><path d="${botBlob(poke ? t * 5 : t, poke ? 3.5 : 1)}" class="bb"/>${botEyes(eye, look[0], look[1])}${m.talk && !still ? botMouth(t) : ''}</g>
-    ${m.pad ? botPencil(rx, ry) + hand(rx, ry) + BOTPAD + hand(lx, ly) : (m.keys ? botKeys([lx, ly], [rx, ry]) : '') + hand(lx, ly + dy) + hand(rx, ry + dy, m.point)}
+    ${m.pad ? botPencil(rx, ry) + hand(rx, ry, hr) + BOTPAD + hand(lx, ly, hl) : (m.keys ? botKeys([lx, ly], [rx, ry]) : '') + hand(lx, ly + dy, hl) + hand(rx, ry + dy, hr, m.point)}
     ${m.stars ? [[40, -18, 1.1], [214, -24, .8], [126, -30, .7]].map(([x, yy, s], i) => `<path d="${STAR}" class="bb" transform="translate(${x} ${yy + botSin(t * 4 + i) * 6}) scale(${s + botSin(t * 6 + i) * .15})"/>`).join('') : ''}${m.zz && !still ? [0, 1, 2].map(i => { const q = (t * .3 + i / 3) % 1; return `<text x="${206 + q * 34}" y="${40 - q * 56}" font-size="${16 + q * 16}" font-weight="800" class="bb" opacity="${1 - q}">z</text>`; }).join('') : ''}`;
 }
 // what he shows now: the most important thing first
@@ -81,7 +81,7 @@ function botNotes() { const all = BOTLIST ? NOTES : BOTN, show = BOTALL ? all.sl
     + (all.length > 3 ? `<button class="btn ghost sm" data-b="all">${BOTALL ? 'Show fewer' : `Show ${Math.min(all.length, 12) - 3} more`}</button>` : '') + (BOTLIST ? '<button class="btn ghost sm" data-b="card">All notifications</button>' : ''); }
 function botText() {
   if (BOTM === 'News') return botNotes();
-  if (BOTM === 'Yours') return '<b>This step is yours.</b> It is highlighted in the Browser tab.';
+  if (BOTM === 'Yours') return '<b>This step is yours.</b> I point at it in the page and see when it is done.';
   if (BOTM === 'Asking') { const n = P()?.questions?.length; return n && !$('log').querySelector('.card.qpin') ? `<b>${n} question${n > 1 ? 's' : ''} for you.</b> <button class="btn sm" data-b="qs">Show</button>` : 'I need your answer above.'; }
   if (BOTM === 'Noting') return $('handpill').hidden ? 'Writing that down.' : esc($('handpill').textContent);
   if (BOTM === 'Working') return esc(botDoing(doing[cur]?.text || ''));
@@ -96,6 +96,11 @@ function botOutline(b = $('botbub')) { const w = b.offsetWidth, h = b.offsetHeig
   const o = 1, R = w - o, B = h - o, r = Math.min(LOOK.corners === 'square' ? 2 : 18, (h - 26) / 2);
   b.firstElementChild.firstElementChild.setAttribute('d', `M${o + r} ${o}H${R - r}a${r} ${r} 0 0 1 ${r} ${r}V${B - r}a${r} ${r} 0 0 1 ${-r} ${r}H${o + r}a${r} ${r} 0 0 1 ${-r} ${-r}V${B - r}v-1c-1 -4 -6 -3 -11 -3c-4 0 -4 -3 -1 -5c7 -4 12 -8 12 -14V${o + r}a${r} ${r} 0 0 1 ${r} ${-r}Z`);
   if (BOTEND && b.id) $('log').scrollTop = $('log').scrollHeight; }
+// what the user could say next, as ready replies on their side of the chat (simple view; the other views keep the ribbon over the composer)
+function botReplies(sim) { const q = $('qr'), next = nextUp(cur), say = (l, js) => `<button onclick="${js}">${esc(l)}</button>`;
+  const h = !sim || busy[cur] || logs[cur]?.at(-1)?.part === 'preview' || triaging[cur] || $('ready').hidden || $('prompt').value ? '' : contQ[cur] ? '' : next.length ? say(`Go on with “${next[0].length > 70 ? next[0].slice(0, 68) + '…' : next[0]}”`, 'contClick(cur)')
+    : say(nextStep(P())[0], nextStep(P())[2]) + [['Give me ideas', 2], ['Look for problems', 0], ['Test it', 1]].map(([l, i]) => say(l, `askNext(${i})`)).join('');
+  if (q._h === h) return; const end = atEnd(); q._h = q.innerHTML = h; q.hidden = !h; if (end) toEnd(true); }
 function botTick() {
   document.documentElement.classList.toggle('nobot', LOOK.bot === false);
   if ($('onbbot')) { BOTM = Date.now() - BOTTOLD < 1400 ? 'Speaking' : ONB === OPG.length - 1 ? 'Done' : 'Listening'; return; }
@@ -103,7 +108,12 @@ function botTick() {
   if (!on) return;
   const now = Date.now(); if (!BOTHOV) for (let i = BOTN.length; i--;) if (BOTN[i].end < now) BOTN.splice(i, 1);
   const b = busy[cur] ? cur : ''; if (BOTWAS && BOTWAS === cur && !b) { BOTDONE = now + 5000; BOTYOURS = 0; } BOTWAS = b; // a turn of this project just ended
-  BOTM = botMood(); const h = botText(); if (h === BOTHTML) return;
+  BOTM = botMood(); const h = botText(), me = P()?.gh, av = me ? avGh(me) : `<span class="av" style="background:var(--you)">${icon('user')}</span>`, sim = document.body.classList.contains('simple');
+  if ($('meav')._h !== av) $('meav').innerHTML = ($('meav')._h = av) + TAIL;
+  const spk = sim && !h && !!$('log').firstElementChild.lastElementChild?.matches('.crow.claude'); // nothing of his own to say: he stands beside his newest message
+  if ($('botrow').classList.contains('spk') !== spk) { const end = atEnd(); $('botrow').classList.toggle('spk', spk); if (end) toEnd(true); }
+  botReplies(sim);
+  if (h === BOTHTML) return;
   BOTHTML = h; $('bottext').innerHTML = h; $('botbub').classList.toggle('off', !h); botOutline();
 }
 // toast() hands its message over; false = he can't be seen, the toast shows as before

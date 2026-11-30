@@ -3,6 +3,12 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Fixed: the title bar was dead on the Home screen (the empty chat lay over it) and under an open dialog; settings no longer make the window wait.
+- Preview in the chat: the project's page opens in Pubbi's bubble. Press Comment, press what you mean on the page, write, and send all comments together. It replaces the Browser column in the chat view.
+- Calmer chat: the ribbon over the composer is gone, ready replies stand on your side of the chat instead; files, skills and starting fresh are behind one +; Pubbi's work is one quiet line you can open; Pubbi shows hands only when they are used.
+- The chat view as drawn: one top bar with the project and the tabs in the window bar, speech bubbles with tails and times under them, Pubbi beside his newest message, your avatar beside what you write, panels that float over the side of the chat and fade out downwards, coloured usage bars. Now the normal view; Chat, Editor and Terminal are in the view menu.
+- Development: live checks run a copy with its own settings, beside the installed Pubbi.
+- Pubbi walks into the page: he points at your step himself, says what to do, steps aside under the mouse, and sees when it is done (signed in, pressed, key copied), so the AI carries on without you telling it.
 - Short replies about a step you were asked to do (signing in, copying a key) go straight to the AI instead of becoming tasks.
 - Stripe accounts: connect one once (or be guided through making one) in the Browser tab, pick it in any project, and the AI works in it through Stripe's own MCP. Its agent key stays in the keychain, test mode is free to use, live is off per project and every change there asks. Account setup for other services links to their sign-up.
 - Browser tab: your steps get a clear pink frame with a label, now also the sign-in field and where a key is shown or copied, and Pubbi keeps waiting while you sign in.

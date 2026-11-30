@@ -110,7 +110,7 @@ pub(crate) fn remove_project(app: AppHandle, st: St, pid: String) {
 
 /// Merge changed fields into the project; anything that shapes the claude process reconnects it (after the
 /// current reply, same session).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn update_project(app: AppHandle, st: St, pid: String, changes: Value) -> R<Value> {
     let quiet = ["name", "context_limit", "build", "keep", "services", "stage", "rel_auto", "order", "work", "targets", "site", "wired", "license", "devs", "live", "accounts"]; // read live per call: no reconnect
     let p = st.with_project(&pid, |p| {
@@ -181,13 +181,13 @@ fn rich_blocks_keep_images_in_place() {
     assert_eq!(rich_blocks("", &[im("a.png")]).last().unwrap()["text"], "(see the image)");
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn agents(st: St) -> Value {
     json!(st.cfg.lock().unwrap().agents.clone().unwrap_or_else(store::default_agents))
 }
 
 /// Takes effect when a session next connects (new session / continue / settings change).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_agents(st: St, agents: Vec<store::Agent>, on: Option<bool>, auto: Option<bool>) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.agents = Some(agents);
@@ -200,7 +200,7 @@ pub(crate) fn set_agents(st: St, agents: Vec<store::Agent>, on: Option<bool>, au
 }
 
 /// Settings › Agents model pick for a built-in agent ("" = its default); sessions reconnect to load it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_agent_model(st: St, name: String, model: String, effort: Option<String>) {
     let mut cfg = st.cfg.lock().unwrap();
     match effort.as_deref() { None => {}, Some("") => { cfg.agent_effort.remove(&name); }, Some(e) => { cfg.agent_effort.insert(name.clone(), e.into()); } }
@@ -232,7 +232,7 @@ pub(crate) async fn interrupt(st: St<'_>, pid: String) -> R<()> {
 
 /// The Continue button: clear the context and carry on from the handover (with any answers).
 /// QR code as an SVG string (Browser tab, phone preview).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn qr(text: String) -> R<String> {
     let c = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
     // 2px per module, no quiet zone (the page pads it): sharp at 1:1, scaled up on click
@@ -266,7 +266,7 @@ pub(crate) fn lan_ip() -> String {
         .map(|a| a.ip().to_string()).unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_lessons(st: St, lessons: Vec<String>) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.lessons = lessons.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
@@ -274,14 +274,14 @@ pub(crate) fn set_lessons(st: St, lessons: Vec<String>) {
 }
 
 /// #603 the onboarding answers (what the user makes, where websites live, who handles domains, release platforms).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_habits(st: St, habits: serde_json::Value) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.habits = habits;
     store::save(&cfg);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_you(st: St, you: store::You) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.you = store::You {nick: you.nick.trim().into(), prefs: you.prefs.trim().into(),
@@ -326,13 +326,13 @@ pub(crate) fn continue_now(app: AppHandle, st: St, pid: String, extra: Option<St
 }
 
 /// Clear & continue on demand: Claude writes the handover first, then it's ready.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn prepare_handover(app: AppHandle, st: St, pid: String) {
     let live = session(&app, &st, &pid);
     claude::prepare(&app, &live, &pid, "");
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn answer_ask(st: St, id: String, answer: Value) {
     if let Some(tx) = st.asks.lock().unwrap().remove(&id) {
         let _ = tx.send(answer);

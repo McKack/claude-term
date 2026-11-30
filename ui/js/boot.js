@@ -39,6 +39,7 @@ const RAIL = 52, SNAP = 140, MAINW = 480; // ponytail: fixed guess of the header
 const rMin = () => 240 + RAIL, lMin = () => 180 + RAIL; // #421 widths include the icon bar
 let UI = {lw: 252, rw: 380, lc: false, rc: true, st: 'projects'};
 try { Object.assign(UI, JSON.parse(localStorage.ui || '{}')); } catch {}
+if (!UI.drawn) { UI.drawn = UI.simple = true; view = 'chat'; } // the drawn view is the normal one: everybody starts in it once
 UI.ew ??= true; // #386 Edit view word wrap on by default
 if (UI.tab) tab = {tasks: 'gh', env: 'gh', svc: 'gh'}[UI.tab] || UI.tab; // old Plan, .env and Services tabs → GitHub
 applyLook();
@@ -47,15 +48,17 @@ function layout(keep) {
   if (keep) KEEP = keep;
   try { localStorage.ui = JSON.stringify(UI); } catch {}
   // #387 main keeps MAINW (header: switcher + branch + Edit menu bar): shrink panels to their mins → rail the not-KEEP one → the other; display only ∴ UI.lw/rw/lc/rc untouched, widening restores
-  const rail = document.body.classList.contains('simple') ? 0 : RAIL; // simple view: closed = gone
+  const sim = document.body.classList.contains('simple'), dock = sim && ['code', 'web'].includes(tab) /* web = only a remembered tab, drawn in the chat */; $('right').classList.toggle('dock', dock);
+  const rail = sim ? 0 : RAIL; // simple view: closed = gone
   let lc = UI.lc, rc = UI.rc, lw = lc ? rail : Math.max(UI.lw, lMin()), rw = rc ? rail : Math.max(UI.rw, rMin());
-  const room = () => innerWidth - (rail ? MAINW : 600) - lw - rw; // simple view: the header holds the tab icons too
+  const room = () => innerWidth - (rail ? MAINW : 600) - (sim ? 0 : lw) - (sim && !dock ? 0 : rw); // simple view: the header holds the tab icons too
   if (room() < 0 && !rc) rw = Math.max(rMin(), rw + room());
   if (room() < 0 && !lc) lw = Math.max(lMin(), lw + room());
   for (const s of KEEP === 'r' ? 'lr' : 'rl') if (room() < 0) s === 'r' ? (rc || (rc = true, rw = rail)) : (lc || (lc = true, lw = rail));
   const fold = $('right').classList.contains('rail') !== rc;
   $('side').classList.toggle('rail', lc); $('side').style.width = lw + 'px';
   $('right').classList.toggle('rail', rc); $('right').style.width = rw + 'px';
+  const pad = (k, w) => document.body.style.setProperty(k, sim && innerWidth - (lc ? 0 : lw) - (rc ? 0 : rw) > 640 ? w + 'px' : '0px'); pad('--pl', lc ? 0 : lw - 24); pad('--pr', rc || dock ? 0 : rw - 10); // the chat makes room for floating panels
   drawRails(); if (fold) drawRight();
 }
 addEventListener('resize', () => layout());
@@ -68,8 +71,13 @@ function simLay() {
   if (!on && UI.full) { Object.assign(UI, UI.full); delete UI.full; }
   if (on) { $('head').prepend(document.querySelector('.vhome'), $('stabs')); $('simMenu').before($('rtabs')); }
   else { $('lbar').prepend(document.querySelector('.vhome')); $('lrail').before($('stabs')); $('rbar').prepend($('rtabs')); }
+  const wb = $('wbar'), hd = $('head'), bar = on && !wb.hidden; // Windows: the header and the window bar are one
+  if (bar) wb.insertBefore(hd, wb.querySelector(':scope > button')); else if (hd.parentNode === wb) $('main').prepend(hd);
+  for (const x of [hd, $('pname'), hd.querySelector(':scope > .grow')]) x.toggleAttribute('data-tauri-drag-region', bar);
   layout(); drawSide(); drawRight();
 }
+const viewItems = () => [['Simple', () => { UI.simple = true; setView('chat'); }, !!UI.simple && view === 'chat'], ['Chat', () => { UI.simple = false; setView('chat'); }, !UI.simple && view === 'chat'], ['Editor', () => setView('edit'), view === 'edit'], ['Terminal', () => setView('term'), view === 'term']]
+  .map(([label, run, check]) => ({label, run, check}));
 // simple view: everything before the newest question steps back, until the user scrolls up to read it
 setInterval(() => { const on = document.body.classList.contains('simple') && cur && atEnd(), c = $('log').firstElementChild;
   $('log').classList.toggle('fade', !!on); if (!on) return;
@@ -392,7 +400,7 @@ function railHide() { // #456 rail items under the sticky .racct (incl. its sear
   for (const el of r.children) if (el !== a) el.classList.toggle('under', el.getBoundingClientRect().bottom > top);
 }
 $('lbar').addEventListener('scroll', railHide, {passive: true}); addEventListener('resize', railHide);
-function expandRight(t) { tab = t; UI.rc = false; layout('r'); drawRight(); }
+function expandRight(t) { if (t === 'web' && webSimple()) return webShow(); tab = t; UI.rc = false; layout('r'); drawRight(); }
 function openFile(abs) {
   const base = P().path.replace(/\\/g, '/').replace(/\/$/, ''), f = abs.replace(/\\/g, '/');
   if (!f.toLowerCase().startsWith(base.toLowerCase() + '/')) return;

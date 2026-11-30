@@ -102,7 +102,7 @@ pub(crate) async fn janitor(st: St<'_>) -> R<u64> {
 }
 
 pub(crate) fn apple_dir(pid: &str) -> R<std::path::PathBuf> {
-    let d = dirs::home_dir().ok_or("no home")?.join(".clauracle/apple").join(pid);
+    let d = store::home().join("apple").join(pid);
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
@@ -937,7 +937,7 @@ pub(crate) fn actions_sum_adds_minutes_per_sku() {
 }
 
 /// Page → the `ui` self-test tool's waiting call (claude::ui_tool).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ui_reply(id: u64, text: String) {
     let mut w = claude::UI_WAIT.lock().unwrap();
     if let Some(i) = w.iter().position(|(n, _)| *n == id) { let _ = w.remove(i).1.send(text); }

@@ -72,7 +72,7 @@ pub(crate) fn env_list(st: St, pid: String) -> R<Value> {
     }).collect::<Vec<_>>()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn env_set(st: St, pid: String, file: String, key: String, value: Option<String>) -> R<()> {
     let p = st.project(&pid).ok_or("no such project")?;
     if !(file == ".env" || file.starts_with(".env.")) || file.contains(['/', '\\']) {

@@ -93,9 +93,49 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--acc
 .simple #head { gap:6px; } .simple #head .title { min-width:0; margin-left:4px; } .simple #head #branch { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .simple :is(#side, #right):not(.rail) > :not(.grip) { animation:simin .2s ease-out; } @keyframes simin { from { opacity:0; translate:var(--from, 24px) 0; } } .simple #side { --from:-24px; }
 .simple #log > .col > * { transition:opacity .4s; } .simple #log.fade > .col > .past { opacity:.38; } .simple #log.fade > .col > .past:hover { opacity:1; }
-.simple #gbar .bar { width:64px; height:4px; } .simple #gbar { border-top-color:transparent; }
+.simple #gbar { border-top-color:transparent; background:none; padding:4px 14px 6px; } .simple #gbar .bar { width:66px; height:12px; border:2px solid var(--mc, var(--accent)); border-radius:4px; background:none; overflow:hidden; } .simple #gbar .bar i { background:var(--mc, var(--accent)); border-radius:0; }
+#gbar .sb { display:none; } .simple #gbar .sb { display:inline-block; } .simple #gbar [data-m=five_hour] { --mc:var(--ok); } .simple #gbar [data-m=seven_day] { --mc:var(--accent); } .simple #gbar [data-m=ctx] { --mc:var(--you); }
+/* the header is the window bar: Pubbi, project and its tabs left, tools right */
+:root { --you:#f0883e; } :is(#simView, .simx) { display:none; } .simple :is(#simView, .simx) { display:grid; } .simple .vsw { display:none; }
+.simple #wbar { height:46px; background:var(--bg); border-bottom:2px solid var(--accent); } .simple #wbar .wt { display:none; }
+#wbar > #head { flex:1; min-width:0; min-height:0; height:100%; padding:0 4px 0 10px; } .simple #main > #head { border-bottom:2px solid var(--accent); }
+.simple #head > * { order:5; } .simple #head .vhome { order:0; } .simple #head .title { order:1; } .simple #head #branch { order:2; } .simple #head #stabs { order:3; } .simple #head > .grow { order:4; align-self:stretch; }
+/* panels: float over the sides of the chat and fade out downwards, over the avatars; code and browser keep their column */
+.simple #main { grid-column:2; } .simple :is(#side, #right:not(.dock)):not(.rail) { position:fixed; top:48px; bottom:calc(var(--dh, 150px) + 30px); z-index:6; border:0; background:none; mask-image:linear-gradient(#000 calc(100% - 170px), transparent calc(100% - 8px)); }
+.simple #side:not(.rail) { left:0; bottom:calc(var(--dh, 150px) + 150px); } .simple #right:not(.dock):not(.rail) { right:6px; } .simple :is(#side, #right:not(.dock)) :is(#rbody, #projects, #files, #notes) { padding-bottom:170px; } .simple :is(.side-foot, #brand) { display:none; }
+.simple :is(#side, #right:not(.dock)):not(.rail)::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(var(--to, to left), var(--bg) 88%, transparent); } .simple #side { --to:to right; }
+.simple #log { transition:padding .2s ease-out; padding-left:calc(24px + var(--pl, 0px)); padding-right:calc(24px + var(--pr, 0px)); } .simple:has(#wbar > #head) #log { margin-top:0; padding-top:18px; mask-image:linear-gradient(transparent, #000 26px); }
+/* speech bubbles: an outline with a tail to who speaks, time under it */
+.simple { --gut:134px; } .simple :is(#log, #dock) .col { max-width:980px; }
+.simple #log .crow > .av { width:52px; height:52px; border:2px solid var(--bc); padding:6px; } .simple #log .crow > img.av, .simple #log .crow > span.av { padding:0; border-color:var(--you); } .simple #log .crow > span.av .i { width:26px; height:26px; }
+.simple #log .crow { --bc:var(--accent); gap:24px; } .simple #log .crow.user { --bc:var(--you); } .simple #log .crow.claude > .av { margin-left:calc(var(--gut) - 76px); } .simple #log .crow.cont { margin-top:0; }
+.simple #log .crow.claude .cb { flex:0 1 auto; max-width:calc(100% - var(--gut) - 60px); } .simple #log .crow.claude:has(.part, pre, table) .cb { flex:1; } .simple #log .crow.user .cb { max-width:calc(100% - var(--gut) - 76px); }
+.simple #log .crow .cm { order:2; padding:0 14px; min-height:20px; } .simple #log .crow .cm b { display:none; } .simple #log .crow .cm .mid { margin:0; order:2; } .simple #log .crow.user .cm { align-self:flex-end; }
+.simple #log .crow :is(.msg.claude, .msg.user) { position:relative; background:var(--card); border:2px solid var(--bc); border-radius:22px; padding:11px 18px; }
+.tl { display:none; } .simple .tl { display:block; position:absolute; top:10px; left:-23px; width:27px; height:24px; fill:var(--card); stroke:var(--bc); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; z-index:1; pointer-events:none; } .simple .crow .cb { position:relative; } .simple .crow.cont .tl { display:none; } .simple :is(.crow.user, #meav) .tl { transform:scaleX(-1); left:auto; right:-23px; } .simple #meav .tl { right:auto; left:-25px; top:20px; }
+.simple #log .crow.user > span.av { background:var(--you) !important; } .simple #log .crow.claude:has(.part) .cb { flex:0 1 620px; }
+.simple #log:not(.term) .col > :is(.tools, .msg.err) { margin-left:var(--gut); margin-right:76px; } .simple #log .crow.reply { margin:0; } .simple #log .crow.reply > .av { display:block; } .simple #log .crow.reply .cm { display:flex; } .simple #log .crow.reply .cb { flex:0 1 auto; max-width:calc(100% - var(--gut) - 60px); } .simple #log .rto { display:none; } .simple #log .crow.reply .msg.claude.msg { line-height:inherit; border:2px solid var(--bc); border-radius:22px; padding:11px 18px; }
+.simple #log.fade > .col > .past { filter:grayscale(1); }
+.simple #log .msg.claude > p:last-child { margin-bottom:0; }
+/* Pubbi stands beside the newest of his messages (bot.js .spk) */
+.simple #botrow { align-items:center; } .simple #botsvg { margin:0 4px 0 -8px; } .simple #botrow.spk { position:relative; height:0; margin-top:0; margin-bottom:0; } .simple #botrow.spk #botsvg { position:absolute; left:0; bottom:8px; } .simple #botrow.spk #botbub { display:none; }
+.simple #log:has(#botrow.spk) > .col:first-child > .crow.claude:last-child { min-height:112px; align-items:center; } .simple #log:has(#botrow.spk) > .col:first-child > .crow.claude:last-child > .av { visibility:hidden; height:52px; }
+.simple #log:has(#botrow.spk) > .col:first-child > .crow.claude:last-child .tl { top:auto; bottom:calc(22px + max(6px, min(44px, 50% - 34px))); display:block; }
+/* ready replies, on the user's side */
+#qr { display:none; } .simple #qr:not([hidden]) { display:flex; flex-flow:row wrap; justify-content:flex-end; gap:8px; padding:14px 76px 0 var(--gut); } #qr button { border:1.5px solid var(--you); background:none; color:var(--text); border-radius:99px; padding:6px 15px; font:inherit; cursor:pointer; text-align:left; } #qr button:hover { background:color-mix(in srgb, var(--you) 16%, transparent); }
+.simple #ready { display:none; } #cmore { display:none; } .simple #cmore { display:grid; } .simple .tb > :is(#tFile, #tSkill, #tCont, #tFresh, #tWeb) { display:none; } .simple #status { opacity:.45; transition:opacity .2s; } .simple #composer:is(:hover, :focus-within) #status { opacity:1; }
+.simple :is(#lhead, #rhead, #side, #right) .label { text-transform:none; letter-spacing:0; font-size:var(--fs-md); color:var(--text); }
+/* work done = one quiet line; open = the card as it was */
+.tsum { display:none; } .simple #log .crow.thead { display:none; } .simple #log .termcard:not(.open) { background:none; border:0; box-shadow:none; overflow:visible; } .simple #log .termcard:not(.open) .tl, .simple #log .termcard:not(.open) .tbar > :is(i, .ttabs, .cp) { display:none; }
+.simple #log .termcard:not(.open) .tbar { background:none; border:0; padding:0 4px; cursor:pointer; justify-content:flex-start; } .simple #log .termcard:not(.open) .tsum { display:block; flex:0 1 auto; text-align:left; color:var(--faint); font:13px/1.5 system-ui, sans-serif; } .simple #log .termcard:not(.open) .tbar:hover .tsum { color:var(--text); } .simple #log .termcard:not(.open) .tx { opacity:.5; }
+/* preview in the chat */
+.simple #log .crow.claude:has(#pvbox) .cb { flex:1 1 100%; max-width:calc(100% - var(--gut)); } #pvbox #web { border-radius:12px; overflow:hidden; background:var(--bg); min-height:200px; } #pvbox #web.away { background:color-mix(in srgb, var(--accent) 12%, var(--bg)); display:grid; place-items:center; } #pvbox #web.away::after { content:'Scroll here to see the page'; color:var(--dim); } #pvnotes { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.pvn > b { flex:none; width:24px; height:24px; border-radius:50%; background:var(--you); color:#fff; font:700 12px/24px system-ui; text-align:center; } #pvbox .phone { margin-inline:auto; }
+/* what you write is your bubble */
+#meav { display:none; } .simple #meav { --bc:var(--you); display:block; position:absolute; right:-92px; top:0; width:68px; height:68px; } .simple #meav .av { width:68px; height:68px; border:3px solid var(--you); display:grid; } .simple #meav .av .i { width:32px; height:32px; }
+.simple #dock .col { padding-right:92px; padding-left:var(--gut); } .simple #dock #composer { border:2px solid var(--you); border-radius:24px; box-shadow:none; }
 
-@media (max-width:1100px) { .simple #head #branch { display:none !important; } } .simple:has(#side:not(.rail)):has(#right:not(.rail)) #head #branch { display:none !important; } .simple #head > .grow { min-width:0; }
+@media (max-width:900px) { .simple { --gut:104px; } .simple #head #branch { display:none !important; } } .simple #head > .grow { min-width:0; }
 /* Pubbi (bot.js): at the end of the chat, instead of the Working pill */
 #botrow { flex-direction:row; align-items:flex-end; gap:0; margin-top:10px; } #botrow[hidden], .hasbot #log:not(.term) #skel { display:none; }
 #botsvg { width:124px; height:108px; flex:none; margin:0 8px 0 -12px; overflow:visible; cursor:pointer; color:var(--text); }
@@ -664,9 +704,10 @@ pre.diff .ctx { color:var(--faint); }
 dialog.tview { width:min(860px, 90vw); height:min(78vh, 900px); padding:0; display:flex; flex-direction:column; overflow:hidden; }
 .tview .tvh { flex:none; display:flex; align-items:center; gap:10px; height:38px; padding:0 4px 0 14px; border-bottom:1px solid var(--line); font-size:var(--fs); } .tview .tvh > span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tview pre { flex:1; margin:0; overflow:auto; padding:12px 14px; font:12.5px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace; white-space:pre-wrap; word-break:break-word; }
-#wbar[hidden] { display:none; } #wbar .wt { flex:1; min-width:0; align-self:stretch; display:flex; align-items:center; gap:8px; padding-left:10px; } #wbar .wt svg { width:16px; height:16px; flex:none; } #wbar .wt span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #wbar.off .wt, #wbar.off button { color:var(--faint); }
-#wbar button { flex:none; width:46px; height:100%; border:0; border-radius:0; padding:0; background:none; color:var(--text); display:grid; place-items:center; cursor:default; } #wbar button svg { width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:1; }
-#wbar button:hover { background:var(--hover); color:var(--text); } #wbar button.wx:hover { background:#c42b1c; color:#fff; } #wbar button.wx:active { background:#c84031; }
+#wbar { position:relative; z-index:20; } #head[hidden] ~ #log { margin-top:0; padding-top:24px; mask-image:none; } /* Home: no header to scroll under, and nothing may lie over the window buttons */
+#wbar[hidden] { display:none; } #wbar .wt { flex:1; min-width:0; align-self:stretch; display:flex; align-items:center; gap:8px; padding-left:10px; } #wbar .wt svg { width:16px; height:16px; flex:none; } #wbar .wt span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #wbar.off .wt, #wbar.off > button { color:var(--faint); }
+#wbar > button { flex:none; width:46px; height:100%; border:0; border-radius:0; padding:0; background:none; color:var(--text); display:grid; place-items:center; cursor:default; } #wbar > button svg { width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:1; }
+#wbar > button:hover { background:var(--hover); color:var(--text); } #wbar > button.wx:hover { background:#c42b1c; color:#fff; } #wbar > button.wx:active { background:#c84031; }
 #gbar { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); gap:4px 14px; align-items:center; white-space:nowrap; overflow:hidden; font-size:var(--fs-sm); color:var(--faint); padding:2px 10px; border-top:1px solid var(--line); background:var(--side); min-height:24px; }
 #gbar button { border:0; background:none; color:inherit; font:inherit; cursor:pointer; display:inline-flex; gap:6px; align-items:center; padding:2px 6px; border-radius:var(--r-sm); min-width:0; }
 #gbar button:hover { color:var(--text); background:var(--hover); } #gbar b { color:var(--dim); font-weight:500; } #gbar .i { width:14px; height:14px; } #gbar .bar { width:22px; height:3px; }

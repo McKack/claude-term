@@ -5,8 +5,13 @@ if (/Windows/.test(navigator.userAgent)) { const wb = document.getElementById('w
     mx.title = m ? 'Restore Down' : 'Maximize'; mx.firstChild.firstChild.setAttribute('href', m ? '#i-wrest' : '#i-wmax'); };
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(sync, 60); }); sync(); // one check after the size settles, not one per drag step
   const act = () => wb.classList.toggle('off', !document.hasFocus()); addEventListener('focus', act); addEventListener('blur', act);
+  // a modal dialog makes everything under it dead: the window must still move, minimise and close (presses there land on the dialog's backdrop)
+  const over = e => { const d = e.target; if (!d.matches?.('dialog:modal') || e.clientY >= wb.offsetHeight) return null; const r = d.getBoundingClientRect(); if (e.clientY >= r.top && e.clientX >= r.left && e.clientX <= r.right) return null;
+    return [...wb.querySelectorAll(':scope > button')].find(b => { const q = b.getBoundingClientRect(); return e.clientX >= q.left && e.clientX < q.right; }) || wb; };
+  addEventListener('pointerdown', e => { const b = over(e); if (!b || e.button) return; e.preventDefault(); e.stopPropagation(); if (b === wb) WIN().startDragging(); }, true);
+  addEventListener('click', e => { const b = over(e); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b !== wb) b.click(); }, true);
   // right-click = the OS window menu, Always on Top first
-  wb.oncontextmenu = async e => { e.preventDefault(); e.stopPropagation(); const w = WIN(), m = await w.isMaximized(), top = await w.isAlwaysOnTop();
+  wb.oncontextmenu = async e => { if (e.target.closest('#head button, #branch')) return; e.preventDefault(); e.stopPropagation(); const w = WIN(), m = await w.isMaximized(), top = await w.isAlwaysOnTop();
     menuAt({getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, height: 0})}, [
       {label: 'Always on Top', check: top, run: () => w.setAlwaysOnTop(!top)}, '-',
       ...(m ? [{label: 'Restore', run: () => w.unmaximize()}] : []),

@@ -70,7 +70,7 @@ pub(crate) async fn ext_add(kind: String, a: String, b: String) -> R<()> {
 }
 
 /// scope: "global", an account id (defaults for new projects) or "project:<id>".
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_off(st: St, item: String, off: bool, scope: String) {
     let quiet = item.starts_with("ghorg:"); // a repo-list preference: no session needs it
     let mut cfg = st.cfg.lock().unwrap();
@@ -98,7 +98,7 @@ pub(crate) fn set_off(st: St, item: String, off: bool, scope: String) {
 }
 
 /// The picker's result: exactly these connections/skills for a project (`project:<id>`) or an account's new projects.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_items(st: St, scope: String, items: Vec<String>) {
     let mut cfg = st.cfg.lock().unwrap();
     if let Some(pid) = scope.strip_prefix("project:") {
@@ -114,7 +114,7 @@ pub(crate) fn set_items(st: St, scope: String, items: Vec<String>) {
     store::save(&cfg);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn update_account(st: St, id: String, changes: Value) {
     let mut cfg = st.cfg.lock().unwrap();
     if let Some(a) = cfg.accounts.iter_mut().find(|a| a.id == id) {
@@ -137,14 +137,14 @@ pub(crate) fn update_account(st: St, id: String, changes: Value) {
 }
 
 /// Drag on the AI accounts page: the new order, which is also the priority inside each relay.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn order_accounts(st: St, ids: Vec<String>) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.accounts.sort_by_key(|a| ids.iter().position(|i| *i == a.id).unwrap_or(usize::MAX));
     store::save(&cfg);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_default_account(st: St, id: String) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.default_account = id;
@@ -190,7 +190,7 @@ pub(crate) fn claude_remove(st: St, id: String) {
     for (pid, l) in st.live.lock().unwrap().iter() { if pids.contains(pid) { l.inbox.front(vec![claude::Input::Reconnect]); } }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_notify(st: St, notify: Value) {
     let mut cfg = st.cfg.lock().unwrap();
     if let Ok(n) = serde_json::from_value(notify) {
@@ -342,21 +342,21 @@ pub(crate) async fn gh_logout(user: String) -> bool {
     ok
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_update_every(st: St, hours: u32) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.update_every = Some(hours);
     store::save(&cfg);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_ci_builds(st: St, on: bool) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.ci_builds = on;
     store::save(&cfg);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_mac(st: St, mac: store::NetMac) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.mac = mac;
@@ -390,7 +390,7 @@ pub(crate) async fn mac_test(mac: store::NetMac) -> serde_json::Value {
     tauri::async_runtime::spawn_blocking(move || store::mac_test(&mac)).await.unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_projects_dir(st: St, dir: String) {
     let mut cfg = st.cfg.lock().unwrap();
     cfg.projects_dir = dir;
@@ -526,7 +526,7 @@ pub(crate) fn cs_file(st: &St, scope: &str, pid: &str) -> R<std::path::PathBuf> 
 }
 
 /// Settings editor: read → {path, text, json}; missing file = {}. Unparsable → json null + raw text (editor shows raw, never overwrites silently).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn claude_settings(st: St, scope: String, pid: String) -> R<Value> {
     let f = cs_file(&st, &scope, &pid)?;
     let txt = std::fs::read_to_string(&f).unwrap_or_else(|_| "{}".into());
@@ -535,7 +535,7 @@ pub(crate) fn claude_settings(st: St, scope: String, pid: String) -> R<Value> {
 }
 
 /// Settings editor: write a whole object (key order kept: serde_json preserve_order). Non-object → refused.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn claude_settings_set(st: St, scope: String, pid: String, value: Value) -> R<()> {
     if !value.is_object() { return Err("settings must be a JSON object".into()); }
     let f = cs_file(&st, &scope, &pid)?;
@@ -606,7 +606,7 @@ pub(crate) fn dev_file_keys(id: &str) -> Vec<(String, String)> {
 }
 
 /// KEY=value pairs of a file the user picked (Add account › From a file…); only the parsed pairs go back.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn env_read(path: String) -> R<Vec<(String, String)>> {
     std::fs::read_to_string(&path).map(|t| store::env_parse(t.trim_start_matches('\u{feff}'))).map_err(|e| e.to_string())
 }
@@ -839,7 +839,7 @@ pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<Stri
 }
 
 /// Copy the account's keys into the project's .env (they win over what is there). Returns how many were written.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
     let p = st.project(&pid).ok_or("no such project")?;
     let keys = dev_file_keys(&id);

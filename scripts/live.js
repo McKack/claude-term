@@ -2,13 +2,15 @@
 // Usage: cargo build --manifest-path src-tauri/Cargo.toml, then  node scripts/live.js "<expr>" ["<expr>" …]
 // No expression = smoke test (the page script loaded). An argument "shot:<file.png>" saves a screenshot instead. Never touches the mouse, keyboard or an installed Pubbi.
 // Runs in the project Pubbi Test (D:\Dev\local\pubbi-test; `cur` is it), and goes back to the project that was open. --here = stay in the open project.
-// Careful: this is the user's real config. send() or task_do "new"/"ask" with a task files a real GitHub issue.
+// Runs a copy with its own settings (~/.pubbi-test), also while the user's Pubbi is open. --real = the user's own settings, only while it is closed.
+// Careful with --real: this is the user's real config. send() or task_do "new"/"ask" with a task files a real GitHub issue.
+const TEST = 'D:\\Dev\\local\\pubbi-test';
 const {spawn} = require('child_process'), path = require('path');
-const here = process.argv.includes('--here'), exprs = process.argv.slice(2).filter(a => a !== '--here'), PORT = 9333;
+const real = process.argv.includes('--real'), here = process.argv.includes('--here'), exprs = process.argv.slice(2).filter(a => !['--here', '--real'].includes(a)), PORT = 9333;
 if (!exprs.length) exprs.push("typeof send + ' ' + typeof fileAsk + ' ' + S.projects.length + ' projects'");
 // Shells started by Claude Code carry CLAUDE* and NO_COLOR; the app must not inherit them
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|NO_COLOR$)/.test(k)));
-env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT + ' --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding'; env.PUBBI_CHECK = '1'; // off the screen, still drawn. ponytail: Windows (WebView2) only
+env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT + ' --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding'; env.PUBBI_CHECK = '1'; if (!real) env.PUBBI_HOME = path.join(require('os').homedir(), '.pubbi-test'); // off the screen, still drawn. ponytail: Windows (WebView2) only
 const app = spawn(path.join(__dirname, '../src-tauri/target/debug/pubbi.exe'), ['--debug'], {env, stdio: 'ignore', windowsHide: true});
 let gone = false; app.on('exit', () => gone = true);
 const kill = (...f) => { try { spawn('taskkill', [...f, '/PID', String(app.pid)], {stdio: 'ignore', windowsHide: true}); } catch {} };
@@ -32,7 +34,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const run = (id, expression) => new Promise(ok => { wait[id] = ok;
     ws.send(JSON.stringify({id, method: 'Runtime.evaluate', params: {expression, awaitPromise: true, returnByValue: true}})); });
   // the page script ends with refresh(): wait until it has filled the state
-  for (let i = 0; i < 40; i++) { if ((await run(1000 + i, "typeof S === 'object' && !!S.projects?.length")).result?.value) break; await sleep(500); }
+  for (let i = 0; i < 40; i++) { if ((await run(1000 + i, "typeof S === 'object' && !!S.projects?.length")).result?.value) break; await sleep(500);
+    if (i === 6 && !real) await run(2000, `(async () => { localStorage.onb = 1; $('onb')?.remove(); const p = await call('add_project', {path: ${JSON.stringify(TEST)}}); await call('update_project', {pid: p.id, changes: {name: 'Pubbi Test', issues: false, push: false, build: {...p.build, run: 'npm start', build: 'npm run build', after: ''}}}); await refresh(); })()`); } // first run of the copy
   if (broken.size) { console.error('live check stopped, page script broken: ' + [...broken].join(' | ')); ws.close(); return quit(1); }
   let bad = 0;
   if (!here) { // a check must never land in one of the user's real projects

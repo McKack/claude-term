@@ -8,7 +8,7 @@ pub(crate) fn inside(root: &str, rel: &str) -> R<std::path::PathBuf> {
     if p.starts_with(&root) { Ok(p) } else { Err("outside the project".into()) }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_dir(st: St, pid: String, rel: String) -> R<Value> {
     let p = st.project(&pid).ok_or("no such project")?;
     let dir = inside(&p.path, &rel)?;
@@ -36,7 +36,7 @@ pub(crate) fn set_zoom(w: tauri::WebviewWindow, scale: f64) -> R<()> {
     w.set_zoom(scale.clamp(0.7, 1.6)).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn read_file(st: St, pid: String, rel: String) -> R<String> {
     let p = st.project(&pid).ok_or("no such project")?;
     let f = inside(&p.path, &rel)?;
@@ -223,7 +223,7 @@ pub(crate) fn shell_kill(pid: String) {
 
 /// Images Claude read (screenshots) → chat thumbnails. Any path ∵ screenshots live in temp/scratchpad, not the project;
 /// ∴ image extensions only, ≤ 20 MB. Raw bytes (no base64 dep) → page gets an ArrayBuffer.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn read_image(path: String) -> R<tauri::ipc::Response> {
     let ext = std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     // #247 + pdf: File viewer (blob → iframe); name kept ∵ callers

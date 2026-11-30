@@ -30,7 +30,7 @@ function conHtml(e, pid) { const c = Object.hasOwn(CONNECTS, e.service) && CONNE
   const d = conAcct(e.service, pid), i = d && conInfo(d.id, c), all = (S.devs || []).filter(x => x.kind === e.service);
   if (!d) return `${all.length ? `<div class="btnrow">${all.map((x, n) => btn('use:' + x.id, 'check', 'Use ' + x.name, !n)).join('')}</div>` : ''}
     <div class="btnrow">${btn('in', 'key', all.length ? `Another ${c.name} account` : `I have a ${c.name} account`, !all.length)}${btn('up', 'plus', `Make a ${c.name} account`)}</div>
-    <small class="dim">Opens in the Browser tab with your steps framed. Email, password and terms are yours; Pubbi takes the test keys from there and no AI sees them. Saved once, for every project.</small>`;
+    <small class="dim">I open the page and point at your steps. Email, password and terms are yours; I take the test keys from there and no AI sees them. Saved once, for every project.</small>`;
   if (i.agent == null) return skel(40, 'b100');
   if (!i.agent) return `<div class="btnrow">${btn('in', 'key', `Let the AI work in ${d.name}`, true)}</div><small class="dim">Its keys are saved. One more, a restricted agent key you make, lets the AI make products, prices and links by itself.</small>`;
   if (i.live && !(P(pid).live || []).includes(d.id)) return `<div class="btnrow">${btn('live:' + d.id, 'key', `Allow live ${c.name} here`)}</div><small class="dim">${esc(d.name)} has live keys: the AI could read real customers and, when you allow each one, change real things.</small>`;
@@ -75,6 +75,10 @@ function partHtml(k, pid) { const p = P(pid), f = PARTS[k]?.[1]; if (!p || !f) r
 // a live part in the chat and no settings window: a change made there redraws it instead of opening Settings
 const inPart = () => !$('onb') && !$('dlg').open && !!$('log').querySelector('.part .pbody');
 function partRow(e) {
+  if (e.part === 'preview' && view === 'chat') { const d = document.createElement('div'); d.className = 'msg claude part pv';
+    if (webSimple()) { d.append(PVBOX); if (PVBOX.dataset.pid !== cur) { PVBOX.dataset.pid = cur; PVBOX.replaceChildren(); requestAnimationFrame(drawWeb); } } // one box, moved along
+    else d.innerHTML = `<div class="ptext">${esc(e.text)}</div><button class="btn sm" onclick="webShow()">${icon('globe')}Open</button>`;
+    return chatRow('claude', d, e.ts); }
   const d = document.createElement('div'); d.className = 'msg claude part';
   d.innerHTML = `<div class="ptext">${esc(e.text || PARTS[e.part]?.[0] || 'Settings')}</div>`;
   if (view !== 'chat') return d; // terminal view: the line only

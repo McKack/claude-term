@@ -195,6 +195,9 @@ function skillItems() { const p = P(), last = i => i.label.split(':').pop(), sk 
       .map(k => { const n = groups[k].filter(i => skillOn(p, i.id)).length; return {check: n > 0, icon: 'folder', label: k, hint: `${n} of ${groups[k].length} on`, hot: n > 0, items: groups[k].map(row)}; }),
     '-', {check: false, icon: 'search', label: 'Find more skills…', run: () => openSettings('cx').then(() => jumpTo('[data-f=g-find]'))}]; }
 async function skillMenu(btn) { if (!cur) return; SET ||= await call('settings'); menuAt(btn, skillItems()); }
+const moreItems = () => [{label: 'Add files', icon: 'clip', run: pickFiles}, {label: 'Skills', icon: 'tools', run: () => skillMenu($('composer'))}, '-',
+  {label: 'Start fresh', hint: 'Pubbi notes where you are, then begins again with a clear head', icon: 'eraser', run: () => call('prepare_handover', {pid: cur})}, {label: 'When a task is done', icon: 'loop', items: contItems()},
+  ...($('tWeb').hidden ? [] : [{label: 'Search the web', icon: 'globe', check: S.web !== false, run: () => $('tWeb').click()}])]; // simple view: the composer's other tools
 const contItems = () =>Object.entries(MODES).map(([k, [l, h]]) => ({check: P().cont === k, label: l, hint: h, run: () => setP({cont: k})}));
 
 async function refresh() {

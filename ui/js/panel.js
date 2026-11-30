@@ -167,7 +167,7 @@ function relBuildD(c, files, stale, lack, cit, v) {
 const stHead = (t, a = '', tip = '') => `<div class="sh"${tip ? ` title="${esc(tip)}"` : ''}><span class="label">${t}</span>${a}</div>`; // #232 right-panel step/list title row = same markup as sec()/fold() headers (title left, actions right)
 // one header for every side-panel tab: name left, "+" where the tab can add something, "…" (the tab menu) always at the far right
 function tabHead(el, name, more, add) {
-  const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button>`;
+  const h = `<span class="label grow">${esc(webSimple() && {'Plan & Develop': 'Tasks', 'Build & Release': 'Build'}[name] || name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button><button class="ib simx" title="Close" onclick="${el.id === 'lhead' ? 'toggleLeft()' : 'toggleRight()'}">${icon('x')}</button>`;
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
 const TABADD = {gh: ['New task', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
@@ -477,6 +477,7 @@ const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Pubbi finish
 async function drawRight(force) {
   if ($('right').hidden || !cur) return;
   document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); // #421 collapsed → no active icon
+  if (document.body.classList.contains('simple') && $('right').classList.contains('dock') !== ['code', 'web'].includes(tab)) layout();
   if (RC()) return tabDots();
   tabDots();
   tabHead($('rhead'), document.querySelector(`#rtabs [data-t="${tab}"] span`).textContent, 'menuAt(this, tabItems(tab))', TABADD[tab]);
@@ -484,7 +485,7 @@ async function drawRight(force) {
   if (box.dataset.t !== tab + cur) { box.dataset.t = tab + cur; if (['code', 'web'].includes(tab)) box.innerHTML = sec('', skel(60, 'b100', 90, 75, 'b100')); } // #105: async tabs paint a skeleton on switch
   if (tab === 'agents') { box.innerHTML = '<div id="atp"></div>'; return drawAtp(); }
   if (tab === 'code') return drawCode();
-  if (tab === 'web') return drawWeb();
+  if (tab === 'web') { if (webSimple()) { tab = 'gh'; return drawRight(); } return drawWeb(); }
   if (tab === 'build') {
     /* 2 passes like GHI: cached-only render at once (stale ok, missing → "Checking…"), then fetch what's stale
        (ships_mac/release_check 60s/gh_info 30s) + re-render, keeping inputs the user changed meanwhile */

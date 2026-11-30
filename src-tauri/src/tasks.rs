@@ -244,7 +244,7 @@ pub(crate) fn ask_edit(st: St, pid: String, n: u64, text: String) -> R<()> {
 
 /// After a restart: what became of an ask the page was filing when the app died. Returns "filed:N", "not:<class>",
 /// or "lost" (never filed; the ask file is marked so it isn't offered again), "" = no ask file (nothing got that far).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ask_state(st: St, pid: String, id: String) -> String {
     let Some(p) = st.project(&pid) else { return String::new() };
     let Some((shown, out)) = store::ask_state(&p.path, &id) else { return String::new() };
@@ -256,7 +256,7 @@ pub(crate) fn ask_state(st: St, pid: String, id: String) -> String {
 }
 
 /// Ask files left without an outcome (older than 10 minutes); `mark` = they are being handed to the session now.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ask_lost(st: St, pid: String, mark: bool) -> Vec<String> {
     let Some(p) = st.project(&pid) else { return vec![] };
     let v = store::ask_lost(&p.path, std::time::Duration::from_secs(600));
@@ -335,19 +335,19 @@ pub(crate) async fn clone_repo(st: St<'_>, user: String, repo: String, branch: O
 // ---- build ----
 
 /// Plan tab drag: reorders the primary plan's Queue (claude::queue_move); to = null → removes the task (ticked done).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn plan_move(st: St, pid: String, from: usize, to: Option<usize>, text: Option<String>) -> R<()> {
     claude::queue_move(&st.project(&pid).ok_or("no such project")?.path, from, to, text.as_deref())
 }
 
 /// A task added to the local plan's Queue (New task field, or a GitHub issue imported as a local task).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn plan_add(st: St, pid: String, text: String, file: Option<String>) -> R<()> {
     claude::queue_add(&st.project(&pid).ok_or("no such project")?.path, file.as_deref(), &text)
 }
 
 /// Plan tab suggestion i: accept → moved to the Queue's end, else dismissed (claude::wait_take).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn plan_wait(st: St, pid: String, i: usize, accept: bool) -> R<()> {
     claude::wait_take(&st.project(&pid).ok_or("no such project")?.path, i, accept)
 }
