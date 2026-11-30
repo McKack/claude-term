@@ -15,7 +15,7 @@ pub(crate) fn state(st: St) -> Value {
         let paths: Vec<(String, String)> = cfg.projects.iter().map(|p| (p.id.clone(), p.path.clone())).collect();
         (json!({"projects": cfg.projects, "accounts": cfg.accounts, "usage": usage, "resets": resets, "active": cfg.active, "busy": busy,
            "default_account": cfg.default_account, "agents_on": cfg.agents_on, "agents_auto": cfg.agents_auto, "ci_builds": cfg.ci_builds, "mac": cfg.mac, "web": !cfg.off.iter().any(|x| x == "web"), "lessons": cfg.lessons, "devs": cfg.devs, "you": cfg.you, "habits": cfg.habits, "notify": cfg.notify,
-           "update_every": cfg.update_every.unwrap_or(24), "update_at": cfg.update_at,
+           "check": crate::check_run(), "update_every": cfg.update_every.unwrap_or(24), "update_at": cfg.update_at,
            "projects_dir": store::projects_root(&cfg).to_string_lossy(), "local_dir": local::dir(&cfg), "agent_models": cfg.agent_models, "agent_effort": cfg.agent_effort}), paths)
     };
     let per = |f: &dyn Fn(&str) -> Value| paths.iter().map(|(id, p)| (id.clone(), f(p))).collect::<serde_json::Map<String, Value>>();

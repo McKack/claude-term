@@ -7,7 +7,7 @@ const exprs = process.argv.slice(2), PORT = 9333;
 if (!exprs.length) exprs.push("typeof send + ' ' + typeof fileAsk + ' ' + S.projects.length + ' projects'");
 // Shells started by Claude Code carry CLAUDE* and NO_COLOR; the app must not inherit them
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|NO_COLOR$)/.test(k)));
-env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT; // ponytail: Windows (WebView2) only
+env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT + ' --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding'; env.PUBBI_CHECK = '1'; // off the screen, still drawn. ponytail: Windows (WebView2) only
 const app = spawn(path.join(__dirname, '../src-tauri/target/debug/pubbi.exe'), ['--debug'], {env, stdio: 'ignore', windowsHide: true});
 let gone = false; app.on('exit', () => gone = true);
 const kill = (...f) => { try { spawn('taskkill', [...f, '/PID', String(app.pid)], {stdio: 'ignore', windowsHide: true}); } catch {} };

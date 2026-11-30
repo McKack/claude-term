@@ -422,7 +422,7 @@ function toggleLeft() { UI.lc = !UI.lc; layout('l'); }
 function barL(s) { if (!LC() && s === UI.st) return toggleLeft(); UI.lc = false; setSide(s); }
 function barR(t) { if (!RC() && t === tab) return toggleRight(); UI.tab = t; expandRight(t); }
 // open project's name in the window title and under the sidebar brand; nothing at Home
-function brandProj() { const n = (cur && P()?.name) || '', t = n ? 'Pubbi - ' + n : 'Pubbi';
+function brandProj() { const n = (cur && P()?.name) || '', t = (S.check ? 'TEST ' : '') + (n ? 'Pubbi - ' + n : 'Pubbi');
   $('bproj').textContent = n; $('brand').classList.toggle('wp', !!n); $('wtitle').textContent = t;
   if (document.title !== t) { document.title = t; window.__TAURI__?.window.getCurrentWindow().setTitle(t).catch(() => {}); } }
 function drawSide() {
@@ -541,18 +541,17 @@ const HEAT = {};
 
 // browser view: in-app browser (native child webview, own profile per project), or open in a real browser profile
 const webUrl = {}, QRS = new Map(); // QR svg per url (cached)
-let BROWSERS = null, LAN = null, webPhone = false, HOMEPG;
+let BROWSERS = null, LAN = null, webPhone = false;
+const webAuto = {}; // pid → address picked here, not typed or opened by the AI: it goes when another project answers there
 async function drawWeb() {
   BROWSERS ||= await call('browsers');
-  // start page: dev server from the build log, else the first browser profile's homepage, else localhost:3000
-  const b0 = BROWSERS[0];
-  HOMEPG ??= b0 ? await call('homepage', {exe: b0.exe, profile: b0.profiles[0]?.dir || ''}).catch(() => '') : '';
-  const url = webUrl[cur] || (builds[cur]?.out.match(/https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?[^\s]*/g) || []).pop() || HOMEPG || 'http://localhost:3000';
-  webUrl[cur] = url;
+  // only this project's own server: from its build log, else one that runs out of its folder (found below); else an empty page
+  let url = webUrl[cur] || '';
+  if (!url) { url = (builds[cur]?.out.match(/https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?[^\s]*/g) || []).pop() || ''; if (url) webUrl[cur] = webAuto[cur] = url; }
   const opts = BROWSERS.flatMap(b => (b.profiles.length ? b.profiles : [{dir: '', name: 'default'}]).map(p =>
     `<option value='${esc(JSON.stringify([b.exe, p.dir]))}'>${esc(b.name)} | ${esc(p.name)}${p.user ? ' (' + esc(p.user) + ')' : ''}</option>`)).join('');
   let phone = '';
-  if (webPhone) { // the phone needs this PC's LAN address, not localhost (dev server must listen on 0.0.0.0, e.g. vite --host)
+  if (webPhone && url) { // the phone needs this PC's LAN address, not localhost (dev server must listen on 0.0.0.0, e.g. vite --host)
     LAN ??= await call('lan_ip');
     const purl = LAN ? url.replace(/\/\/(localhost|127\.0\.0\.1)/, '//' + LAN) : url, local = purl !== url;
     if (!QRS.has(purl)) QRS.set(purl, await call('qr', {text: purl}).catch(() => ''));
@@ -570,15 +569,24 @@ async function drawWeb() {
       oninput="const g = this.value !== webUrl[cur]; $('wgo').innerHTML = icon(g ? 'go' : 'refresh'); $('wgo').title = g ? 'Go' : 'Reload'">
     <span class="seg"><button class="${webPhone ? '' : 'on'}" title="Desktop" onclick="webPhone=false; drawWeb()">${icon('monitor')}</button><button class="${webPhone ? 'on' : ''}" title="Phone" onclick="webPhone=true; drawWeb()">${icon('phone')}</button></span></div>
     ${phone}${webPhone ? `<div class="phone"><div class="screen"><div class="sbar"><b id="ptime">${new Date().toTimeString().slice(0, 5)}</b><i class="cam"></i><span class="bat"></span></div>
-      <div id="web"></div></div></div>` : `<div id="web"></div>`}`
+      <div id="web"></div></div></div>` : url ? `<div id="web"></div>` : `<div id="webnone">${webNone()}</div>`}`
     + `<div class="row" style="margin-top:8px"><small class="dim">Open in</small><select id="bsel" class="grow">${opts || '<option value="">no Chromium browser found</option>'}</select>
       <button class="btn" onclick="openIn()">Open</button></div>`;
   const ph = $('rbody').querySelector('.phone'); // fit the 414px-wide phone into the panel (zoom keeps its 390px viewport)
   if (ph) ph.style.zoom = Math.min(1, ($('rbody').clientWidth - 4) / 414, (innerHeight - 330) / 868);
-  syncWeb();
+  syncWeb(); webOwn();
 }
-function webGo() { const v = $('wurl').value.trim(); webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav[cur] = ''; drawWeb(); } // no webNav → (re)load
-function webOpen(u) { webUrl[cur] = u; webNav[cur] = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
+const webNone = () => empty(`Nothing is running for ${esc(P()?.name || 'this project')}`, P()?.build.run ? `<button class="btn sm" onclick="call('run_step', {pid: cur, step: 'run'})">${icon('play')}Run</button>`
+  : `<button class="btn sm" onclick="openManager(cur); jumpTo('[data-f=p-build]')">Set the Run command</button>`);
+async function webOwn() { const pid = cur, u = webUrl[pid] || '', port = localPort(u);
+  if (u && (!port || webAuto[pid] !== u)) return;
+  const l = await servers(); if (pid !== cur || tab !== 'web' || RC() || (webUrl[pid] || '') !== u) return;
+  const mine = l.filter(s => s.pid === pid).sort((a, b) => b.start - a.start)[0];
+  if (u && !l.some(s => s.port === port && s.pid !== pid && !l.some(x => x.port === port && x.pid === pid))) return; // its own, or nobody's we know
+  if (!u && !mine) return;
+  webUrl[pid] = webAuto[pid] = mine ? 'http://localhost:' + mine.port : ''; webNav[pid] = ''; drawWeb(); }
+function webGo() { const v = $('wurl').value.trim(); if (!v) return; delete webAuto[cur]; webUrl[cur] = /^\w+:\/\//.test(v) ? v : 'http://' + v; webNav[cur] = ''; drawWeb(); } // no webNav → (re)load
+function webOpen(u) { webUrl[cur] = webAuto[cur] = u; webNav[cur] = ''; RC() || tab !== 'web' ? barR('web') : drawWeb(); }
 // a local web server that just started (Run, the AI's shell, the Terminal) opens in the Browser tab, once per start
 const SRV = {}, WEBDUE = {}, WEBSHOW = {}; // pid → {seen, done}; pid → address to show when that project is opened; pid → the AI opened a page meanwhile
 const SERVE_RX = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)\b|\b(?:vite|next|nuxt|astro|ng|hugo|jekyll|rails|flask|gatsby|wrangler|netlify|vercel)\s+(?:dev|start|serve|server|run|s|preview)\b|\bvite\s*(?:$|[&;|]|--)|\bhttp\.server\b|\b(?:http-server|live-server|uvicorn|gunicorn|runserver)\b|\bnpx\s+(?:-y\s+)?serve\b|\bphp\s+-S\b|\bdotnet\s+(?:run|watch)\b|\b(?:go|cargo)\s+run\b|\b(?:node|python3?|py|deno|bun)\b[^&;|]*\b(?:server|app|main|index|serve)\.\w+/m;

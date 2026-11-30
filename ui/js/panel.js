@@ -14,7 +14,7 @@ function tabDots() {
 function rightTab(t) { tab = UI.tab = t; try { localStorage.ui = JSON.stringify(UI); } catch {} drawRight(); } // restored at start (UI.tab)
 /* #114 tab right-click: Refresh = drop that tab's caches + redraw (opens the tab), Settings… = related page if any */
 const TABREF = {gh: () => { ghiStale(cur); delete COLLAB[cur]; delete IMETA[cur]; }, github: () => TABREF.gh(), build: () => { delete RELC[cur]; delete SECRETS[cur]; ghiStale(cur); },
-  web: () => { BROWSERS = null; HOMEPG = undefined; }, code: () => {}, agents: () => { AGENTS = null; }};
+  web: () => { BROWSERS = null; SRVAT = 0; }, code: () => {}, agents: () => { AGENTS = null; }};
 const LICS = {MIT: 'MIT', 'Apache-2.0': 'Apache 2.0', 'GPL-3.0': 'GPL 3.0', 'LGPL-3.0': 'LGPL 3.0', 'AGPL-3.0': 'AGPL 3.0', 'MPL-2.0': 'Mozilla 2.0', 'BSD-3-Clause': 'BSD 3-Clause', ISC: 'ISC', Unlicense: 'Unlicense (public domain)', Proprietary: 'All rights reserved'};
 // #348 license info under the picker: [openness level, pros/cons + use case]
 const LICINFO = {MIT: ['Permissive: very open', 'Anyone may use, change and sell it, even in closed products; they only keep your copyright notice. Simplest and most common. Con: others can close-source their copies. Good for most libraries, tools and apps.'],

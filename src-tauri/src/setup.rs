@@ -572,16 +572,6 @@ pub(crate) async fn serves(url: String) -> bool {
     }).await.unwrap_or(false)
 }
 
-/// Start page for the in-app browser: the browser profile's homepage (or first startup page) from its Preferences.
-#[tauri::command(async)]
-pub(crate) fn homepage(exe: String, profile: String) -> String {
-    store::browsers().iter().find(|b| b["exe"] == exe.as_str())
-        .and_then(|b| std::fs::read_to_string(std::path::Path::new(b["data"].as_str()?).join(if profile.is_empty() { "Default" } else { &profile }).join("Preferences")).ok())
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|p| p["homepage"].as_str().or(p["session"]["startup_urls"][0].as_str()).map(String::from))
-        .filter(|u| u.starts_with("http")).unwrap_or_default()
-}
-
 // ---- developer accounts: keys saved once, copied into each project that picks the account ----
 
 /// New (id "") or edited account. Empty values remove that key from the account.

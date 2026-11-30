@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- The Browser tab shows only the project's own local server, else an empty page with Run. Local servers stop after 30 minutes without use (your own with a notice first), and ones left from earlier are offered for stopping at start.
 - Clauracle is now Pubbi: new name, new icon, and the character in the chat is the pink star of the icon. Settings, logins and projects carry over; the Windows installer removes the old Clauracle. The app ID is now `no.arctim.pubbi` (Windows moves its page data over once) and the website is pubbi.arctim.no.
 - Project option "Push after each reply": off keeps new commits on this computer until you push them.
 - Keys in the Browser tab: Clauracle saves a key you show or copy on a service's key page into .env and tests it where it can (Stripe test keys, Clerk, Supabase, Resend, Netlify, Google, GitHub, Discord, Vercel, Cloudflare). The AI only hears the name and whether it works, and gets nothing from a page while a key is on it.

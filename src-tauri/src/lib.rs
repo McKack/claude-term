@@ -26,6 +26,8 @@ use files::*;
 mod local;
 mod browser;
 use browser::*;
+mod servers;
+use servers::*;
 use local::*;
 use claude::opencode::opencode_models;
 
@@ -114,7 +116,11 @@ fn orphans(kill: bool) -> Vec<Value> {
 /// Main window geometry → config (close, quit, restart): [x, y, w, h, mode] physical px, mode 0 windowed | 1 maximized | 2 fullscreen.
 /// Max/fullscreen keep the last normal rect ∵ restore needs it, moved onto the CURRENT monitor if it sits elsewhere
 /// (window dragged to another screen then maximized) → restore maximizes on the right monitor.
+/// scripts/live.js sets this: the window stays off the screen and out of the taskbar, marked TEST.
+pub(crate) fn check_run() -> bool { std::env::var_os("PUBBI_CHECK").is_some() }
+
 fn save_win(app: &AppHandle) {
+    if check_run() { return; }
     let (Some(w), Some(st)) = (app.get_window("main"), app.try_state::<Arc<State>>()) else { return };
     if w.is_minimized().unwrap_or(false) { return; }
     let mode = if w.is_fullscreen().unwrap_or(false) { 2 } else { w.is_maximized().unwrap_or(false) as i32 };
@@ -147,6 +153,19 @@ fn in_mon(mx: i32, my: i32, w: u32, h: u32, x: i32, y: i32) -> bool {
 
 /// Saved geometry back, unless its top-left is on no monitor any more (unplugged screen); then max/fullscreen
 /// (Windows applies both on the monitor the window sits on).
+/// Off every monitor (the config's own x/y is clamped to one), shown without taking the focus.
+fn check_win(app: &tauri::App) {
+    let Some(w) = app.get_window("main") else { return };
+    let _ = w.set_position(tauri::PhysicalPosition::new(-9000, 0));
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        unsafe { ShowWindow(h.0 as _, SW_SHOWNOACTIVATE); }
+    }
+    #[cfg(not(windows))]
+    let _ = w.show();
+}
+
 fn restore_win(app: &tauri::App, r: [i32; 5]) {
     let Some(w) = app.get_window("main") else { return };
     let on = w.available_monitors().unwrap_or_default().iter().any(|m| {
@@ -319,6 +338,7 @@ pub fn run() {
     store::fix_path();
     // --debug (or --debug=1): no startup orphan dialog and nothing resumed, for scripted checks and screenshots
     let debug = args.iter().any(|a| a == "--debug" || a == "--debug=1");
+    let check = check_run();
     // relaunched: old instance still exiting (≤3s hard exit) → wait ≤10s, else the guard below would hand off to it and quit
     if let Some(old) = args.iter().position(|a| a == "--after").and_then(|i| args.get(i + 1)?.parse::<u32>().ok()) {
         for _ in 0..50 {
@@ -358,7 +378,8 @@ pub fn run() {
             let st = app.state::<Arc<State>>().inner().clone();
             if !debug { *ORPHANS.lock().unwrap() = find_orphans(); } // before resume spawns (track overwrites the file)
             let win = st.cfg.lock().unwrap().win;
-            if let Some(r) = win { restore_win(app, r); }
+            if check { check_win(app); }
+            if let Some(r) = win.filter(|_| !check) { restore_win(app, r); }
             #[cfg(windows)] if let Some(w) = app.get_webview("main") { ctxm::hook(&w, app.handle().clone()); }
             if !debug { // a check must not start a second AI or build on work the installed app is doing
                 claude::resume_interrupted(app.handle(), &st);
@@ -405,8 +426,13 @@ pub fn run() {
             continue_now, set_habits, set_lessons, set_you, dev_save, dev_keys, dev_found, dev_import, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,
             test_notify, os_perms, install, fix_missing, deps, place_of, scan_folder, move_folder, gh_login, gh_logout, gh_info, actions_usage, gh_repos, gh_account, gh_branches, clone_repo, run_step, build_ai, stop_run, stop_build, restart_into, send_mid,
-            ci_runner, env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, shell_open, shell_write, shell_resize, shell_kill, read_image, browsers, open_in_browser, web_view, #[cfg(debug_assertions)] browser_try, homepage, reach, serves, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
-        .build(tauri::generate_context!())
+            ci_runner, env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, shell_open, shell_write, shell_resize, shell_kill, read_image, browsers, open_in_browser, web_view, #[cfg(debug_assertions)] browser_try, reach, serves, servers, server_stop, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
+        .build({
+            #[allow(unused_mut)]
+            let mut c = tauri::generate_context!();
+            if check { for w in &mut c.config_mut().app.windows { w.visible = false; w.focus = false; w.skip_taskbar = true; w.title = "TEST Pubbi".into(); } } // placed by check_win
+            c
+        })
         .expect("failed to start Pubbi");
     app.run(|app, e| {
         if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. }, .. } | tauri::RunEvent::ExitRequested { .. } = e {
