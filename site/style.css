@@ -8,7 +8,7 @@
     --glass: rgb(38 38 38 / .5); --rim: rgb(255 255 255 / .14); --shine: rgb(255 255 255 / .38); --shade: rgb(0 0 0 / .5); }
 }
 * { box-sizing: border-box; }
-html { scroll-padding-top: 96px; }
+html { scroll-padding-top: 96px; overflow-x: clip; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow-x: clip; position: relative; }
 ::selection { background: var(--fg); color: var(--bg); }
@@ -28,7 +28,7 @@ header .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; 
 .mark { display: block; width: 22px; height: 22px; background: var(--fg); -webkit-mask: url(/mark.svg) center / contain no-repeat; mask: url(/mark.svg) center / contain no-repeat; }
 .mark.big { position: absolute; width: 460px; height: 460px; top: -30px; left: calc(50% + 100px); opacity: .14; pointer-events: none; }
 
-h1 { font-size: clamp(2.6rem, 8vw, 4rem); line-height: 1.05; letter-spacing: -.03em; font-weight: 700; margin: 88px 0 20px; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 8vw, 4rem); line-height: 1.05; letter-spacing: -.03em; font-weight: 700; margin: 88px 0 20px; text-wrap: balance; }
 h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.02em; margin: 64px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 h3 { font-size: 1.08rem; margin: 28px 0 4px; }
 p { margin: 0 0 16px; }
