@@ -539,7 +539,7 @@ function notesPut(v) { const pid = cur; NOTETXT[pid] = v; clearTimeout(NOTEST[pi
 // file_heat cache per project (search, @/slash, recent-files rail): {t, d: {files: [[path, bytes, churn, …]], commits}}
 const HEAT = {};
 
-// browser view: in-app browser (native child webview, own profile shared by all projects), or open in a real browser profile
+// browser view: in-app browser (native child webview, own profile per project), or open in a real browser profile
 const webUrl = {}, QRS = new Map(); // QR svg per url (cached)
 let BROWSERS = null, LAN = null, webPhone = false, HOMEPG;
 async function drawWeb() {

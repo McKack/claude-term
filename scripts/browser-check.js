@@ -4,7 +4,7 @@ const http = require("http"), os = require("os"), path = require("path"), {spawn
 const KEY = 'sk_test_' + 'a1B2c3D4e5F6g7H8'; // made up
 const html = `<!doctype html><title>Check</title><h1>Hello</h1><button onclick="document.title='clicked'">Plain</button>
 <input placeholder="Nick" oninput="out.textContent='typed ' + this.value"><p id="out"></p><input type="password" placeholder="Pass" value="hunter2">
-<button onclick="done.textContent='PAID'">Pay now</button><p id="done"></p><a href="/key">Key page</a><a href="http://tauri.localhost/">App</a>
+<button onclick="done.textContent='PAID'">Pay now</button><p id="done"></p><a href="/key">Key page</a><a href="/tab" target="_blank">New tab</a><a href="http://tauri.localhost/" target="_blank">New app</a><a href="http://tauri.localhost/">App</a>
 <button style="position:fixed;left:0;top:300px">Covered</button><div id="lid" style="position:fixed;left:0;top:280px;width:300px;height:80px;background:#ddd"></div>
 <form method="post"><input name="q" placeholder="Post"><button>Go on</button></form><button onclick="done.textContent='MADE'">Create new secret key</button>
 <script>console.error('boom'); document.cookie = 'who=' + location.hostname</script>`;
@@ -25,6 +25,8 @@ srv.listen(0, '0.0.0.0', () => {
     r = await T('click', {ref: ref(t, 'Pay now')}); ok('local Pay is allowed', /PAID/.test(r), r);
     r = await T('open', {url: 'http://tauri.localhost/'}); ok('app page refused', /Failed/.test(r), r);
     t = await T('read'); r = await T('click', {ref: ref(t, 'App')}); ok('link to app page goes nowhere', /localhost:${port}/.test(r), r);
+    t = await T('read'); r = await T('click', {ref: ref(t, 'New app')}); ok('new-tab link to app page goes nowhere', /localhost:${port}\\/>/.test(r), r);
+    r = await T('click', {ref: ref(t, 'New tab')}); await new Promise(r => setTimeout(r, 800)); r = await T('read'); ok('new-tab link opens here', /localhost:${port}\\/tab>/.test(r), r);
     const allow = (yes) => new Promise(done => { const end = Date.now() + 8000, i = setInterval(() => { for (const k in logs) for (const e of logs[k]) if (e.kind === 'ask' && e.pid === pid && !e.sent) { e.sent = 1; clearInterval(i); call('answer_ask', {id: e.id, answer: {allow: yes}}); done(e.tool); } if (Date.now() > end) { clearInterval(i); done('no ask'); } }, 100); });
     let a = allow(false); r = await T('open', {url: '${F}'}); ok('foreign site asks', (await a) === 'Browser ${lan}', await a); ok('denied stays out', /Failed/.test(r), r);
     a = allow(true); t = await T('open', {url: '${F}'}); await a; ok('allowed opens', /Hello/.test(t), t);
