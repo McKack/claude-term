@@ -109,7 +109,7 @@ function projectsPage() {
   const items = kind => cxList(kind, 'project:' + p.id, p);
   setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
   return root + `<div class="split ptab"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
-    <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Clauracle only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
+    <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Pubbi only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
     <div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"><small class="dim sel mono grow">${esc(p.path)}</small></div>
     ${projSteps(p)}
     ${fold('p-acct', 'Accounts' + infoI('This project picks its own accounts: click a card to assign it. Click a GitHub, Google or developer card again to unassign it; the AI account is always one of the AI cards.'), projAccts(p),
@@ -130,13 +130,13 @@ function projectsPage() {
       ${(p.allow || []).length ? /* 3 rows: title / tags / description (#53) ∵ side-by-side squeezed the text */ `<div class="opt-row" style="display:block"><div>Always allowed</div><span class="row wrap" style="gap:4px;margin:6px 0">${p.allow.map(t => `<span class="pill" style="cursor:pointer" title="Ask again for ${esc(t)}" onclick="setM({allow: P(mp).allow.filter(x => x !== '${esc(t)}')})">${esc(t.replace(/@\d+$/, ' (24 h)'))} ${icon('x')}</span>`).join('')}</span><small class="dim">Tools this project runs without asking</small></div>` : ''}
       ${optRow('Credit Claude in commits', 'Off: commits carry no Co-Authored-By or "Generated with" lines', sw(p.ai_credit, 'setM({ai_credit:this.checked})'))}
       ${optRow('Push after each reply', 'New commits go to GitHub by themselves. Off: they stay on this PC until you push from the branch menu', sw(p.push, 'setM({push:this.checked})'))}
-      ${optRow('Keep .env away from Clauracle', 'Clauracle can\'t read or edit .env files', sw(p.hide_env, 'setM({hide_env:this.checked})'))}
+      ${optRow('Keep .env away from Pubbi', 'Pubbi can\'t read or edit .env files', sw(p.hide_env, 'setM({hide_env:this.checked})'))}
     </div>`, [p.ponytail, p.unslop, p.ai_credit, p.push, p.hide_env].filter(Boolean).length + ' on', '', false)}
     ${fold('p-build', 'Build', `<div class="grid2" style="margin-top:0">${['build', 'run', 'deploy'].map(k => `<span>${k[0].toUpperCase() + k.slice(1)}</span><input class="mono" value="${esc(p.build[k])}" placeholder="${{build: 'npm run build', run: 'npm run dev', deploy: 'npm run deploy'}[k]}" onchange="setBuild('${k}', this.value)">`).join('')}
       <span>Local build</span><input class="mono" value="${esc(p.build.local || '')}" placeholder="Auto: fast debug build (e.g. tauri build --debug --no-bundle)" title="Used by builds after a task and /build on this machine. Release / deploy keep the full Build command." onchange="setBuild('local', this.value)">
       <span></span><label class="row">${sw(p.build.release, 'setBuild(\'release\', this.checked)')}<small>Release builds after tasks (slower: the full Build command)</small></label>
       <span>After each task</span><span>${thenBtn(p, 'm')}</span>
-      <span></span><label class="row">${sw(p.build.fix, 'setBuild(\'fix\', this.checked)')}<small>A failed step goes back to Clauracle to fix</small></label></div>`,
+      <span></span><label class="row">${sw(p.build.fix, 'setBuild(\'fix\', this.checked)')}<small>A failed step goes back to Pubbi to fix</small></label></div>`,
       ['build', 'run', 'deploy'].filter(k => p.build[k]).length + '/3', `<button class="btn ghost sm" title="The AI reads the project's files and fills in the commands"${BAI[p.id] === 'busy' ? ' disabled' : ''} onclick="buildAi(mp, 1)">${icon('sparkle')}${BAI[p.id] === 'busy' ? 'Reading…' : 'Detect with AI'}</button>`, !p.build.build)}
     ${fold('p-agents', 'Agents' + infoI('Helpers this project\'s agent hands work to, and the AI each one uses. Only for this project; new projects start from Settings > Agents.'), projAgents(p),
       agGroups(agListed()).filter(g => g.some(x => !agOffOf(p).includes(x.name))).length + ' on', '', false)}
@@ -227,7 +227,7 @@ async function availFill() {
 }
 async function availAdd(path) { const p = await call('add_project', {path}); SCAN = null; await refresh(); mp = p.id; openSettings('projects'); askProject(P(p.id)); }
 async function removeProject() {
-  if (!await sure(`Remove ${P(mp).name} from Clauracle? The folder stays on disk.`, 'Remove', 'Cancel', undefined, true)) return;
+  if (!await sure(`Remove ${P(mp).name} from Pubbi? The folder stays on disk.`, 'Remove', 'Cancel', undefined, true)) return;
   await call('remove_project', {pid: mp}); closeDlg();
   if (mp === cur) goHome();
   mp = null; refresh();

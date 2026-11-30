@@ -1,10 +1,10 @@
-// ---- update check: Clauracle's latest GitHub release vs this build; a toast offers it ----
+// ---- update check: Pubbi's latest GitHub release vs this build; a toast offers it ----
 async function checkUpdate(asked) { // asked = Settings › Check now: says so when there's nothing, ignores Later
   let u; try { u = await call('update_check'); } catch (e) { return asked && toast(`Update check failed: ${e}`, 'err'); }
-  if (!u.newer) return asked && toast(`Clauracle ${u.current} is the latest`, 'ok');
+  if (!u.newer) return asked && toast(`Pubbi ${u.current} is the latest`, 'ok');
   if (!asked && sessionStorage.skipUpdate === u.latest) return;
   const t = Object.assign(document.createElement('div'), {className: 'toast glass', popover: 'manual'});
-  t.innerHTML = `<div class="row"><svg class="i ok"><use href="#i-sparkle"/></svg><b class="grow">Clauracle ${esc(u.latest)} is available</b></div>
+  t.innerHTML = `<div class="row"><svg class="i ok"><use href="#i-sparkle"/></svg><b class="grow">Pubbi ${esc(u.latest)} is available</b></div>
     <span class="dim">You have ${esc(u.current)}. ${/Windows/.test(navigator.userAgent) ? 'Update downloads the installer and restarts; sessions and unsent input come back.' : 'Opens the release page.'}</span>
     <div class="row" style="justify-content:flex-end"><button class="btn ghost sm" data-k="notes">What's new</button><button class="btn ghost sm" data-k="later">Later</button><button class="btn primary sm" data-k="go">Update</button></div>`;
   document.body.append(t); t.showPopover();
@@ -49,7 +49,7 @@ function drawChrome() {
   $('contBtn').disabled = !!triaging[cur] || !!contQ[cur]; $('contBtn').textContent = triaging[cur] ? 'Wait…' : contQ[cur] ? 'Queued' : busy[cur] ? 'Queue' : 'Continue';
   $('contBtn').title = busy[cur] ? 'Runs once the current turn ends' : '';
   // questions never block a Continue: they open in the fresh session (qsOpen), the bar keeps showing the next task
-  const dis = busy[cur] ? ' disabled title="Clauracle is working: wait for this turn to end"' : ''; // #117 presets faded while a turn runs
+  const dis = busy[cur] ? ' disabled title="Pubbi is working: wait for this turn to end"' : ''; // #117 presets faded while a turn runs
   $('readytext').innerHTML = next.length ? `<input type="checkbox" disabled style="vertical-align:-2px;margin:0 6px 0 0;opacity:.55">Next: <b>${esc(next[0])}</b>${next.length > 1 ? ` <span class="pill dim">+${next.length - 1}</span>` : ''}`
     : `What next? ${(([l, ic, js]) => `<button class="btn primary"${dis} onclick="${js}" title="${l}" aria-label="${l}">${icon(ic)}<span class="vl">${l}</span></button>`)(nextStep(p))}${NEXT_IDEAS.map(([l, ic], i) => `<button class="btn sm"${dis} onclick="askNext(${i})" title="${l}" aria-label="${l}">${icon(ic)}<span class="vl">${l}</span></button>`).join('')}`;
   readyFit();
@@ -135,7 +135,7 @@ function workTick() {
   if (!on && workT) { clearInterval(workT); workT = null; }
   if (on) draw(); else { $('log').querySelectorAll('.tl > div.run, .tav.on').forEach(x => x.classList.remove('run', 'on')); $('skel').classList.remove('hd'); $('log').querySelectorAll('.crow.stick').forEach(x => x.classList.remove('stick')); $('stickav')?.remove(); jumpTxt(); }
 }
-// #189 live turn's Clauracle head after the last user msg (chat view, busy) → skeleton drops its own avatar
+// #189 live turn's Pubbi head after the last user msg (chat view, busy) → skeleton drops its own avatar
 function turnHead() {
   const c = $('log').firstElementChild; if (!busy[cur] || view !== 'chat' || !c || c.id === 'skel') return null;
   const r = [...c.querySelectorAll(':scope > .crow.user, :scope > .crow.claude')], u = r.findLastIndex(x => x.classList.contains('user'));

@@ -15,26 +15,26 @@ const SERVICES = {
   clerk: {name: 'Clerk', note: 'Hosted sign-in', keys: ['CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY'], links: [['Dashboard', 'https://dashboard.clerk.com/']]},
   supabase: {name: 'Supabase', note: 'Database, auth, storage', keys: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'],
     steps: ['Project|Make a project (pick the one to use by filling **SUPABASE_URL** if you have several)', devStep('supabase', 'SUPABASE_ACCESS_TOKEN', 'Supabase', 'access token'),
-      autoStep('supabase', 'Clauracle reads the URL and keys with that token', 'Fill URL & keys', 'SUPABASE_SERVICE_ROLE_KEY', 'supabase')],
+      autoStep('supabase', 'Pubbi reads the URL and keys with that token', 'Fill URL & keys', 'SUPABASE_SERVICE_ROLE_KEY', 'supabase')],
     links: [['Projects', 'https://supabase.com/dashboard/projects'], ['Access tokens', 'https://supabase.com/dashboard/account/tokens']]},
   firebase: {name: 'Firebase', note: 'Auth, Firestore, hosting', keys: ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID'],
-    steps: ['Google project|Pick the Google account and Cloud project under the **Google** service', autoStep('firebase', 'Clauracle adds Firebase and a web app to that project and fills its config', 'Fill config', 'FIREBASE_APP_ID', 'firebase')],
+    steps: ['Google project|Pick the Google account and Cloud project under the **Google** service', autoStep('firebase', 'Pubbi adds Firebase and a web app to that project and fills its config', 'Fill config', 'FIREBASE_APP_ID', 'firebase')],
     links: [['Console', 'https://console.firebase.google.com/']]},
   stripe: {name: 'Stripe', note: 'Payments', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
     steps: [devStep('stripe', 'STRIPE_SECRET_KEY', 'Stripe', 'API key pair'),
-      autoStep('stripe', 'Clauracle adds a webhook endpoint at **your website address**/api/stripe/webhook and fills its signing secret', 'Make webhook', 'STRIPE_WEBHOOK_SECRET', 'stripe')], links: [['API keys', 'https://dashboard.stripe.com/apikeys'], ['Webhooks', 'https://dashboard.stripe.com/webhooks']]},
+      autoStep('stripe', 'Pubbi adds a webhook endpoint at **your website address**/api/stripe/webhook and fills its signing secret', 'Make webhook', 'STRIPE_WEBHOOK_SECRET', 'stripe')], links: [['API keys', 'https://dashboard.stripe.com/apikeys'], ['Webhooks', 'https://dashboard.stripe.com/webhooks']]},
   resend: {name: 'Resend', note: 'Email', keys: ['RESEND_API_KEY'], steps: ['Domain|Verify your domain', 'API key|Make an API key'], links: [['Domains', 'https://resend.com/domains'], ['API keys', 'https://resend.com/api-keys']]},
   sentry: {name: 'Sentry', note: 'Error tracking', keys: ['SENTRY_DSN'], links: [['Projects', 'https://sentry.io/organizations/']]},
   vercel: {name: 'Vercel', note: 'Hosting', keys: ['VERCEL_TOKEN'], links: [['Tokens', 'https://vercel.com/account/tokens'], ['Dashboard', 'https://vercel.com/dashboard']]},
   // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold)
   // Mac signing is no service: the project's Apple Developer card is the whole setup (appleOf, release checklist sign row)
   appstore: {name: 'App Store Connect', note: 'iOS / macOS releases', keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'],
-    steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Clauracle reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple', 'appstore')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
+    steps: [{n: 'Apple Developer account', k: 'ASC_KEY_ID', t: 'Pick the Apple Developer account: its App Store Connect API key is saved there once (Pubbi reads the downloaded **AuthKey_….p8** from **Downloads**)', a: () => devSel('apple', 'appstore')}, 'App ID|Identifiers › + › App IDs › App: Explicit, paste the Bundle ID below, tick the capabilities the app uses', 'Certificates|Certificates › + › Apple Distribution (iOS) or Mac App Distribution + Mac Installer Distribution (macOS)',
       'Profile|Profiles › + › App Store Connect: pick the App ID and certificate, download the profile', 'App record|Make the app record with the same Bundle ID'],
     links: [['Register App ID', 'https://developer.apple.com/account/resources/identifiers/add/bundleId'], ['Certificates', 'https://developer.apple.com/account/resources/certificates/add'], ['Profiles', 'https://developer.apple.com/account/resources/profiles/add'],
       ['Apps', 'https://appstoreconnect.apple.com/apps'], ['API keys', 'https://appstoreconnect.apple.com/access/integrations/api']]},
   play: {name: 'Google Play', note: 'Android releases', keys: ['PLAY_SERVICE_ACCOUNT_JSON'],
-    steps: ['App|Make the app', {n: 'Google Play account', k: 'PLAY_SERVICE_ACCOUNT_JSON', t: 'Pick the Google Play account. Its service account is made once in that account (Clauracle runs gcloud and saves the JSON key), then every project reuses it', a: () => devSel('play', 'play')},
+    steps: ['App|Make the app', {n: 'Google Play account', k: 'PLAY_SERVICE_ACCOUNT_JSON', t: 'Pick the Google Play account. Its service account is made once in that account (Pubbi runs gcloud and saves the JSON key), then every project reuses it', a: () => devSel('play', 'play')},
       'Invite the service account|Play Console › **Users and permissions** › **Invite new users**: paste the service account email (copied when it was made), give it release rights'],
     links: [['Play Console', 'https://play.google.com/console']]},
   // #40: keys/steps/links follow the picked host (HOSTS) → getters; host/domain/pages live in p.site (siteHtml)
@@ -42,7 +42,7 @@ const SERVICES = {
     get keys() { return HOSTS[siteOf().host]?.keys || []; },
     get steps() { return HOSTS[siteOf().host]?.steps; }, // DNS is its own service below
     get links() { return HOSTS[siteOf().host]?.links; }},
-  // #602 DNS works alone or with any host: Cloudflare (Clauracle adds the record, target from the host or typed) or by hand (the exact record shown)
+  // #602 DNS works alone or with any host: Cloudflare (Pubbi adds the record, target from the host or typed) or by hand (the exact record shown)
   dns: {name: 'DNS', note: 'Points your address at the website',
     get keys() { return ['cloudflare', 'directadmin'].includes(siteOf().dns) ? DEVK[siteOf().dns].keys : []; },
     get steps() { return dnsSteps(); },
@@ -52,9 +52,9 @@ const SERVICES = {
 };
 // #40 website hosts: fields (.env keys) + easiest setup path per kind. ponytail: static list, add one = an entry
 // server logins (host, user, deploy key) are saved accounts (DEVK ssh); keyInstall = password once → authorized_keys
-const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent('[{"key":"zone_dns","type":"edit"},{"key":"zone","type":"read"}]') + '&accountId=*&zoneId=all&name=Clauracle%20DNS';
+const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent('[{"key":"zone_dns","type":"edit"},{"key":"zone","type":"read"}]') + '&accountId=*&zoneId=all&name=Pubbi%20DNS';
 const SSHK = ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_PATH'], A_REC = 'an **A** record to the server\'s IP (shown in the panel)';
-const SSHPICK = what => ({n: 'SSH login', k: 'SITE_SSH_PRIVATE_KEY', t: `Pick the server login (host, user = ${what}, deploy key). It is saved once in Settings › Accounts, where Clauracle makes the key`, a: () => devSel('ssh')});
+const SSHPICK = what => ({n: 'SSH login', k: 'SITE_SSH_PRIVATE_KEY', t: `Pick the server login (host, user = ${what}, deploy key). It is saved once in Settings › Accounts, where Pubbi makes the key`, a: () => devSel('ssh')});
 const SSHPUB = (n, t) => ({n, t, a: () => `<button class="btn sm" onclick="devPub()">${icon('copy')}Copy public key</button>`});
 const SSHPATH = {n: 'Site folder', k: 'SITE_PATH', t: 'Fill **SITE_PATH**: the folder on the server the site is served from', a: () => `<button class="btn sm" onclick="fillKeys('website', ['SITE_PATH'])">${icon('key')}Fill in</button>`};
 async function devPub() { // public key of the project's server login, for the hosting panel
@@ -83,22 +83,22 @@ const HOSTS = {
     keys: ['DA_URL', 'DA_USER', 'DA_KEY', 'SITE_PATH'], dns: 'an **A** record to the server\'s IP (the host in the DirectAdmin address)', links: [],
     steps: [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'In DirectAdmin: **Login Keys** › **Create key**, allowing at least **CMD_API_SHOW_DOMAINS**, **CMD_API_SUBDOMAINS**, **CMD_API_SSL** and **CMD_API_FILE_MANAGER** (**CMD_API_DOMAIN** too for a new domain). Then add it here once: every project can reuse it',
         a: () => devSel('directadmin')},
-      autoStep('dasub', 'Clauracle makes the subdomain on the server and fills **SITE_PATH** (skipped when it exists)', 'Make subdomain', 'SITE_PATH'),
-      autoStep('dassl', 'Clauracle turns on **HTTPS** (Let\'s Encrypt) once the address answers in DNS: until the DNS service has pointed it here it says so. A new name can take a few minutes', 'Turn on HTTPS')]},
+      autoStep('dasub', 'Pubbi makes the subdomain on the server and fills **SITE_PATH** (skipped when it exists)', 'Make subdomain', 'SITE_PATH'),
+      autoStep('dassl', 'Pubbi turns on **HTTPS** (Let\'s Encrypt) once the address answers in DNS: until the DNS service has pointed it here it says so. A new name can take a few minutes', 'Turn on HTTPS')]},
   plesk: {name: 'Plesk', how: 'SSH (rsync/scp) into the subdomain\'s folder', keys: SSHK, dns: A_REC, links: [],
     steps: ['Subdomain|**Websites & Domains** › **Add Subdomain**; its document root is **SITE_PATH**', 'SSH access|**Web Hosting Access**: set SSH access to /bin/bash', SSHPICK('the subscription system user'), SSHPUB('Add the key', '**SSH Keys** › **Add**: paste the public key'), SSHPATH]},
   ssh: {name: 'SSH / SFTP server (VPS)', how: 'rsync over SSH into SITE_PATH (served by the web server there)', keys: SSHK, dns: A_REC, links: [],
     steps: ['Web root|Make a web root for the subdomain on the server (like /var/www/app) and a server block / vhost for it with HTTPS (Caddy does it by itself)', SSHPICK('your login on it'),
-      {n: 'Install the key', t: 'Clauracle installs the key with your server password (asked once, not saved)', h: 'keyinst', a: () => `<button class="btn sm primary" onclick="keyInstall()">${icon('key')}Install key</button>`}, SSHPATH]},
+      {n: 'Install the key', t: 'Pubbi installs the key with your server password (asked once, not saved)', h: 'keyinst', a: () => `<button class="btn sm primary" onclick="keyInstall()">${icon('key')}Install key</button>`}, SSHPATH]},
   cfpages: {name: 'Cloudflare Pages', how: 'wrangler pages deploy', keys: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'], dns: 'add it under the Pages project › **Custom domains** (Cloudflare makes the CNAME)',
-    steps: ['API token|**My Profile** › **API Tokens** › **Create Token** with **Cloudflare Pages: Edit**', fillStep('CLOUDFLARE_API_TOKEN'), autoStep('cfpages', 'Clauracle reads your **Account ID** with that token', 'Get Account ID', 'CLOUDFLARE_ACCOUNT_ID')],
+    steps: ['API token|**My Profile** › **API Tokens** › **Create Token** with **Cloudflare Pages: Edit**', fillStep('CLOUDFLARE_API_TOKEN'), autoStep('cfpages', 'Pubbi reads your **Account ID** with that token', 'Get Account ID', 'CLOUDFLARE_ACCOUNT_ID')],
     links: [['API tokens', 'https://dash.cloudflare.com/profile/api-tokens']]},
   netlify: {name: 'Netlify', how: 'netlify deploy --prod', keys: ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID'], dns: 'a **CNAME** to <site>.netlify.app (Domain management shows it)',
-    steps: ['Access token|**User settings** › **Applications** › **New access token**', fillStep('NETLIFY_AUTH_TOKEN'), autoStep('netlify', 'Clauracle makes the site and fills its **Site ID**', 'Make site', 'NETLIFY_SITE_ID')],
+    steps: ['Access token|**User settings** › **Applications** › **New access token**', fillStep('NETLIFY_AUTH_TOKEN'), autoStep('netlify', 'Pubbi makes the site and fills its **Site ID**', 'Make site', 'NETLIFY_SITE_ID')],
     links: [['Sites', 'https://app.netlify.com/'], ['Tokens', 'https://app.netlify.com/user/applications#personal-access-tokens']]},
   vercel: {name: 'Vercel', how: 'vercel deploy --prod', keys: ['VERCEL_TOKEN'], dns: 'a **CNAME** to cname.vercel-dns.com (Project › Domains)',
     steps: [devStep('vercel', 'VERCEL_TOKEN', 'Vercel', 'token')], links: [['Tokens', 'https://vercel.com/account/tokens']]},
-  ghpages: {name: 'GitHub Pages', how: 'a GitHub Actions Pages workflow (Clauracle sets the address in the Pages settings itself)', keys: [], dns: 'a **CNAME** to <owner>.github.io',
+  ghpages: {name: 'GitHub Pages', how: 'a GitHub Actions Pages workflow (Pubbi sets the address in the Pages settings itself)', keys: [], dns: 'a **CNAME** to <owner>.github.io',
     steps: [autoStep('ghpages', 'Turn on **Pages** with source **GitHub Actions** and your address on it (repo must be on GitHub)', 'Turn on Pages'), 'HTTPS|Optional: tick **Enforce HTTPS** once the domain check passes'], links: [['Pages docs', 'https://docs.github.com/pages']]},
 };
 const SITEPG = {landing: ['Landing page', '/'], privacy: ['Privacy Policy', '/privacy'], terms: ['Terms of Service', '/terms']};
@@ -123,7 +123,7 @@ function siteHtml() {
     + (h && s.domain && s.pages.length ? `<button class="btn primary block" onclick="siteMake()">${icon('sparkle')}${s.host === 'directadmin' ? 'Make the website' : 'Make &amp; deploy the website'}</button>` : '')
     + (s.host === 'directadmin' && s.domain ? `<button class="btn block" onclick="siteDeploy(this)" title="Uploads this project's site folder to the server">${icon('up')}Deploy site/</button>` : '');
 }
-// Clauracle's own upload of site/; it becomes the project's Deploy step when none is set
+// Pubbi's own upload of site/; it becomes the project's Deploy step when none is set
 async function siteDeploy(b) {
   const pid = cur; b.disabled = true; b.innerHTML = '<span class="spin"></span>Deploying…';
   try { const v = await call('site_auto', {pid, host: 'dadeploy'}); toast('Deployed ' + v, 'ok', ['Open it', () => T.opener.openUrl(siteUrl('landing', P(pid)))]);
@@ -131,7 +131,7 @@ async function siteDeploy(b) {
   catch (e) { const [t, act] = siteFix(String(e), 'dadeploy', b, 'website'); toast(t, 'err', act); }
   if (pid === cur) drawServices();
 }
-// #602 hosts whose DNS target Clauracle knows (A record to the server / the host's CNAME); others need it typed
+// #602 hosts whose DNS target Pubbi knows (A record to the server / the host's CNAME); others need it typed
 const DNS_AUTO = ['directadmin', 'vercel', 'ghpages'];
 function dnsSteps() {
   // the second address takes the same steps, named with a 2 (Rust site_second): on this repository's GitHub Pages unless a target is typed
@@ -141,15 +141,15 @@ function dnsSteps() {
   if (s.dns === 'manual') return [...all.map((x, i) => { const r = siteOk()?.to[i]?.split(' '); // the exact record, once known
     return {n: x.n ? 'Add second record' : 'Add the record', h: 'dnsman' + x.n, t: `At your DNS provider add ${x.d ? `**${x.d}**` : '**your subdomain**'} → ${r ? `${r[0] === 'A' ? 'an **A**' : 'a **CNAME**'} record to **${r[1]}**` : x.target ? `**${x.target}**` : HOSTS[x.host]?.dns || 'the address your host gives you'}. Keep it DNS only (not proxied) if the host makes its own certificate`}; }), ...pages];
   if (s.dns === 'directadmin') return [{n: 'DirectAdmin login', k: 'DA_KEY', t: 'Pick the DirectAdmin account; its Login Key must also allow **CMD_API_DNS_CONTROL**', a: () => devSel('directadmin')},
-    ...add('dadns', (d, where) => `Clauracle adds the record for ${d} on DirectAdmin (${where}), if the domain's nameservers are that server's`)];
+    ...add('dadns', (d, where) => `Pubbi adds the record for ${d} on DirectAdmin (${where}), if the domain's nameservers are that server's`)];
   if (s.dns !== 'cloudflare') return [];
   return [{n: 'Cloudflare token', k: 'CLOUDFLARE_API_TOKEN', t: 'The button opens Cloudflare with the token filled in (**DNS: Edit**, **Zone: Read**): press **Continue to summary** › **Create Token**, then add it here',
       a: () => `<button class="btn sm" data-url="${CF_TOKEN_URL}">Make token</button>` + devSel('cloudflare')},
-    ...add('cfdns', (d, where) => `Clauracle adds the record for ${d} on Cloudflare (${where}; DNS only, so the host can get its certificate)`)];
+    ...add('cfdns', (d, where) => `Pubbi adds the record for ${d} on Cloudflare (${where}; DNS only, so the host can get its certificate)`)];
 }
 function dnsHtml() {
   const s = siteOf(), f = (k, n, ph) => field(n, `<input class="mono" placeholder="${ph}" value="${esc(s[k] || '')}" onchange="siteSet({${k}:this.value.trim()})">`);
-  return field('DNS', `<select onchange="siteSet({dns:this.value})">${options({'': 'Pick how the name is pointed…', cloudflare: 'Cloudflare: Clauracle adds the record', directadmin: 'DirectAdmin: Clauracle adds the record', manual: 'I do it myself: show me the record'}, s.dns || '')}</select>`)
+  return field('DNS', `<select onchange="siteSet({dns:this.value})">${options({'': 'Pick how the name is pointed…', cloudflare: 'Cloudflare: Pubbi adds the record', directadmin: 'DirectAdmin: Pubbi adds the record', manual: 'I do it myself: show me the record'}, s.dns || '')}</select>`)
     + (s.dns && (s.target || !DNS_AUTO.includes(s.host) || s.host === 'ghpages' && !P().owner) ? f('target', 'Points to', 'IP address or host name') : '')
     + (s.dns && s.domain ? f('domain2', 'Second address (optional)', 'app.example.com') : '')
     + (s.dns && s.domain2 ? f('target2', 'Second one points to', s.host === 'ghpages' ? 'IP address or host name' : 'this repository\'s GitHub Pages') : '')
@@ -161,11 +161,11 @@ function sitePrompt() {
   return `Make the project website as a small static site in site/ (plain HTML/CSS, unless the project already has a web setup): ${pg}, served at https://${s.domain}. `
     + `Read the README and code first; plain voice of this app, no template filler. Privacy policy and terms must match what the app really collects and does `
     + `(what's required by Google Play / App Store); ask me via the ask tool for the owner name, contact email and country if you can't find them. `
-    + (s.host === 'directadmin' ? 'Clauracle uploads site/ itself (Deploy site/ under the Website service), so write no deploy script and do not deploy. Only if the pages can\'t live in site/: d' : 'D')
+    + (s.host === 'directadmin' ? 'Pubbi uploads site/ itself (Deploy site/ under the Website service), so write no deploy script and do not deploy. Only if the pages can\'t live in site/: d' : 'D')
     + `eploy to ${h.name} via ${h.how}${h.keys.length ? `, with a deploy script that reads ${h.keys.join(', ')} from .env at run time (never print or commit them)` : ''}. `
     + (s.host === 'directadmin' ? '' : `Tell me the deploy command so I can set it as the project's Deploy step.`);
 }
-async function siteMake() { const text = sitePrompt(); if (await sure(`Ask Clauracle?\n\n${text}\n${estTok()}`)) sendNow(cur, {text, atts: []}); }
+async function siteMake() { const text = sitePrompt(); if (await sure(`Ask Pubbi?\n\n${text}\n${estTok()}`)) sendNow(cur, {text, atts: []}); }
 // the project's Apple Developer account card (Mac signing needs nothing else)
 const appleOf = (p = P()) => (S.devs || []).find(d => d.kind === 'apple' && (p?.devs || []).includes(d.id));
 // signed = the Apple card, or signing keys already in .env / on GitHub (set up before the card existed)
@@ -365,7 +365,7 @@ async function macSecrets() {
 function fillKeys(id, only) {
   const x = SERVICES[id], miss = (only || x.keys).filter(k => !envKeys.have.has(k)), files = envKeys.files.map(f => f.file);
   if (!miss.length) return toast('Already set');
-  dlgTop(`<h2>${esc(x.name)} keys${infoI("Saved in the project's .env file, hidden from Clauracle. Leave a field empty to skip it.")}</h2>
+  dlgTop(`<h2>${esc(x.name)} keys${infoI("Saved in the project's .env file, hidden from Pubbi. Leave a field empty to skip it.")}</h2>
     <div class="sc" style="border:0;padding:0;background:none">${miss.map(k => field(`<span class="mono">${k}</span>`, /KEY$|JSON/.test(k) && /PRIVATE|JSON/.test(k)
       ? `<textarea data-k="${k}" rows="3" class="mono"></textarea>` : `<input data-k="${k}" class="mono">`)).join('')}
     ${field('File', `<select id="fkFile">${options(Object.fromEntries((files.length ? files : ['.env']).map(f => [f, f])), files[0] || '.env')}</select>`)}</div>
@@ -429,7 +429,7 @@ const drawEnv = () => drawServices();
 const secretsFold = files => fold('svc-secrets', 'Secrets' + infoI('.env files. Values stay hidden until you show them.'), envHtml(files), 0,
   `<span class="pill dim">${files.length} file${files.length === 1 ? '' : 's'}</span>`);
 function envHtml(files) {
-  return (P().hide_env ? '<p class="hint">Clauracle can\'t read these files.</p>' : '')
+  return (P().hide_env ? '<p class="hint">Pubbi can\'t read these files.</p>' : '')
     + files.map(f => `<div class="envfile"><div class="row"><b class="grow mono">${esc(f.file)}</b>
       ${f.ignored === false ? `<span class="pill err">not git-ignored</span><button class="btn sm ghost" onclick="call('env_ignore', {pid:cur, file:'${esc(f.file)}'}).then(drawEnv)">Ignore it</button>` : f.ignored ? '<small class="ok">git-ignored</small>' : ''}</div>
       ${f.keys.map(([k, v]) => { const id = f.file + ':' + k; return `<div class="kv"><span class="k sel">${esc(k)}</span>

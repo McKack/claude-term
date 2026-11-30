@@ -1,6 +1,6 @@
 # Credits
 
-Clauracle is made by Kim ([McKack](https://github.com/McKack)), licensed under GPL-3.0 (`LICENSE.md`).
+Pubbi is made by Kim ([McKack](https://github.com/McKack)), licensed under GPL-3.0 (`LICENSE.md`).
 
 ## Shipped with the app
 
@@ -19,7 +19,7 @@ Clauracle is made by Kim ([McKack](https://github.com/McKack)), licensed under G
 - [Fredoka](https://github.com/hafontia-zz/Fredoka) font by Milena Brandão, latin subset (`ui/fredoka-600.woff2`): SIL Open Font License 1.1
 - Icons drawn in the style of [Lucide](https://lucide.dev): ISC
 
-The app icon (`assets/`) is Clauracle's own.
+The app icon (`assets/`) is Pubbi's own.
 
 ## Used, not shipped
 

@@ -32,7 +32,7 @@ pub fn mcp_seen(cfg: &mut Config, init: &serde_json::Value) -> bool {
     added
 }
 
-/// MCP servers (mcp_items) and skills (yours, installed plugins', Clauracle's own).
+/// MCP servers (mcp_items) and skills (yours, installed plugins', Pubbi's own).
 pub fn catalog(plugin_dir: &Path, paths: &[String], old: &[Item]) -> Vec<Item> {
     let mut items = mcp_items(paths, old);
     let h = dirs::home_dir().unwrap_or_default();
@@ -46,7 +46,7 @@ pub fn catalog(plugin_dir: &Path, paths: &[String], old: &[Item]) -> Vec<Item> {
         }
     }
     // plugins + inline mods as items of their own: one only loads (hooks, MCP, agents, skills) when it or one of its
-    // skills is picked. ponytail@ponytail never: Clauracle bundles its own (else Ponytail is injected twice).
+    // skills is picked. ponytail@ponytail never: Pubbi bundles its own (else Ponytail is injected twice).
     let mut plugins: Vec<String> = std::fs::read_to_string(h.join(".claude/plugins/installed_plugins.json")).ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| v["plugins"].as_object().map(|o| o.keys().cloned().collect())).unwrap_or_default();
@@ -72,11 +72,11 @@ pub fn catalog(plugin_dir: &Path, paths: &[String], old: &[Item]) -> Vec<Item> {
 }
 
 /// Disabled MCP servers become deny rules; skills an allowlist for `initialize` (None = all of them).
-/// A project with `on` gets only what it picked (Clauracle's own skills always); a legacy one (`on` None)
+/// A project with `on` gets only what it picked (Pubbi's own skills always); a legacy one (`on` None)
 /// everything but its `off`. The global `off` switches things off for every project.
 pub(crate) const PONYTAIL_PLUGIN: &str = "ponytail@ponytail";
 
-/// Picked for this project? (global `off` wins; Clauracle's own skills always on; legacy `on` None = all but `off`)
+/// Picked for this project? (global `off` wins; Pubbi's own skills always on; legacy `on` None = all but `off`)
 pub(crate) fn is_on(cfg: &Config, p: &Project, id: &str) -> bool {
     let has = |l: &[String], id: &str| l.iter().any(|x| x == id);
     !has(&cfg.off, id) && (id.starts_with("skill:clauracle:") || (id == "skill:unslop-anything" && !p.unslop.is_empty()) || match &p.on {
@@ -99,7 +99,7 @@ pub fn cli_settings(cfg: &Config, p: &Project) -> serde_json::Value {
         let on = is_on(cfg, p, &i.id) || cfg.catalog.iter().any(|s| s.id.starts_with(&skill_pre) && is_on(cfg, p, &s.id));
         if !on { plugins.insert(key.into(), false.into()); }
     }
-    // the project's allow list reaches the CLI too: its auto-mode classifier blocks before Clauracle is ever asked.
+    // the project's allow list reaches the CLI too: its auto-mode classifier blocks before Pubbi is ever asked.
     // 24 h rules ("rule@unix secs") go in without the expiry; the reconnect after it lapses drops them
     let now = super::now() as u64;
     let allow: Vec<&str> = p.allow.iter().filter_map(|r| match r.rsplit_once('@') {

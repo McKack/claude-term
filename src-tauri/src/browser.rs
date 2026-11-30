@@ -1,6 +1,6 @@
 //! The Browser tab: one child webview per project (own profile: cookies, logins, history), and the `browser` tool that
 //! lets the AI open, read, click, type and look at pages in it. Windows drives it with WebView2's own DevTools call, so no
-//! debugging port is open (a port would hand Clauracle's own window to any program on this computer).
+//! debugging port is open (a port would hand Pubbi's own window to any program on this computer).
 use crate::claude::{self, emit, State};
 use crate::*;
 use serde_json::{json, Value};
@@ -14,7 +14,7 @@ static SHOWN: Mutex<Option<String>> = Mutex::new(None);
 static PARKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// One call at a time: a resize while the first call still creates the view must not create a second one.
 static ONE: Mutex<()> = Mutex::new(());
-/// project → sites the user let the AI use there (until Clauracle restarts).
+/// project → sites the user let the AI use there (until Pubbi restarts).
 static SITES: Mutex<Option<HashMap<String, HashSet<String>>>> = Mutex::new(None);
 const OFF: f64 = -20000.0;
 

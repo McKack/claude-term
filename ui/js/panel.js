@@ -304,8 +304,8 @@ const RELB = {};
 // #120: busy at once (event confirms) → spinner + bar; no 2nd click → 2nd cargo blocked on the build-dir lock
 const buildNow = () => { const b = builds[cur] ||= {out: ''}; b.from = b.out.length; b.t0 = Date.now() / 1e3; b.busy = true; b.manual = true; drawRight(); tabDots(); call('run_step', {pid: cur, step: 'build'}).catch(() => { builds[cur].busy = false; drawRight(); tabDots(); }); };
 /* /build (or "build and run a new local copy"): THIS machine's build in plain code (no WSL / Network Mac passes), then run it;
-   Clauracle's own repo restarts into it. Never filed, never queued behind tasks. /build all = every target, /build <os> (#262) = that target only (Rust build:<os>); neither runs. */
-const BUILD_RE = /^\s*(please\s+|can you\s+|now\s+)*((do|make) (me )?a\s+)?(new\s+)?(local\s+)?(re)?build(\s+(it|clauracle|a new (local )?copy))?,?\s+(and|\+|&|then)\s+(run|restart|launch|start)(\s+(it|into it|the new (one|build|copy)|a new (local )?copy( of (it|yourself|clauracle))?))?[.!]*\s*$/i;
+   Pubbi's own repo restarts into it. Never filed, never queued behind tasks. /build all = every target, /build <os> (#262) = that target only (Rust build:<os>); neither runs. */
+const BUILD_RE = /^\s*(please\s+|can you\s+|now\s+)*((do|make) (me )?a\s+)?(new\s+)?(local\s+)?(re)?build(\s+(it|pubbi|clauracle|a new (local )?copy))?,?\s+(and|\+|&|then)\s+(run|restart|launch|start)(\s+(it|into it|the new (one|build|copy)|a new (local )?copy( of (it|yourself|clauracle))?))?[.!]*\s*$/i;
 async function buildLocal(pid, tg = '') { // tg: '' = this OS + run | 'all' | windows|linux|macos|ios|android
   if (tg === HOST) tg = ''; const all = tg === 'all', nm = TGT.flatMap(g => g[2]).find(x => x[0] === tg)?.[2];
   const b = builds[pid] ||= {out: ''}; b.from = b.out.length; b.t0 = Date.now() / 1e3; b.busy = true; b.manual = true; if (pid === cur) drawRight(); tabDots();
@@ -473,7 +473,7 @@ function thenMenu(el, w) { // w: 'm' = Settings project (mp), else the open proj
   menuAt(el, [{label: 'Do nothing', hint: 'after each task', check: !b, run: () => put('', '')}, '-', {title: '1 | Build'}, ...[['build', 'Build', 'every task'], ['smart', 'Smart build', 'after a bug fix or many changes']].map(([k, l, h]) => ({label: l, hint: h, check: b === k, run: () => put(b === k ? '' : k, t)})),
     {and: 'and'}, ...Object.entries(THEN).map(([k, l]) => ({label: l, check: t === k, run: () => put(b || 'build', t === k ? '' : k)}))]);
 }
-const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Clauracle finishes a task' + (p.path && /claude-term|clauracle/i.test(p.path) ? '. Clauracle itself: a good build restarts into it' : ''))}${thenBtn(p).replace('"selbtn"', '"selbtn qw"')}`; // #192 under the NEXT list, styled as its label
+const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Pubbi finishes a task' + (p.path && /claude-term|clauracle/i.test(p.path) ? '. Pubbi itself: a good build restarts into it' : ''))}${thenBtn(p).replace('"selbtn"', '"selbtn qw"')}`; // #192 under the NEXT list, styled as its label
 async function drawRight(force) {
   if ($('right').hidden || !cur) return;
   document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); // #421 collapsed → no active icon
@@ -529,7 +529,7 @@ function drawGh(g, busy) {
   if (qDragging) return; // #193 a rebuild mid-drag orphans Sortable's row/clone
   $('rhead').lastChild?.classList.toggle('upd', !!busy); // the tab menu (Refresh) pulses while fetching
   const box = $('rbody'), p = P(), item = (x, kind) => `<div class="item"><a data-url="${esc(x.url)}" data-tip="${esc('#' + x.number + ' ' + x.title)}">#${x.number} ${esc(x.title)}</a>
-    <div class="row dim" style="font-size:var(--fs-sm)"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Clauracle</button></div></div>`;
+    <div class="row dim" style="font-size:var(--fs-sm)"><span class="grow">@${esc(x.author?.login)}</span><button class="btn ghost sm" onclick='draft(${JSON.stringify(kind)}, ${esc(JSON.stringify(x))})'>Ask Pubbi</button></div></div>`;
   const list = (xs, kind) => xs?.length ? `<div class="list">${xs.map(x => item(x, kind)).join('')}</div>` : empty('None open');
   if (tab === 'gh') { box.innerHTML = taskHead(g) + '<div id="atp"></div>' + `<div id="tasksBox">${tasksHtml()}</div>`; return drawAtp(); } // Plan (issue queue / TASKS.md, drag order, Suggestions, Cleanup): drawAtp fills #atp
   box.innerHTML = sec(g.remote ? 'Repository' : 'Folder', g.repo ? `<div class="row"><a class="grow" data-url="${esc(g.repo.url)}" style="color:var(--accent);cursor:pointer">${esc(g.repo.nameWithOwner)}</a><span class="pill dim">@${esc(p.gh)}</span></div>`
@@ -572,7 +572,7 @@ function changesSec(s) {
     f.length || (s.ahead ? `${s.ahead}↑` : 0));
 }
 const mb = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' kB';
-// version in a file name (Clauracle_0.1.0_x64-setup.exe → 0.1.0); pre-release kept (0.2.0-beta.1) ∵ else a beta never matches its files
+// version in a file name (Pubbi_0.1.0_x64-setup.exe → 0.1.0); pre-release kept (0.2.0-beta.1) ∵ else a beta never matches its files
 /* #119 semver: vcmp(a,b) <0|0|>0 on x.y.z (prerelease < release); vnext = patch after max(a,b) ∴ never ≤ latest tag */
 const vcmp = (a, b) => { const p = s => (s || '').replace(/^v/, '').split('-'), [x, xp] = p(a), [y, yp] = p(b), n = s => s.split('.').map(Number);
   for (let i = 0, A = n(x), B = n(y); i < 3; i++) if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) - (B[i] || 0);

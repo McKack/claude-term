@@ -1,11 +1,11 @@
 [package]
-name = "clauracle"
+name = "pubbi"
 version = "0.1.9"
 edition = "2021"
 license = "GPL-3.0-only"
 
 [lib]
-name = "clauracle_lib"
+name = "pubbi_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

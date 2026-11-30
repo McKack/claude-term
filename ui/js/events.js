@@ -13,7 +13,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
     else if (d.result_of && d.result_of === doing[d.pid]?.id) setDoing(d.pid, 'Thinking');
     if (reading[d.pid] && /^(claude|tool|err)$/.test(d.kind)) readNote(d.pid, false); // notes/system lines of the reconnect ≠ the reply
     addEntry(d.pid, {kind: d.kind, text: d.text, detail: d.detail, id: d.id, parent: d.parent, result_of: d.result_of, cmd: d.cmd && LASTCMD[d.pid] || undefined}); if (d.result_of && d.pid === cur) drawAtp();
-    // Claude Code's auto-mode check blocked a call without asking Clauracle: offer the allow rule right here
+    // Claude Code's auto-mode check blocked a call without asking Pubbi: offer the allow rule right here
     if (d.kind === 'err' && /denied by the Claude Code auto mode classifier/i.test(d.text || '')) { const t = (logs[d.pid] || []).find(x => x.id === d.result_of);
       if (t?.detail) addEntry(d.pid, {kind: 'ask', denied: true, pid: d.pid, id: 'den-' + d.result_of, tool: t.text.replace(/^↳ /, '').split(/\s/)[0], input: t.detail}); } },
   manager: () => { mgrLog(d.pid, d.doing); if (d.doing) MGR[d.pid] = d.doing; else delete MGR[d.pid]; if (d.pid === cur) drawAtp(); }, // #572 The Manager is classifying a message
@@ -24,7 +24,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   weburl: () => { if (d.url === 'about:blank') return; webUrl[d.pid] = webNav[d.pid] = d.url; const u = $('wurl'); if (d.pid === cur && u && document.activeElement !== u) u.value = d.url; }, // in-app browser navigated
   webai: () => { webUrl[d.pid] = webNav[d.pid] = d.url; if (d.pid !== cur) WEBSHOW[d.pid] = 1; else if (RC() || tab !== 'web') barR('web'); else drawWeb(); }, // the AI opened a page: show it
   webkey: () => { toast(`${d.name} saved in .env`, 'ok', null, true, null, d.pid); if (d.pid === cur) drawServices(); },
-  webyours: () => { if (d.pid === cur) BOTYOURS = Date.now() + 60000; if (d.pid === cur && (RC() || tab !== 'web')) barR('web'); toast(`Your step: ${d.label}${d.take ? ' on the page in the Browser tab. Clauracle saves it, the AI never sees it.' : '. It is highlighted in the Browser tab.'}`, 'info', null, true, null, d.pid); },
+  webyours: () => { if (d.pid === cur) BOTYOURS = Date.now() + 60000; if (d.pid === cur && (RC() || tab !== 'web')) barR('web'); toast(`Your step: ${d.label}${d.take ? ' on the page in the Browser tab. Pubbi saves it, the AI never sees it.' : '. It is highlighted in the Browser tab.'}`, 'info', null, true, null, d.pid); },
   delta: () => { if (hand[d.pid] === true) return; live[d.pid] = (live[d.pid] || '') + d.text;
     if (d.pid === cur) { const el = $('live'), stick = atEnd(); if (el) el.innerHTML = md(live[d.pid]); else { const box = $('log').querySelector('.col'), n = box.appendChild(liveEl(d.pid)); hatch(box, n); } toEnd(stick); } },
   status: () => { if ('busy' in d) { if (d.busy) readAll(d.pid); if (busy[d.pid] && !d.busy) lastBusy[d.pid] = Date.now(); if (d.busy && !busy[d.pid]) { setDoing(d.pid, 'Thinking'); TURN0[d.pid] = Date.now(); if (lastBusy[d.pid]) delete WORK[d.pid]; /* #226 new turn (seen idle this run): recompute, never carry an old turn's #N */ } const flip = !busy[d.pid] !== !d.busy; busy[d.pid] = d.busy; workOf(d.pid); if (!cur) drawHome(); else if (flip && d.pid === cur) { drawAtp(); tabDots(); if (!d.busy && svcOf(P()).length) svcCheck(); if (!$('ready').hidden) drawChrome(); /* Continue ↔ Queue label */ } /* Plan row 0 Working look on/off */ }
@@ -53,7 +53,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   usage: () => { S.usage[d.account] = d.usage; if (P()) drawChrome(); },
   commands: () => { if (Array.isArray(d.agents)) { agSkillOff(d.pid, CCAGS[d.pid], d.agents); CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }
-    if (Array.isArray(d.commands)) cmds[d.pid] = [{name: 'ask', argumentHint: '<question>', description: 'Clauracle: ask a question; answered, never filed as a task'}, {name: 'build', argumentHint: '[windows|linux|macos|ios|android|all]', description: 'Clauracle: build a local copy and run it; or build one target / all'}, {name: 'janitor', description: 'Clauracle: run the Storage Janitor now (old build caches, Claude Code versions and temp files)'}, ...d.commands.map(c => typeof c === 'string' ? {name: c} : c)]; },
+    if (Array.isArray(d.commands)) cmds[d.pid] = [{name: 'ask', argumentHint: '<question>', description: 'Pubbi: ask a question; answered, never filed as a task'}, {name: 'build', argumentHint: '[windows|linux|macos|ios|android|all]', description: 'Pubbi: build a local copy and run it; or build one target / all'}, {name: 'janitor', description: 'Pubbi: run the Storage Janitor now (old build caches, Claude Code versions and temp files)'}, ...d.commands.map(c => typeof c === 'string' ? {name: c} : c)]; },
   build: () => { const b = builds[d.pid] ||= {out: ''}; if (d.line != null) b.out += d.line + '\n';
     if (d.step === 'run' && /^\$ /.test(d.line || '')) /\b(tauri|electron)\b/i.test(d.line) ? delete SRV[d.pid] : srvStart(d.pid); /* a desktop app's server is not a page of its own */
     if (d.step === 'run') srvScan(d.pid, d.line);
@@ -79,7 +79,7 @@ const notOther = o => !/^\s*other\b/i.test(o.label || ''); // #220: AI's own "Ot
 function questionCard(pid) {
   const qs = P(pid).questions, d = document.createElement('div');
   d.className = 'card qs qpin'; // qpin = the open questions card drawLog keeps at the end: new entries go above it (put)
-  d.innerHTML = `<h4>Clauracle has ${qs.length} question${qs.length > 1 ? 's' : ''}</h4><p class="dim" style="margin:0 0 4px;font-size:var(--fs)">New messages wait in the queue until these are answered.</p>` + qs.map((q, i) => {
+  d.innerHTML = `<h4>Pubbi has ${qs.length} question${qs.length > 1 ? 's' : ''}</h4><p class="dim" style="margin:0 0 4px;font-size:var(--fs)">New messages wait in the queue until these are answered.</p>` + qs.map((q, i) => {
     const type = q.multi ? 'checkbox' : 'radio', name = 'q' + i;
     return `<div class="q" data-id="${esc(q.id)}"><div><span class="num">${i + 1}</span><b>${esc(q.question.replace(/^\s*\d+[.)]\s*/, ''))}</b>${q.blocking ? ' <span class="pill">needs you</span>' : ''}</div>
       ${q.options.filter(notOther).map(o => `<label class="choice"><input type="${type}" name="${name}" value="${esc(o.label)}" ${o.recommended ? 'checked' : ''}>
@@ -94,7 +94,7 @@ function questionCard(pid) {
   d.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && qs.length === 1 && e.target.classList.contains('note')) { e.preventDefault(); confirmQs(pid, d); } };
   return d;
 }
-// #65: drawLog runs on every event while Clauracle works → reuse the card element (picks + typed notes survive);
+// #65: drawLog runs on every event while Pubbi works → reuse the card element (picks + typed notes survive);
 // new questions → fresh card, but already-shown .q blocks (same id) move over with their state
 const QC = {};
 function qsKeep(pid) {
@@ -129,7 +129,7 @@ function askCard(e) {
   if (e.done) { d.className = 'msg note'; d.innerHTML = `${icon('shield')} ${esc(e.tool)}: ${esc(e.done)}`; if (e.doneAt || e.ts) d.dataset.ts = tm(e.doneAt || e.ts); return d; }
   if (e.tool === 'AskUserQuestion') {
     d.classList.add('qs');
-    d.innerHTML = `<h4>Clauracle asks</h4>` + (i.questions || []).map((q, n) => `<div class="q"><div><span class="num">${n + 1}</span><b>${esc(q.question)}</b></div>
+    d.innerHTML = `<h4>Pubbi asks</h4>` + (i.questions || []).map((q, n) => `<div class="q"><div><span class="num">${n + 1}</span><b>${esc(q.question)}</b></div>
       ${(q.options || []).filter(notOther).map(o => `<label class="choice"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="a${n}" value="${esc(o.label)}"><span>${esc(o.label)}<small class="dim">${esc(o.description || '')}</small></span></label>`).join('')}
       <label class="choice"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="a${n}" value="__other"><span>Other</span></label>
       <input class="other" placeholder="Your own answer" oninput="this.previousElementSibling.querySelector('input').checked = !!this.value"></div>`).join('')
@@ -150,7 +150,7 @@ function askCard(e) {
     rules = [[[e.tool], e.tool === 'Bash' ? 'Bash (any command)' : e.tool], ...(parts.length ? [lvl(1)] : []), ...(parts.some(w => w.length > 1) ? [lvl(2)] : [])];
     rule = rules[e.denied ? rules.length - 1 : Math.min(1, rules.length - 1)][0]; // blocked call: the narrowest rule
     d.classList.add('perm');
-    d.innerHTML = `<h4><span class="edot"></span>${e.denied ? 'Claude Code blocked this. Allow ' + esc(e.tool) : 'Allow ' + (e.tool === 'mcp__clauracle__ui' ? 'Clauracle to act in this window' : esc(e.tool))}?</h4><pre class="sel">${esc(body)}</pre><input class="deny" placeholder="Optional: why not, or what to do instead" style="width:100%">
+    d.innerHTML = `<h4><span class="edot"></span>${e.denied ? 'Claude Code blocked this. Allow ' + esc(e.tool) : 'Allow ' + (e.tool === 'mcp__clauracle__ui' ? 'Pubbi to act in this window' : esc(e.tool))}?</h4><pre class="sel">${esc(body)}</pre><input class="deny" placeholder="Optional: why not, or what to do instead" style="width:100%">
       <div class="btns"><button class="btn ghost" data-a="0">Deny</button><button class="selbtn" data-m>Allow…</button><button class="btn primary" data-a="1">${e.denied ? 'Allow and retry' : 'Allow now'}</button></div>`;
     // Allow… = dropdown: duration → (Bash only) what to allow, as a hover submenu
     const pick = (a, r) => () => { rule = r; answer(a); };

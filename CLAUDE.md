@@ -1,4 +1,4 @@
-# Clauracle
+# Pubbi
 
 Tauri 2 desktop app that wraps two engines and GitHub through `gh`: the user's installed Claude Code CLI (stream-json, spoken directly) for Claude accounts only
 (subscription login, setup-token, Console key; `store::is_claude`), and `opencode serve` (HTTP + SSE) for every other provider: its free model, own keys, local models.
@@ -9,13 +9,13 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - `src-tauri/src/lib.rs`: child-process tracking, window, app setup; Tauri commands (what the page calls) in one file per area beside it (`projects.rs`, `setup.rs`, `tasks.rs`, `build.rs`, `release.rs`, `license.rs`, `report.rs`, `files.rs`, `browser.rs` = the Browser tab and the AI's `browser` tool; check: `node scripts/browser-check.js`).
 - `src-tauri/src/claude/` (`mod.rs` types, `turn.rs`, `control.rs`, `steps.rs`, `plan.rs`, `backend.rs`, `opencode.rs`, `mcpserve.rs`): one session per project. `turn::connect_and_serve` picks the engine:
   Claude account → `claude --input-format stream-json …` (control protocol: initialize with skills/agents, can_use_tool, in-process MCP `clauracle`); anything else → `serve_opencode`
-  (`opencode serve`, events translated to stream-json shapes, the account as a custom provider in `OPENCODE_CONFIG_CONTENT`, Clauracle's tools over local HTTP in `mcpserve.rs`,
+  (`opencode serve`, events translated to stream-json shapes, the account as a custom provider in `OPENCODE_CONFIG_CONTENT`, Pubbi's tools over local HTTP in `mcpserve.rs`,
   rules in the first message, images as `files`, session resume). Both share clear-continue, handover, build steps (`after_turn`).
 - `src-tauri/src/store/` (`mod.rs` config, `mac`, `proc`, `cli`, `env`, `build`, `tasks`): `~/.clauracle/config.json`, accounts (tokens in the OS keychain), usage/limits/pools, gh helpers,
   catalog of MCP/skills, installers, .env parsing, browsers.
 - `ui/`: the UI, vanilla JS, no build step. `index.html` = markup, `app.css` = styles, `js/*.js` = classic scripts loaded
-  in order (`parts.js` = the app's controls inside the chat; `bot.js` = Clauracle Bot, last; one shared global scope: code that runs at load may only use what earlier files define). Rust → page: event `clauracle` `{event, data}`.
-- `plugin/`: Clauracle's own Claude Code plugin, bundled as a resource. Third-party skills are never shipped: the page installs them
+  in order (`parts.js` = the app's controls inside the chat; `bot.js` = Pubbi, last; one shared global scope: code that runs at load may only use what earlier files define). Rust → page: event `clauracle` `{event, data}`.
+- `plugin/`: Pubbi's own Claude Code plugin, bundled as a resource. Third-party skills are never shipped: the page installs them
   from their source on first run (`APPSKILLS` in `ui/js/menus.js`) and updates them daily (`ext_update`).
 
 ## Commands
@@ -36,7 +36,7 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - Keep it minimal: std first, no new deps without a reason. Mark deliberate shortcuts with `ponytail:`.
 - Connections/skills are allow-lists per project/account (`on`): nothing is on until picked (a picker asks on every new
   project/account). `on: None` = legacy deny-list (`off`). Global `cfg.off` switches an item off everywhere.
-  Disabled MCP servers become `--disallowedTools`; Clauracle's own `skill:clauracle:*` are always on.
+  Disabled MCP servers become `--disallowedTools`; Pubbi's own `skill:clauracle:*` are always on.
   Ponytail is the project switch `ponytail`: while on, `~/.claude/skills/ponytail/SKILL.md` is added to the prompt.
 - The project is the source of truth: its `gh`/`off` are copied from its AI account at creation and never follow it after.
 - Never touch `gh auth switch`: per-process `GH_TOKEN` (+ git credential helper via `GIT_CONFIG_*`) instead.
@@ -46,7 +46,7 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - Shells started by Claude Code carry `NO_COLOR=1` and `CLAUDE*` vars; strip them before launching for a check.
 - Windows: `.cmd` shims run via `cmd /c`; children use CREATE_NO_WINDOW and are killed with `taskkill /T` on exit.
 - Config written by PowerShell can carry a BOM; the loader strips it, and backs up an unparsable file to `config.broken.json`.
-- New app icon (`npx tauri icon assets/icon.svg`): run `cargo clean -p clauracle` first, or the exe keeps the old one.
+- New app icon (`npx tauri icon assets/icon.svg`): run `cargo clean -p pubbi` first, or the exe keeps the old one.
 - gcloud, like gh: per-process `CLOUDSDK_CORE_ACCOUNT/PROJECT` from the project, never `gcloud config set`.
 - A plain `#[tauri::command] fn` runs on the window's main thread: if it spawns git/gh/openssl, touches network/keychain
   or creates a webview, make it `#[tauri::command(async)]`, or the whole window freezes (no crash, no log) while it waits.

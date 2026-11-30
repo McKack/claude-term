@@ -19,7 +19,7 @@ pub(crate) fn b64(s: impl AsRef<[u8]>) -> String {
 }
 
 /// OpenCode config: `entry` = (id, provider JSON) of a custom provider (an account that isn't Claude, or the local llama-server),
-/// `mcp` = Clauracle's tools (`mcpserve`), which OpenCode names `clauracle_<tool>`. Goes in OPENCODE_CONFIG_CONTENT (the key never hits a disk).
+/// `mcp` = Pubbi's tools (`mcpserve`), which OpenCode names `clauracle_<tool>`. Goes in OPENCODE_CONFIG_CONTENT (the key never hits a disk).
 pub fn config(entry: Option<(&str, Value)>, mcp: &str) -> Value {
     let mut c = json!({});
     if let Some((id, p)) = entry { c["provider"] = json!({id: p}); }
@@ -187,7 +187,7 @@ pub fn account_entry(a: &crate::store::Account, key: &str) -> Result<(String, Va
     Ok((model, entry))
 }
 
-/// OpenCode's name for one of Clauracle's MCP tools → the CLI's (`clauracle_ready` → `mcp__clauracle__ready`), which turn.rs knows.
+/// OpenCode's name for one of Pubbi's MCP tools → the CLI's (`clauracle_ready` → `mcp__clauracle__ready`), which turn.rs knows.
 pub fn tool_name(n: &str) -> String {
     match n {
         "shell" | "bash" => "Bash".into(), "edit" | "patch" => "Edit".into(), "write" => "Write".into(), "read" => "Read".into(),
@@ -315,7 +315,7 @@ impl Server {
 }
 impl Drop for Server { fn drop(&mut self) { self.stop() } }
 
-/// Clauracle's content (a string, or Claude blocks: text and base64 images) → OpenCode's `text` + `files` (data URIs).
+/// Pubbi's content (a string, or Claude blocks: text and base64 images) → OpenCode's `text` + `files` (data URIs).
 fn prompt_parts(content: &Value) -> (String, Vec<Value>) {
     let Some(blocks) = content.as_array() else { return (content.as_str().unwrap_or("").to_string(), vec![]) };
     let text = blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("
@@ -361,7 +361,7 @@ fn env_searchable(dir: &std::path::Path) -> bool {
 /// Why an OpenCode tool call would open a file with secrets (project switch `hide_env`); None = it doesn't. Scripts that read
 /// the file themselves stay allowed: only a call that names it, or a search that would print it, is stopped.
 pub fn env_block(dir: &str, action: &str, resources: &[String], meta: &Value) -> Option<&'static str> {
-    const NAMED: &str = "Clauracle keeps files with secrets (.env) closed in this project. Carry on without reading them; a project script that uses the values itself may run.";
+    const NAMED: &str = "Pubbi keeps files with secrets (.env) closed in this project. Carry on without reading them; a project script that uses the values itself may run.";
     let path = |p: &str| env_name(p.trim_end_matches(['/', '\\', '"', '\'']).rsplit(['/', '\\']).next().unwrap_or(p));
     match action {
         "glob" => None, // file names only

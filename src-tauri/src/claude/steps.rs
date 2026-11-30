@@ -6,7 +6,7 @@ pub(crate) fn step_cmd(p: &Project, step: &str) -> String {
 }
 
 /// Windows: a running exe can't be overwritten (cargo: "failed to remove file … Access is denied"), but it can be
-/// renamed. A copy of the app still open from target/ (e.g. Clauracle building itself) → moved aside to *.old,
+/// renamed. A copy of the app still open from target/ (e.g. Pubbi building itself) → moved aside to *.old,
 /// the running copy keeps working, the build writes a fresh exe. Old *.old files are deleted once nothing runs them.
 pub(crate) fn free_locked_exes(project: &str) {
     for d in ["src-tauri/target/debug", "src-tauri/target/release", "target/debug", "target/release"] {
@@ -235,7 +235,7 @@ pub fn resume_builds(app: &AppHandle, st: &Arc<State>) {
         let (app, st) = (app.clone(), st.clone());
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(6)).await;
-            line(&app, &pid, "note", "A build was cut off when Clauracle closed: building again.");
+            line(&app, &pid, "note", "A build was cut off when Pubbi closed: building again.");
             run_step(&app, &st, &pid, "build").await;
         });
     }

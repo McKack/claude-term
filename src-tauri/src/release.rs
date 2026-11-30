@@ -1,12 +1,12 @@
 //! Commands: updates, releases, staging, disk, Apple signing, website, release checks, secrets.
 use crate::*;
 
-// ---- updates: Clauracle's own GitHub releases; via gh when signed in (the repo may be private), else plain HTTPS ----
+// ---- updates: Pubbi's own GitHub releases; via gh when signed in (the repo may be private), else plain HTTPS ----
 pub(crate) const REPO: &str = "McKack/claude-term";
 pub(crate) fn latest_release() -> Value {
     match store::gh_users().first() {
         Some(u) => store::gh_json(&["api", &format!("repos/{REPO}/releases/latest")], u, None),
-        None => ureq::get(&format!("https://api.github.com/repos/{REPO}/releases/latest")).set("User-Agent", "Clauracle")
+        None => ureq::get(&format!("https://api.github.com/repos/{REPO}/releases/latest")).set("User-Agent", "Pubbi")
             .call().ok().and_then(|r| r.into_string().ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
     }
 }
@@ -85,7 +85,7 @@ pub(crate) async fn disk_clean(st: St<'_>, pid: String, dirs: Vec<String>) -> R<
     tauri::async_runtime::spawn_blocking(move || store::clean(&p.path, &dirs)).await.map_err(|e| e.to_string())
 }
 
-/// One Storage Janitor pass with this config's projects (busy ones left alone) and the sessions Clauracle resumes.
+/// One Storage Janitor pass with this config's projects (busy ones left alone) and the sessions Pubbi resumes.
 pub(crate) fn janitor_pass(st: &State) -> u64 {
     let (ps, keep): (Vec<(String, bool)>, Vec<String>) = {
         let c = st.cfg.lock().unwrap();
@@ -400,7 +400,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             if let Some(x) = old.filter(|x| !(x["type"] == ty && x["content"] == content.as_str())) {
                 return Err(format!("{d} already has a {} record to {}: change or delete it in Cloudflare first", x["type"].as_str().unwrap_or("?"), x["content"].as_str().unwrap_or("?")));
             }
-            if old.is_none() { cf(&tok, "POST", &format!("zones/{zid}/dns_records"), Some(serde_json::json!({"type": ty, "name": d, "content": content, "ttl": 1, "proxied": false, "comment": "Clauracle website"})))?; }
+            if old.is_none() { cf(&tok, "POST", &format!("zones/{zid}/dns_records"), Some(serde_json::json!({"type": ty, "name": d, "content": content, "ttl": 1, "proxied": false, "comment": "Pubbi website"})))?; }
             if zone["status"].as_str().is_some_and(|s| s != "active") { // the record only counts once the registrar points at Cloudflare
                 let ns: Vec<&str> = zone["name_servers"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
                 return Err(format!("The record is on Cloudflare, but {} doesn't use Cloudflare yet: where the domain was bought, set its nameservers to {}", zone["name"].as_str().unwrap_or(&d), ns.join(" and ")));
@@ -483,7 +483,7 @@ pub(crate) fn site_live(st: St, pid: String) -> R<Value> {
     Ok(serde_json::json!({"up": [a.0, a.1, b.0, b.1], "to": [a.2, b.2]}))
 }
 
-/// Deploy step value that means: Clauracle uploads site/ itself, no script in the project.
+/// Deploy step value that means: Pubbi uploads site/ itself, no script in the project.
 pub(crate) const SITE_STEP: &str = "clauracle:site";
 
 /// site/ → SITE_PATH through the DirectAdmin file manager: each folder, parents first, in batches.
@@ -749,7 +749,7 @@ pub(crate) fn site_key_install(st: St, pid: String, pw: String, dev: Option<Stri
 #[tauri::command(async)]
 pub(crate) fn site_check(urls: Vec<String>) -> Vec<u16> {
     let a = site_agent();
-    urls.iter().map(|u| match a.get(u).set("User-Agent", "Clauracle").call() {
+    urls.iter().map(|u| match a.get(u).set("User-Agent", "Pubbi").call() {
         Ok(r) => r.status(), Err(ureq::Error::Status(c, _)) => c, Err(_) => 0 }).collect()
 }
 

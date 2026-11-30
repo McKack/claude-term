@@ -201,7 +201,7 @@ pub(crate) fn set_notify(st: St, notify: Value) {
 
 #[tauri::command(async)]
 pub(crate) fn test_notify(app: AppHandle, st: St) {
-    claude::notify(&app, &st, "", "Clauracle", "Notifications work.");
+    claude::notify(&app, &st, "", "Pubbi", "Notifications work.");
 }
 
 #[tauri::command(async)]
@@ -768,7 +768,7 @@ pub(crate) fn dev_scan(cfg: &store::Config, kinds: &[(String, Vec<String>)]) -> 
 }
 
 /// Servers in an ssh `config` (concrete Host names, not git hosts) → (alias, SSH server account keys). The key pair is the
-/// host's IdentityFile or the first default one; a passphrase-protected key is left out (Clauracle can't use it unattended).
+/// host's IdentityFile or the first default one; a passphrase-protected key is left out (Pubbi can't use it unattended).
 // shortcut: Port, ProxyJump and Include are ignored; a server on another port needs SITE_SSH_HOST edited by hand
 pub(crate) fn ssh_hosts(dir: &std::path::Path) -> Vec<(String, Vec<(String, String)>)> {
     let Ok(t) = std::fs::read_to_string(dir.join("config")) else { return vec![] };

@@ -1,4 +1,4 @@
-//! Control requests: permissions and allow rules, the ui tool and Clauracle's in-process MCP server.
+//! Control requests: permissions and allow rules, the ui tool and Pubbi's in-process MCP server.
 use super::*;
 
 pub(crate) async fn control(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>, conn: &Conn, v: Value) {
@@ -29,9 +29,9 @@ pub(crate) async fn mcp_any(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
     }
     if m["params"]["name"] != "ui" { return mcp(app, st, pid, live, m) }
     let a = &m["params"]["arguments"];
-    // js runs with the page's full powers (every app command): only Clauracle's own repo gets it, for self-tests
+    // js runs with the page's full powers (every app command): only Pubbi's own repo gets it, for self-tests
     let t = if !a["js"].is_null() && !own_repo(st, pid) {
-        "Refused: `js` only works in Clauracle's own project. Use sel/text/x,y to click and `show` to read.".to_string()
+        "Refused: `js` only works in Pubbi's own project. Use sel/text/x,y to click and `show` to read.".to_string()
     } else { ui_tool(app, a).await };
     json!({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text", "text": t}]}})
 }
@@ -140,7 +140,7 @@ pub(crate) fn rule_hit_works() {
     assert!(rule_hit("Bash(grep:*)@100", "Bash", &i, 99) && !rule_hit("Bash(grep:*)@100", "Bash", &i, 100));
 }
 
-/// Project = Clauracle's own source → gets the `ui` self-test tool. ponytail: path sniff; ∵ any other project's
+/// Project = Pubbi's own source → gets the `ui` self-test tool. ponytail: path sniff; ∵ any other project's
 /// Claude clicking the app could approve its own permission cards.
 pub fn own_repo(st: &Arc<State>, pid: &str) -> bool {
     st.project(pid).is_some_and(|p| std::fs::read_to_string(std::path::Path::new(&p.path).join("src-tauri/tauri.conf.json"))
@@ -192,7 +192,7 @@ const PARTS: [&str; 6] = ["ai", "model", "agents", "build", "setup", "accounts"]
 pub(crate) fn tool_list() -> Value {
     let q = json!({"type": "object", "required": ["questions"], "properties": {"questions": {"type": "array", "items": {
         "type": "object", "required": ["question", "options"], "properties": {
-            "question": {"type": "string", "description": "the question only; Clauracle numbers them"},
+            "question": {"type": "string", "description": "the question only; Pubbi numbers them"},
             "options": {"type": "array", "items": {"type": "object", "required": ["label"], "properties": {
                 "label": {"type": "string"}, "description": {"type": "string"},
                 "recommended": {"type": "boolean", "description": "your suggestion; at most one per question"}}}},
@@ -200,7 +200,7 @@ pub(crate) fn tool_list() -> Value {
             "blocking": {"type": "boolean", "description": "true only if work truly can't go on without the user"}}}}}});
     json!({"tools": [
         {"name": "ready", "description": "Call as the LAST action of a turn once the task is done (or paused) and \
-          the task list and HANDOVER.md are updated. When the turn ends Clauracle clears the context and a fresh session continues \
+          the task list and HANDOVER.md are updated. When the turn ends Pubbi clears the context and a fresh session continues \
           (or waits for the user's Continue).", "inputSchema": {"type": "object", "properties": {"fixed": {"type": "boolean",
           "description": "true if this task fixed a bug in the code (Smart build then builds even a small change)"}}}},
         {"name": "ask", "description": "Queue questions for the user (numbered in a card, options with your \
@@ -208,10 +208,10 @@ pub(crate) fn tool_list() -> Value {
         {"name": "delegate", "description": "Hand a self-contained task to the AI of another account (any provider: another Claude account, a free \
           or paid model, a local one) and get its answer back, e.g. a cheap model for lookups or a second opinion. It starts fresh: the task text \
           must carry everything it needs. Read-only unless `write` is true (then it may edit files in the project). `account` = the account's name \
-          as in Clauracle's account list; an unknown name returns the list.", "inputSchema": {"type": "object", "required": ["account", "task"],
+          as in Pubbi's account list; an unknown name returns the list.", "inputSchema": {"type": "object", "required": ["account", "task"],
           "properties": {"account": {"type": "string"}, "task": {"type": "string"}, "write": {"type": "boolean"}}}},
         crate::browser::tool(),
-        {"name": "show", "description": "Put one of Clauracle's own controls into the chat, so the user sets something right there instead of \
+        {"name": "show", "description": "Put one of Pubbi's own controls into the chat, so the user sets something right there instead of \
           looking for it in Settings. You pick which one; only the user changes it, and you are not told what they did. ai = which AI accounts \
           work on this project; model = the main AI's model and effort; agents = the helpers and their AIs; build = build, run and deploy \
           commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts. `text` = one short \
@@ -221,18 +221,18 @@ pub(crate) fn tool_list() -> Value {
           quirk), so every future session avoids it. One line, compressed: fragments, symbols (→ = ≠ ∵), ≤ 120 chars. \
           Not for task notes or project facts.", "inputSchema": {"type": "object", "required": ["rule"],
           "properties": {"rule": {"type": "string"}}}},
-        {"name": "restart", "description": "Restart Clauracle itself, e.g. to try a new build of it. Nothing is lost: \
+        {"name": "restart", "description": "Restart Pubbi itself, e.g. to try a new build of it. Nothing is lost: \
           every session resumes, this turn continues after the restart, unsent input stays. `exe`: a newly built \
-          Clauracle executable: it replaces the running app's exe in place (same path), then starts.",
+          Pubbi executable: it replaces the running app's exe in place (same path), then starts.",
          "inputSchema": {"type": "object", "properties": {"exe": {"type": "string"}}}},
         // #414 every project ∵ "do X in the app" = anything the user can click (tabs, settings, services, notifications,
         // start menu, permission level, links…); question/permission cards stay the user's
-        {"name": "ui", "description": "Act in Clauracle's own window like the user would, when they ask you to do \
+        {"name": "ui", "description": "Act in Pubbi's own window like the user would, when they ask you to do \
           something in the app (open a tab/page/menu/the start menu, change a setting or the permission level, add a \
           service, check notifications, open a link…), or to self-test it. Inside the page, not the OS mouse. Look first \
           (`show`, or `js` reading the DOM) when unsure what to click. Pick ONE target: `sel` (CSS selector), `text` (visible text/tooltip of a \
           clickable, case-insensitive substring) or `x`,`y` (CSS px). Default = click; `type` = set an input's value; \
-          `right` = right-click. `js` (Clauracle's own project only) = expression evaluated after (await-ed; page globals like S, cur, P() visible). \
+          `right` = right-click. `js` (Pubbi's own project only) = expression evaluated after (await-ed; page globals like S, cur, P() visible). \
           Returns what was hit + the open dialog/popover text after `wait` ms (400); `show` = CSS selector whose text \
           to return instead (e.g. \"#right\"). \
           Permission/question cards are refused.", "inputSchema": {"type": "object", "properties": {
@@ -257,7 +257,7 @@ pub fn restart_target(exe: &str) -> Result<(std::path::PathBuf, Vec<String>), St
     Ok((src, vec!["--swap-into".into(), me.to_string_lossy().into_owned()]))
 }
 
-/// At startup: turns that were running when Clauracle went down (crash, restart) pick up where they were.
+/// At startup: turns that were running when Pubbi went down (crash, restart) pick up where they were.
 pub fn resume_interrupted(app: &AppHandle, st: &Arc<State>) {
     let cut: Vec<String> = st.cfg.lock().unwrap().projects.iter().filter(|p| p.working && p.session.is_some())
         .map(|p| p.id.clone()).collect();
@@ -265,7 +265,7 @@ pub fn resume_interrupted(app: &AppHandle, st: &Arc<State>) {
         let live = session(app, st, &pid);
         if !limit_route(app, st, &pid, &live) { continue; } // all at a limit: resumes at the reset, not into the wall
         live.inbox.push(Input::Msg(RESUMED.into()));
-        line(app, &pid, "note", "Clauracle restarted mid-turn: resuming");
+        line(app, &pid, "note", "Pubbi restarted mid-turn: resuming");
     }
     // auto run that was between tasks (ready) when the app went down (self-restart #170, update, crash) → carry on;
     // auto_continue re-checks limits, questions and an empty queue. Delay: page listening first.
@@ -283,10 +283,10 @@ pub fn resume_interrupted(app: &AppHandle, st: &Arc<State>) {
     }
 }
 
-/// The exe a build of Clauracle's own repo makes (tauri build → target/release).
+/// The exe a build of Pubbi's own repo makes (tauri build → target/release).
 /// #303 newest of release/debug exe ∵ after-task build = fast debug twin (#288) → release went stale, restart swapped into old code
 pub fn own_exe(dir: &str) -> String {
-    let n = if cfg!(windows) { "clauracle.exe" } else { "clauracle" };
+    let n = if cfg!(windows) { "pubbi.exe" } else { "pubbi" };
     let t = std::path::Path::new(dir).join("src-tauri/target");
     let age = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let (r, d) = (t.join("release").join(n), t.join("debug").join(n));
@@ -383,9 +383,9 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
             }
             Some("restart") => {
                 let exe = m["params"]["arguments"]["exe"].as_str().unwrap_or("").to_string();
-                // swapping in another exe = running any binary as the app: only Clauracle's own repo may do it
+                // swapping in another exe = running any binary as the app: only Pubbi's own repo may do it
                 if !exe.is_empty() && !own_repo(st, pid) {
-                    return text("Refused: only Clauracle's own project can restart into another build.");
+                    return text("Refused: only Pubbi's own project can restart into another build.");
                 }
                 match restart_target(&exe) {
                     Ok((target, args)) => {
@@ -397,7 +397,7 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                             tokio::time::sleep(std::time::Duration::from_millis(800)).await; // let this reply land
                             crate::relaunch(&app, target, &args);
                         });
-                        text("Restarting Clauracle now. This turn resumes after the restart; end it here.")
+                        text("Restarting Pubbi now. This turn resumes after the restart; end it here.")
                     }
                     Err(e) => text(&format!("Can't restart: {e}")),
                 }

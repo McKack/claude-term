@@ -1,4 +1,4 @@
-//! Clauracle: Tauri commands the page calls, one file per area (projects, setup, tasks, build, release, license, report, files). Sessions live in claude/, everything else in store/
+//! Pubbi: Tauri commands the page calls, one file per area (projects, setup, tasks, build, release, license, report, files). Sessions live in claude/, everything else in store/
 mod claude;
 mod store;
 
@@ -34,7 +34,7 @@ type St<'a> = S<'a, Arc<State>>;
 // creates a webview (WebView2 deadlock) is #[tauri::command(async)], else the whole window freezes while it waits.
 type R<T> = Result<T, String>;
 
-/// Windows: claude sessions and run steps go into one kill-on-close job → the OS ends their whole trees when Clauracle
+/// Windows: claude sessions and run steps go into one kill-on-close job → the OS ends their whole trees when Pubbi
 /// dies any way (crash, force-kill), not only on a clean exit. ponytail: a grandchild spawned in the µs before adopt()
 /// escapes; spawn suspended if that ever shows up. Elsewhere a dead parent closes claude's stdin → it exits.
 #[cfg(windows)]
@@ -239,14 +239,14 @@ pub fn relaunch(app: &AppHandle, exe: std::path::PathBuf, args: &[String]) {
     }
     if c.spawn().is_ok() {
         app.exit(0);
-        // app.exit can hang (seen 2026-11-05: old instance stayed → helper timed out → 2 Clauracles) → hard exit
+        // app.exit can hang (seen 2026-11-05: old instance stayed → helper timed out → 2 Pubbis) → hard exit
         std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(3)); std::process::exit(0) });
     }
 }
 
 /// Swap helper (a new build started with `--swap-into <installed exe>`): copy itself next to the target, rename it
 /// over the target once the old app has exited (rename fails while Windows holds the exe), start it, exit.
-/// Still locked after ~8s → an instance didn't exit: kill every other clauracle.exe (never this helper), retry ~8s.
+/// Still locked after ~8s → an instance didn't exit: kill every other pubbi.exe (never this helper), retry ~8s.
 /// No /T ∵ helper = child of the old instance; its leftover claude.exe → startup orphan check offers to end them.
 /// Then starts whatever is there (old build if all failed) so the app always comes back — as the ONLY instance.
 fn swap_into(dest: &std::path::Path) {
@@ -406,7 +406,7 @@ pub fn run() {
             test_notify, os_perms, install, fix_missing, deps, place_of, scan_folder, move_folder, gh_login, gh_logout, gh_info, actions_usage, gh_repos, gh_account, gh_branches, clone_repo, run_step, build_ai, stop_run, stop_build, restart_into, send_mid,
             ci_runner, env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, shell_open, shell_write, shell_resize, shell_kill, read_image, browsers, open_in_browser, web_view, #[cfg(debug_assertions)] browser_try, homepage, reach, serves, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
         .build(tauri::generate_context!())
-        .expect("failed to start Clauracle");
+        .expect("failed to start Pubbi");
     app.run(|app, e| {
         if let tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. }, .. } | tauri::RunEvent::ExitRequested { .. } = e {
             save_win(app);

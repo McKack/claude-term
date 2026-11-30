@@ -65,7 +65,7 @@ function toast(text, kind = 'info', act, log = true, go, pid = EVPID || (typeof 
   TQ.filter(x => x._t === text).forEach(x => toastOut(x, 1));
   if (snoozed()) return; /* #402 still logged in the bell list, no popup */
   if (kind === 'err') BOTERR = Date.now() + 8000;
-  if (log && botSay({text, kind, act, go, pid}, act ? 20000 : 8000)) return; // Clauracle Bot says it in the chat
+  if (log && botSay({text, kind, act, go, pid}, act ? 20000 : 8000)) return; // Pubbi says it in the chat
   const [ic, c] = TOASTK[kind] || TOASTK.info, t = Object.assign(document.createElement('div'), {className: 'toast glass in', _t: text, _ms: act ? 20000 : 8000, title: go || pid && pid !== cur ? 'Open' : ''});
   t.innerHTML = `<div class="row" style="gap:10px;align-items:flex-start"><span style="color:${c};flex:none;display:inline-flex;padding-top:1px">${icon(ic)}</span><span class="grow">${esc(text)}</span>${act ? `<button class="btn sm primary">${esc(act[0])}</button>` : ''}</div>`;
   let box = $('toasts'); if (!box) document.body.append(box = Object.assign(document.createElement('div'), {id: 'toasts', popover: 'manual'}));
@@ -127,7 +127,7 @@ function fixCheck(pid, t) { const f = fixOf(t), key = f && pid + f.text; if (!f 
 const fixGo = u => u === 'janitor' ? janitorNow() : u.startsWith('settings:') ? openSettings(u.slice(9)) : T.opener.openUrl(u);
 // #218 opener toggles its card: light-dismiss fires on pointerdown, so the same click must not reopen it
 const SHUT = {}, reopen = k => Date.now() - (SHUT[k] || 0) < 400, shutOn = (card, k) => card.addEventListener('beforetoggle', e => e.newState === 'closed' && (SHUT[k] = Date.now())); /* #307 beforetoggle = sync; toggle is queued → ran after the click had already reopened */
-/* #283 Start menu: account row → morphs (clip-path) into the Clauracle menu; row stays put at its bottom.
+/* #283 Start menu: account row → morphs (clip-path) into the Pubbi menu; row stays put at its bottom.
    Grid = every side tab (left + right); search → rows: tabs/settings, projects, files (HEAT, file_heat), secret NAMES (env_list, never values), tasks.
    ponytail: plain substring match, ≤ 60 rows; fuzzy ranking when lists get long */
 const SMTABS = () => [['projects', 'folder', 'Projects', 'l'], ['files', 'doc', 'Files', 'l'], ['notes', 'notepad', 'Notes', 'l'],
@@ -163,7 +163,7 @@ function startMenu(btn) {
   m.innerHTML = `<label class="ssearch">${icon('search')}<input placeholder="Search files, secrets, tasks, settings…" spellcheck="false"></label>
     <div class="sbody"><div class="sgrid">${SMTABS().map(t => `<button onclick="smTab('${t[0]}', '${t[3]}')" title="${esc(t[2])}">${icon(t[1])}<span>${esc(t[2])}</span></button>`).join('')}</div></div>
     <div class="sacct">${btn.innerHTML.replace(/<svg class="i sic">.*?<\/svg>/, '')}
-      <button class="ib" title="Settings" data-a="set">${icon('gear')}</button><button class="ib" title="Restart Clauracle: sessions, running turns and unsent input all come back" data-a="re">${icon('loop')}</button><button class="ib" title="Shut down Clauracle" data-a="off">${icon('power')}</button></div>`;
+      <button class="ib" title="Settings" data-a="set">${icon('gear')}</button><button class="ib" title="Restart Pubbi: sessions, running turns and unsent input all come back" data-a="re">${icon('loop')}</button><button class="ib" title="Shut down Pubbi" data-a="off">${icon('power')}</button></div>`;
   document.body.append(m);
   let r = btn.getBoundingClientRect(); if (!r.width) r = {left: 20, bottom: innerHeight - 10, width: 0, height: 40}; // sidebar collapsed (rail gear) → bottom-left corner
   m.style.left = r.left - 10 + 'px'; m.style.bottom = innerHeight - r.bottom - 10 + 'px';
@@ -180,7 +180,7 @@ function startMenu(btn) {
     k === 're' ? call('restart') : k === 'off' ? call('quit') : openSettings(k ? undefined : 'ai'); };
   setTimeout(() => inp.focus(), 0);
 }
-const limTip = v => +v ? `Hand over at ${v}%: when context reaches this, Clauracle writes the handover, clears and continues in a fresh session` : 'Hand over: off (0 = never clear & continue)';
+const limTip = v => +v ? `Hand over at ${v}%: when context reaches this, Pubbi writes the handover, clears and continues in a fresh session` : 'Hand over: off (0 = never clear & continue)';
 // #195 merged AI card, lower half: account/model/effort (→ acctMenu), context (+ hand-over), usage, session timers (#stime, live via drawTimes)
 function statsHtml(p) {
   const u = S.usage[p.account] || {}, a = S.accounts.find(x => x.id === p.account), c = ctx[cur], n = tk(cur).now;
@@ -189,7 +189,7 @@ function statsHtml(p) {
   return `<h5>AI Account</h5><button class="pick" id="scAcct" title="AI account, model and effort"><span class="grow">${esc(nick(p.account))}<small class="dim" style="display:block">${esc(ownModel(p) || mName(p.model) + (p.effort ? ' | ' + (EFFORTS[p.effort] || p.effort) + ' effort' : ''))}</small></span>${icon('down')}</button>
     <h5>Usage</h5><div style="font-size:var(--fs-sm)"><div class="row" style="gap:6px">${icon('doc')}<span class="grow">Context <span id="scLimV" class="faint"></span></span>${c ?? '?'}%${n ? ` (${kt(n)})` : ''}</div>
       <div class="ubar"><i style="width:${c || 0}%"></i><input id="scLim" type="range" min="0" max="95" value="${p.context_limit}" title="${limTip(p.context_limit)}"></div></div>
-    ${tk(cur).saved ? `<div class="row faint" style="font-size:var(--fs-xs);gap:6px" title="Context not re-read after each clear, counted once per turn: the real saving is higher">${icon('loop')}<span class="grow">Saved by Clauracle (est.)</span>${kt(tk(cur).saved)} tokens</div>` : ''}
+    ${tk(cur).saved ? `<div class="row faint" style="font-size:var(--fs-xs);gap:6px" title="Context not re-read after each clear, counted once per turn: the real saving is higher">${icon('loop')}<span class="grow">Saved by Pubbi (est.)</span>${kt(tk(cur).saved)} tokens</div>` : ''}
     ${localUse(u) ? `<div class="row" style="gap:6px;font-size:var(--fs-sm)">${icon('clock')}<span class="grow">Used</span>${localUse(u)}</div>` : `<div class="row" style="gap:12px;align-items:flex-start">${half('five_hour', '5-hour', 'clock')}${half('seven_day', 'Weekly', 'cal')}</div>`}
     <div id="stime"></div>
     <div class="btnrow"><button class="btn sm" id="scReset">Start timers over</button></div>`;
@@ -207,9 +207,9 @@ function drawGbar() {
   const wk = gbusy(), bd = gbuilds(), what = () => 'Working…' /* #203 short state only; command → card tooltip */, wait = gwait(), last = glast();
   // #195 ONE AI button (left): activity + context + usage; its card = activity, account/model, context, usage, timers
   const nag = wk.reduce((n, x) => n + agentsOf(x.id).filter(a => a.running).length, 0); // one project: +N after its name; several: a bot count
-  const lead = wk.length ? `<i class="gdot"></i><span class="gt">${wk.length > 1 ? `Clauracle working in ${wk.length} projects` : `<b>${esc(wk[0].name)}</b>${nag ? ` +${nag}` : ''} | ${esc(what(wk[0]))}`}</span>${wk.length > 1 && nag ? `<span>${icon('bot')}${nag}</span>` : ''}`
+  const lead = wk.length ? `<i class="gdot"></i><span class="gt">${wk.length > 1 ? `Pubbi working in ${wk.length} projects` : `<b>${esc(wk[0].name)}</b>${nag ? ` +${nag}` : ''} | ${esc(what(wk[0]))}`}</span>${wk.length > 1 && nag ? `<span>${icon('bot')}${nag}</span>` : ''}`
     : wait.length ? `${icon('sparkle')}<span class="gt">${wait.length > 1 ? `${wait.length} projects waiting on you` : `<b>${esc(wait[0].name)}</b> | ${esc(wait[0].why)}`}</span>`
-    : `${icon('sparkle')}<span class="gt">Clauracle idle</span>`;
+    : `${icon('sparkle')}<span class="gt">Pubbi idle</span>`;
   const ai = `<button class="stats" onclick="gCard(this, 'ai')" title="AI: activity, account, context, usage and session time">${lead}${p ? `<span>${icon('doc')}${ctx[cur] ?? '?'}%</span>` : ''}${localUse(u) ? `<span title="Used ${localUse(u)}">${icon('clock')}${u.day_k}k | ${u.week_k}k</span>` : meter('five_hour', '5-hour', 'clock') + meter('seven_day', 'Weekly', 'cal')}</button>`;
   const bl = bd.length ? `<button onclick="gCard(this, 'build')" title="Builds in progress"><span class="spin"></span><span class="gt">Building ${bd.length > 1 ? bd.length + ' projects' : `<b>${esc(bd[0].name)}</b>`}</span></button>`
     : last ? `<button onclick="gCard(this, 'build')" title="Last build"><span class="${last.b.ok ? 'ok' : 'bad'}">${icon(last.b.ok ? 'check' : 'x')}</span><span class="gt">${last.b.ok ? 'Built' : 'Build failed'} <b>${esc(last.p.name)}</b> | ${gago(last.b.at)}</span></button>`
@@ -244,7 +244,7 @@ function gCard(btn, kind) {
       // #200 ONE activity list: current project first, then working, then waiting; status on the right; no Continue (the dock has it)
       const ls = [...new Set([...(cur ? [P()] : []), ...wk, ...wt.map(x => S.projects.find(p => p.id === x.id))])].sort((a, b) => (b.id === cur) - (a.id === cur));
       return ls.map(x => { const on = busy[x.id], ag = on ? agentsOf(x.id).filter(a => a.running) : [], w = WORK[x.id], t = on && w && task(x.id, w);
-        return `<div class="gar" onclick="${go(x.id)}">${on ? '<i class="gdot"></i>' : why[x.id] ? icon('sparkle') : '<i class="gdot" style="background:var(--line2);animation:none"></i>'}${gtAv('Clauracle')}<span class="gn" ${on ? tip(doing[x.id]?.text || 'Thinking') : ''}>${esc(x.name)}</span>`
+        return `<div class="gar" onclick="${go(x.id)}">${on ? '<i class="gdot"></i>' : why[x.id] ? icon('sparkle') : '<i class="gdot" style="background:var(--line2);animation:none"></i>'}${gtAv('Pubbi')}<span class="gn" ${on ? tip(doing[x.id]?.text || 'Thinking') : ''}>${esc(x.name)}</span>`
           + `<span class="gd"${t ? ` data-tip="${esc('#' + w + ' ' + t.title)}"` : ''}>${on ? tk(w, t?.title, w ? '#' + w + ' | Working…' : 'Working…') : why[x.id] ? (why[x.id] === 'ready to continue' ? 'Ready' : esc(why[x.id])) : 'Idle'}</span>`
           + (on ? `<button class="ib" title="Stop" onclick="event.stopPropagation(); call('interrupt', {pid: '${x.id}'}); ${close}">${icon('stop')}</button>` : '') + '</div>'
           + ag.map(a => { const j = a.issue && task(x.id, a.issue), full = j ? `#${j.number} ${j.title}` : a.desc;

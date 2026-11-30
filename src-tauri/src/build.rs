@@ -45,10 +45,10 @@ pub(crate) fn stop_run(pid: String) -> bool {
     claude::stop_run(&pid)
 }
 
-/// "Built!" note / Builds card: swap into Clauracle's freshly built exe (own repo only); turns resume after it.
+/// "Built!" note / Builds card: swap into Pubbi's freshly built exe (own repo only); turns resume after it.
 #[tauri::command(async)]
 pub(crate) fn restart_into(app: AppHandle, st: St, pid: String) -> R<()> {
-    if !claude::own_repo(&st, &pid) { return Err("not Clauracle's own repo".into()); }
+    if !claude::own_repo(&st, &pid) { return Err("not Pubbi's own repo".into()); }
     let p = st.project(&pid).ok_or("no such project")?;
     let (t, a) = claude::restart_target(&claude::own_exe(&p.path))?;
     emit(&app, "restarting", json!({}));

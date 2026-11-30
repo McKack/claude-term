@@ -9,7 +9,7 @@ async function pollTeam() {
   tasksRedraw();
 }
 setInterval(pollTeam, 60000);
-/* #33 optimistic issues: Clauracle's `gh issue create … clauracle …` adds a "#…" row at once (title/labels from the command),
+/* #33 optimistic issues: Pubbi's `gh issue create … clauracle …` adds a "#…" row at once (title/labels from the command),
    its output URL gives the number; `gh issue close N` drops the row at once. Result → pollTeam 3s later replaces all.
    ponytail: regex over the command text; titles in shell variables ($t) show as the variable until the sync */
 const ghArg = (s, re) => [...s.matchAll(re)].map(m => m[2] ?? m[3] ?? m[4]);
@@ -74,11 +74,11 @@ function nextStep(p) {
 // others' (same rule as store::task_queue), in P.order (local; unlisted → after, by number). null → TASKS.md mode / not loaded
 const issueOn = pid => !!((P(pid)?.issues ?? true) && P(pid)?.owner && P(pid)?.gh); // issues null = a project from before the switch
 const isIdea = x => x.labels.some(l => l.name === 'suggestion');
-const WAIT_TIP = "Blocked on something only you can do (the issue says what). Do it, then click Done: back into Clauracle's queue."; // #209 (i) tip: hover title, tap → toast
-const isWait = x => x.labels.some(l => l.name === 'needs-user'); // blocked on the user: "Waiting on you", not Clauracle queue
+const WAIT_TIP = "Blocked on something only you can do (the issue says what). Do it, then click Done: back into Pubbi's queue."; // #209 (i) tip: hover title, tap → toast
+const isWait = x => x.labels.some(l => l.name === 'needs-user'); // blocked on the user: "Waiting on you", not Pubbi queue
 /* #41 issue a turn works on, per project; localStorage ∵ app swap mid-turn → resumed turn still finishes it. Set on
    first busy sight (= first open issue), dropped when idle + closed or on clear-continue → "Finishing up #N…" while busy+closed */
-const WDONE = new Set(); // #71 issues Clauracle closed this run: hidden even if a gh poll lags (else the new turn re-picked them → "Finishing up #N" forever)
+const WDONE = new Set(); // #71 issues Pubbi closed this run: hidden even if a gh poll lags (else the new turn re-picked them → "Finishing up #N" forever)
 const WORK = (() => { try { return JSON.parse(localStorage.workOn || '{}'); } catch { return {}; } })();
 function workOf(pid, drop) {
   const iq = issueQ(pid); if (!iq) return;
@@ -120,7 +120,7 @@ const issueParts = () => { const iq = issueQ(cur);
   return {sug: teamTasks(cur).filter(isIdea).map((x, i) => tli(issueHtml(x), {cls: 'sug',
       end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: queue it" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: close the issue" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`})).join(''),
     others: teamTasks(cur).filter(x => !isIdea(x) && !isWait(x) && !iq.includes(x)).map(x => tli(issueHtml(x), {cls: 'in_progress', end: `<span class="pill dim">${esc(x.assignees.map(a => a.login).join(', '))}</span>`})).join(''),
-    wait: teamTasks(cur).filter(isWait).map(x => tli(issueHtml(x), {cls: 'sug', end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="You did your part: back into Clauracle's queue" onclick="taskDo('unblock', ${x.number})">${icon('check')}</button><button class="ib qedit" title="Delete (close as not planned)" onclick="dismissIssue(${x.number})">${icon('trash')}</button></span></span>`})).join(''), // #313 hover-fade icon btns like the queue rows
+    wait: teamTasks(cur).filter(isWait).map(x => tli(issueHtml(x), {cls: 'sug', end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="You did your part: back into Pubbi's queue" onclick="taskDo('unblock', ${x.number})">${icon('check')}</button><button class="ib qedit" title="Delete (close as not planned)" onclick="dismissIssue(${x.number})">${icon('trash')}</button></span></span>`})).join(''), // #313 hover-fade icon btns like the queue rows
     add: `<div class="row"><input id="newTask" class="grow" placeholder="New issue (task)" onkeydown="if(event.key==='Enter')taskDo('new', this.value)"><button class="ib" title="Add issue" onclick="taskDo('new', $('newTask').value)">${icon('plus')}</button></div>`}; };
 /* #216 GitHub tab = steps (like service setup): 1 Tasks (scroll box, drag order, edge autoscroll) 2 Run the task list (= Clear &
    Continue p.cont, same setting as the status-bar loop menu; stop reason from Rust's "Paused:"/"Queue is empty" notes) 3 Then. Rest folded. */
@@ -130,7 +130,7 @@ function ghSteps(iq, qRows, t, open, fin, dn) {
     + dn.map(y => tli(esc(y), {done: 1, cls: 'completed', tip: y})).join('');
   const nw = teamTasks(cur).filter(isWait).length, ns = teamTasks(cur).filter(isIdea).length;
   return stepBox('st-gh', iq.length ? `${iq.length} task${iq.length > 1 ? 's' : ''} queued` : 'No tasks queued', false, `<ol class="stepper ghsteps tsteps">
-    <li><span class="sn">1</span>${stHead('Tasks', (iq.length ? `<span class="pill dim">${iq.length}</span>` : '') + (iq.length > 1 ? `<button class="ib" title="Clean up: Clauracle merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''))}
+    <li><span class="sn">1</span>${stHead('Tasks', (iq.length ? `<span class="pill dim">${iq.length}</span>` : '') + (iq.length > 1 ? `<button class="ib" title="Clean up: Pubbi merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''))}
       ${iq.length || busy[cur] ? `<div class="qbox">${qRows}</div>` : `<div class="nextstep" style="margin:4px 0 8px"><p><span class="nw">No tasks! Set up Services?</span><span class="nn">Next step:</span></p><button class="btn sm primary block" onclick="svcOpen()"><span class="nw">Next step:&nbsp;</span>Services ${icon('go')}</button></div>`}${x.add}</li>
     ${iq.length || busy[cur] ? `<li><span class="sn">2</span>${stHead('Run the task list')}${runStep(p, n)}</li>
     <li><span class="sn">3</span>${thenRow(p)}</li>` : ''}</ol>`)
@@ -159,7 +159,7 @@ function tasksHtml() {
   return warns; // the New task field sits under each list (drawAtp)
 }
 const tasksRedraw = () => { if ($('tasksBox')) $('tasksBox').innerHTML = tasksHtml(); if ($('ghIss')) $('ghIss').innerHTML = ghIssHtml(); };
-// GitHub tab, local mode: GitHub issues (Clauracle's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
+// GitHub tab, local mode: GitHub issues (Pubbi's and the repo's other ones), apart from the local tasks: Import puts one in the local queue
 function ghIssHtml() {
   const t = team[cur];
   if (issueOn(cur) || !t?.repo) return '';
@@ -228,7 +228,7 @@ async function taskDo(action, arg) {
 // claim it on GitHub (others see it's taken), then hand it to Claude
 /* pre-fill the composer: appended below what's typed (was replaced = typed text lost), saved at once */
 function putPrompt(t) { const p = $('prompt'); p.value = p.value.trim() ? p.value.replace(/\s*$/, '') + '\n\n' + t : t; grow(); if (cur) { keepDraft(cur, true); drawChrome(); } p.focus(); }
-// #191 ▶: this issue becomes the next one (front of the order, pinned as work); idle → Clauracle starts it now
+// #191 ▶: this issue becomes the next one (front of the order, pinned as work); idle → Pubbi starts it now
 function playTask(n) {
   const pid = cur, p = P(pid), order = [n, ...(p.order || []).filter(x => x !== n)];
   p.order = order; p.work = n; call('update_project', {pid, changes: {order, work: n}}).catch(() => {}); drawRight();
@@ -422,7 +422,7 @@ function toggleLeft() { UI.lc = !UI.lc; layout('l'); }
 function barL(s) { if (!LC() && s === UI.st) return toggleLeft(); UI.lc = false; setSide(s); }
 function barR(t) { if (!RC() && t === tab) return toggleRight(); UI.tab = t; expandRight(t); }
 // open project's name in the window title and under the sidebar brand; nothing at Home
-function brandProj() { const n = (cur && P()?.name) || '', t = n ? 'Clauracle - ' + n : 'Clauracle';
+function brandProj() { const n = (cur && P()?.name) || '', t = n ? 'Pubbi - ' + n : 'Pubbi';
   $('bproj').textContent = n; $('brand').classList.toggle('wp', !!n); $('wtitle').textContent = t;
   if (document.title !== t) { document.title = t; window.__TAURI__?.window.getCurrentWindow().setTitle(t).catch(() => {}); } }
 function drawSide() {

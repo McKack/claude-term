@@ -41,7 +41,7 @@ pub(crate) fn items(dir: &str, file: &str, wide: bool) -> Vec<String> {
     out
 }
 
-/// The task list Clauracle works from: TASKS.md if it exists, else an old HANDOVER.md's Queue (migrated by Claude).
+/// The task list Pubbi works from: TASKS.md if it exists, else an old HANDOVER.md's Queue (migrated by Claude).
 pub(crate) fn primary(dir: &str) -> &'static str {
     let d = std::path::Path::new(dir);
     if !d.join("TASKS.md").is_file() { migrate(d); }

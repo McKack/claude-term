@@ -120,7 +120,7 @@ const agentsOf = pid => { const l = logs[pid] || [], turn = l.findLastIndex(e =>
 // Plan: Suggestions → Claude's live list (open + last 3 done) → Queue (issues / TASKS.md, drag order) → Done lately
 // #248 no helpers started → the set-up agents, faded when off; top bar = switch (left) + settings (right)
 // #473 role names: edit ROLES to rename an agent; unknown ones get a name from keywords in their name/description
-// Three names on the surface (Clauracle's own agents in plugin/agents + Claude Code's built-ins by tier); several agents/models behind each
+// Three names on the surface (Pubbi's own agents in plugin/agents + Claude Code's built-ins by tier); several agents/models behind each
 const ROLES = {'clauracle:apprentice': 'The Apprentice', Explore: 'The Apprentice', 'claude-code-guide': 'The Apprentice', 'web-fetch': 'The Apprentice',
   'clauracle:mentor': 'The Mentor', 'general-purpose': 'The Mentor', claude: 'The Mentor', 'clauracle:master': 'The Master', Plan: 'The Master'};
 const ROLEKW = [[/secur|vuln|audit/i, 'The Security Expert'], [/fix|debug|bug/i, 'The Fixer'], [/test|verif/i, 'The Tester'], [/review/i, 'The Reviewer'],
@@ -202,16 +202,16 @@ function agentIdle(ag = []) {
   const ccG = agGroups([...ccOn, ...extra, {name: 'manager'}]); // #572 the built-in classifier is always listed
   const sect = (key, title, isOn, tip, change, list, n, total, none = '', dis = false) => { HOTF[n ? 'add' : 'delete'](key);
     return fold(key, title, `<div class="agl">${list || none}</div>`, `${n}/${total}`, `<span data-tip="${tip}" onclick="event.stopPropagation()">${sw(isOn, change, dis)}</span>`, true); };
-  // Clauracle agents = the fixed ones the AI provider brings (CCAG, never hard-coded); Custom agents = made by the user, always listed (empty state links to Settings)
+  // Pubbi agents = the fixed ones the AI provider brings (CCAG, never hard-coded); Custom agents = made by the user, always listed (empty state links to Settings)
   const own = AGENTS.filter(a => !on || a.on);
-  return sect('ag-cc', 'Clauracle agents', ccOn.length > 0, ccOn.length ? 'Switch Clauracle agents off' : 'Switch Clauracle agents on', 'agentsCc(this.checked)',
+  return sect('ag-cc', 'Pubbi agents', ccOn.length > 0, ccOn.length ? 'Switch Pubbi agents off' : 'Switch Pubbi agents on', 'agentsCc(this.checked)',
       ccG.map(row).join(''), nRun(ccG), ccG.length || agGroups(cc).length,
-      empty(cc.length ? 'Clauracle agents are off' : 'Listed once a project\'s session has started'))
+      empty(cc.length ? 'Pubbi agents are off' : 'Listed once a project\'s session has started'))
     + sect('ag-own', 'Custom agents', on && AGENTS.length > 0, !AGENTS.length ? 'Add a custom agent first' : on ? 'Switch custom agents off' : 'Switch custom agents on', "call('set_agents', {agents: AGENTS, on: this.checked}).then(refresh)",
       own.map(a => on ? row(a) : `<div class="agoff" style="opacity:.5">${row(a)}</div>`).join(''), on ? nRun(own.map(a => [a])) : 0, own.length || AGENTS.length,
       empty('No custom agents yet', `<button class="btn sm" onclick="openSettings('agents').then(() => jumpTo('[data-f=g-own]'))">${icon('plus')}Add custom agents</button>`), !AGENTS.length);
 }
-// Clauracle agents switch: every provider agent on or off at once (global cfg.off "agent:<name>")
+// Pubbi agents switch: every provider agent on or off at once (global cfg.off "agent:<name>")
 async function agentsCc(on) {
   const mine = new Set(AGENTS.map(a => a.name.trim()));
   for (const a of (CCAG || []).filter(a => !mine.has(a.name))) if (SET.off.includes('agent:' + a.name) === on) await setGlobalOff('agent:' + a.name, !on);
@@ -239,29 +239,29 @@ function drawAtp() {
   const open = t.filter(x => x.status !== 'completed'), fin = t.filter(x => x.status === 'completed');
   const w = workOf(cur), closing = busy[cur] && w && !iq.some(x => x.number === w); // #41 closed but turn still verifying
   if (w && iq?.some(x => x.number === w)) WSEEN.add(w); // #56: seen open → its absence = closed; never seen = just filed, list not refreshed
-  const L = a => `<div class="tlist">${a.join('')}</div>`, me = '<span class="aface me" data-tip="Clauracle works on this"><svg class="av"><use href="#i-logo"/></svg></span>';
-  // a closed task keeps Clauracle's logo 1.5 s, then fades down towards Activity (CSS .landing); the negative delay survives redraws
+  const L = a => `<div class="tlist">${a.join('')}</div>`, me = '<span class="aface me" data-tip="Pubbi works on this"><svg class="av"><use href="#i-logo"/></svg></span>';
+  // a closed task keeps Pubbi's logo 1.5 s, then fades down towards Activity (CSS .landing); the negative delay survives redraws
   const lt = closing && WSEEN.has(w) ? LAND[w] ||= Date.now() : 0, la = lt ? Date.now() - lt : 0;
   if (la && la < 2000) { clearTimeout(LAND.t); LAND.t = setTimeout(drawAtp, 2020 - la); }
   const qRows = L([...(closing && la < 2000 ? [tli(`<span class="inum">#${w}</span> ${WSEEN.has(w) ? 'Finishing up' : 'Working on'}…`, {done: WSEEN.has(w), cls: 'working' + (la ? ' landing' : ''), lead: me}).replace('class="ti', `style="animation-delay:-${la}ms" class="ti`)] : []),
           ...(busy[cur] && !w && askOf(cur) ? [tli(`<b>Your ask:</b> ${esc(askOf(cur).split(/\s+/).slice(0, 14).join(' '))}`, {cls: 'working', tip: askOf(cur), lead: me})] : []), ...q.map((x, i) => { const by = iq && run.find(a => a.issue === iq[i].number), wk = by || busy[cur] && (iq ? iq[i].number === w : !i);
             return tli(iq ? issueHtml(iq[i], wk) : esc(x), {tip: iq ? '' : x, on: `planCheck(${i}, this)`, cls: wk ? 'working' : '', lead: by ? `<span class="aface" data-tip="${esc(roleOf({name: by.type}))} works on this">${face(by.type, 16)}</span>` : wk && me,
-            end: '<span class="qpill">' + (iq ? `<span class="qbtns"><button class="ib qedit qpen" title="Edit issue" tabindex="-1">${icon('pen')}</button>${wk ? `<button class="ib qedit" title="Stop working on this task" onclick="event.stopPropagation(); call('interrupt', {pid: cur})">${icon('stop')}</button>` : `<button class="ib qedit" title="Start this task now (or next, if Clauracle is busy)" onclick="event.stopPropagation(); playTask(${iq[i].number})">${icon('play')}</button>`}</span>` : '') + `<button class="qdrag" title="Drag to reorder${iq ? '' : ' (writes TASKS.md)'} | right-click: Move to top/bottom"></button></span>`}); })]).replace('class="tlist"', 'class="tlist" id="qlist"');
-  // local mode: one sub-tab per plan file Clauracle reads/writes; the primary file's tab holds the draggable queue
+            end: '<span class="qpill">' + (iq ? `<span class="qbtns"><button class="ib qedit qpen" title="Edit issue" tabindex="-1">${icon('pen')}</button>${wk ? `<button class="ib qedit" title="Stop working on this task" onclick="event.stopPropagation(); call('interrupt', {pid: cur})">${icon('stop')}</button>` : `<button class="ib qedit" title="Start this task now (or next, if Pubbi is busy)" onclick="event.stopPropagation(); playTask(${iq[i].number})">${icon('play')}</button>`}</span>` : '') + `<button class="qdrag" title="Drag to reorder${iq ? '' : ' (writes TASKS.md)'} | right-click: Move to top/bottom"></button></span>`}); })]).replace('class="tlist"', 'class="tlist" id="qlist"');
+  // local mode: one sub-tab per plan file Pubbi reads/writes; the primary file's tab holds the draggable queue
   const subs = iq ? [] : [['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']], ...P().mode === 'plan' ? [['Plan', ['PLAN.md']]] : []].map(([n, fs]) => {
     const prim = fs.includes(pl[0]?.file); return {n, fs, prim, its: prim ? q : pl.filter(o => fs.includes(o.file)).flatMap(o => o.items)}; });
   const full = subs.filter(s => s.its.length), sub = full.find(s => s.n === PSUB[cur]) || full.find(s => s.n === 'Tasks') || full.find(s => s.prim) || full[0] || subs[0];
   const sd = iq ? [] : subDone(cur, subs, sub), tf = !sub || sub.prim ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
   const addIn = iq ? '' : `<div class="row"><input id="newTask" class="grow" placeholder="${{Plan: 'New plan step', Tasks: 'New task', Handover: 'Task to do later'}[sub.n]}" onkeydown="if(event.key==='Enter')planAdd(this.value, ${esc(JSON.stringify(tf))})"><button class="ib" title="Add" onclick="planAdd($('newTask').value, ${esc(JSON.stringify(tf))})">${icon('plus')}</button></div>`;
   const wt = iq ? teamTasks(cur).filter(isIdea).map(x => `#${x.number} ${x.title}`) : S.waits?.[cur] || [];
-  const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'TASKS.md › Waiting on the user'}: Clauracle noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
+  const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'TASKS.md › Waiting on the user'}: Pubbi noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
         end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: move to the Queue" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: ${iq ? 'close the issue' : 'remove from TASKS.md'}" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`}))) : '')
     + (t.length ? stHead('Now') + L([...open.map(x => tli(esc(x.status === 'in_progress' && x.activeForm || x.content), {cls: x.status, tip: x.content})),
         ...fin.slice(-3).map(x => tli(esc(x.content), {done: 1, cls: 'completed', tip: x.content}))]) : '')
-    + (iq || pl.some(o => o.items.length) ? `<div class="sh">${iq ? '<span class="label">Next</span>' : `<span class="seg psub">${subs.map(s => `<button class="${s === sub ? 'on' : ''}" ${s.its.length ? '' : 'disabled'} title="${s.prim ? 'The queue Clauracle works through' : 'Open tasks in ' + s.fs.join(' / ')}" onclick="PSUB[cur] = '${s.n}'; drawAtp()">${s.n}<span class="pill dim">${s.its.length}</span></button>`).join('')}</span><span class="grow"></span>`}
+    + (iq || pl.some(o => o.items.length) ? `<div class="sh">${iq ? '<span class="label">Next</span>' : `<span class="seg psub">${subs.map(s => `<button class="${s === sub ? 'on' : ''}" ${s.its.length ? '' : 'disabled'} title="${s.prim ? 'The queue Pubbi works through' : 'Open tasks in ' + s.fs.join(' / ')}" onclick="PSUB[cur] = '${s.n}'; drawAtp()">${s.n}<span class="pill dim">${s.its.length}</span></button>`).join('')}</span><span class="grow"></span>`}
         <button class="ib" title="Where these tasks come from" onclick="menuAt(this, [{title: 'Read from'}, ...(issueQ(cur) ? [{label: 'GitHub issues (clauracle)', hint: issueQ(cur).length + ' open', run: () => expandRight('gh')}] : []), ...S.plans[cur].filter(o => !issueQ(cur) || o.items.length).map(o => ({label: o.file, hint: o.items.length + ' open', run: () => previewFile(o.file)}))])">${icon('info')}</button>
         ${!iq && (mergeFrom(pl).length || pl[0].file !== 'TASKS.md') ? `<button class="ib" title="Merge every plan file into TASKS.md\n${estTok()}" onclick="mergePlans()">${icon('brush')}</button>` : ''}
-        ${q.length > 1 ? `<button class="ib" title="Clean up: Clauracle merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''}
+        ${q.length > 1 ? `<button class="ib" title="Clean up: Pubbi merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''}
         ${iq && pl.length > 1 ? `<button class="btn sm" title="Turn ${pl.slice(1).map(o => o.file).join(', ')} into task issues (removed from the files after)\n${estTok()}" onclick="plansToIssues()">${icon('gh')}File as issues</button>`
           : !iq && P().gh && q.length ? `<button class="ib" title="File the queue as GitHub issues (Team tasks)" onclick="queueToTeam(this)">${icon('gh')}</button>` : ''}</div>`
         + (iq || sub.prim ? qRows : L(sub.its.map(x => tli(esc(x), {tip: x}))))
@@ -269,7 +269,7 @@ function drawAtp() {
         + (iq ? issuesRest(tab === 'gh' ? thenRow(P()) : '') : '')
         + (iq ? pl : []).slice(1).map(o => stHead(`${esc(o.file)}${iq ? ' | not issues yet' : ''}`) + L(o.items.map(x => tli(esc(x), {tip: x})))).join('') : '')
     + (iq && dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
-    || empty(`Clauracle's task list and ${iq ? 'open task issues' : "TASKS.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Clauracle</button>`)
+    || empty(`Pubbi's task list and ${iq ? 'open task issues' : "TASKS.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Pubbi</button>`)
     + (iq || pl.some(o => o.items.length) ? '' : addIn);
   const agents = tab === 'agents' ? agentIdle(ag) : '';
   const h = (tab === 'agents' ? agents : iq && tab === 'gh' ? ghSteps(iq, qRows, t, open, fin, dn) : tasks);
@@ -383,7 +383,7 @@ function drawRails() {
         + recentFiles().slice(0, 5).map(f => `<button class="ib" title="${esc(f)}" data-p="${esc(f)}" onclick="previewFile(this.dataset.p)">${ftIcon(f)}</button>`).join('') + '<i class="rsep"></i>' : '') // #291 = Code tab's "Recently worked on"; redrawn per tool entry
       + recent().filter(x => x.id !== cur).map(x => `<div class="tile" title="${esc(x.name)}" onclick="openProject('${x.id}')">${initials(x.name)}<span class="dot ${dotOf(x)}"></span>
           ${x.questions.length ? '<span class="pill" style="position:absolute;top:-6px;right:-8px;padding:0 4px;font-size:var(--fs-xs)">' + x.questions.length + '</span>' : ''}</div>`).join('')
-      + `<span class="grow"></span><button class="ib racct" title="Clauracle menu: search, tabs, settings" onclick="startMenu($('acctBtn'))">${(() => { const a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0]; return p?.gh ? avGh(p.gh) : a ? avAI(a) : icon('user'); })()}<span class="sdot">${icon('search')}</span></button>`; /* #305 profile pic (project's GitHub, else AI account = drawAcct's pick) + search dot */
+      + `<span class="grow"></span><button class="ib racct" title="Pubbi menu: search, tabs, settings" onclick="startMenu($('acctBtn'))">${(() => { const a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0]; return p?.gh ? avGh(p.gh) : a ? avAI(a) : icon('user'); })()}<span class="sdot">${icon('search')}</span></button>`; /* #305 profile pic (project's GitHub, else AI account = drawAcct's pick) + search dot */
     railHide();
   }
 }
@@ -403,7 +403,7 @@ layout();
 drawSide();
 applyView();
 refresh().then(() => { S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => onbOpen()) : onbOpen(); /* needs bot.js */ });
-// First run: Clauracle's recommended skills install themselves in the background, once each (removing one later sticks).
+// First run: Pubbi's recommended skills install themselves in the background, once each (removing one later sticks).
 // ponytail: the "tried" list lives in localStorage; a failed install (no Node, offline) is tried again on the next start.
 const appSkillsInit = async () => { let done; try { done = JSON.parse(localStorage.appSkills || '[]'); } catch { done = []; }
   const todo = APPSKILLS.filter(a => a.auto && !done.includes(a.name)); if (!todo.length) return 'nothing to do';
@@ -415,7 +415,7 @@ const appSkillsInit = async () => { let done; try { done = JSON.parse(localStora
 const appSkillsUpdate = async () => { if (Date.now() - (+localStorage.skillsUp || 0) < 864e5) return 'checked within a day'; await call('ext_update'); try { localStorage.skillsUp = Date.now(); } catch {} return 'updated'; };
 setTimeout(() => appSkillsInit().catch(() => {}).then(() => appSkillsUpdate()).catch(() => {}), 20000); // well after startup: npx may download
 /* processes a crashed earlier run left behind: ask, never kill unasked */
-call('orphans', {kill: false}).then(o => o?.length && setTimeout(() => sure(`A previous Clauracle run left ${o.length} process${o.length === 1 ? '' : 'es'} running:\n\n${o.map(x => `${x.name} (pid ${x.pid})`).join('\n')}\n\nEnd ${o.length === 1 ? 'it' : 'them'}?`, 'End').then(y => y && call('orphans', {kill: true}).then(() => toast('Ended', 'ok'))), 1500));
+call('orphans', {kill: false}).then(o => o?.length && setTimeout(() => sure(`A previous Pubbi run left ${o.length} process${o.length === 1 ? '' : 'es'} running:\n\n${o.map(x => `${x.name} (pid ${x.pid})`).join('\n')}\n\nEnd ${o.length === 1 ? 'it' : 'them'}?`, 'End').then(y => y && call('orphans', {kill: true}).then(() => toast('Ended', 'ok'))), 1500));
 // dock grows (input lines, pills, queue) → the log shrinks; if it was at the bottom, glide up by the same amount
 let dockH = 0;
 new ResizeObserver(() => {

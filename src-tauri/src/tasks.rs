@@ -110,7 +110,7 @@ fn manager_opencode_live() {
 /// The filed issue: the model's short title only. The user's exact words and images stay in the local ask file until the
 /// session that works the task writes a neutral description into the issue. No title (model down) = a placeholder, never raw words.
 pub(crate) fn ask_issue(title: Option<&str>, raw: &str) -> String {
-    let t = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("New task from Clauracle (title pending)");
+    let t = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("New task from Pubbi (title pending)");
     let tags: String = store::hash_tags(raw).iter().map(|x| format!(" #{x}")).collect(); // written #Tags still become labels
     format!("{t}
 
@@ -139,7 +139,7 @@ fn ask_issue_keeps_words_local() {
     assert!(b.starts_with("Fix the save button
 
 ") && !b.contains("secret") && b.ends_with(" #ui"));
-    assert!(ask_issue(None, "private first line").starts_with("New task from Clauracle (title pending)
+    assert!(ask_issue(None, "private first line").starts_with("New task from Pubbi (title pending)
 "));
 }
 

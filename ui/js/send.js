@@ -1,12 +1,12 @@
 const FILING = {}; // pid → messages between send() and their place in queue/session (saved in the draft)
-const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, ASKQ = new WeakMap() /* user entry → TASKS.md Queue when it was sent (not saved) */, FILED_RE = /\(Filed as issue #(\d+) by Clauracle/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Clauracle\)/;
+const WSEEN = new Set(), sendChain = {}, QB = new WeakMap() /* queue item → its ⏱ bubble (not saved: lost on restart, pill stays) */, ASKQ = new WeakMap() /* user entry → TASKS.md Queue when it was sent (not saved) */, FILED_RE = /\(Filed as issue #(\d+) by (?:Pubbi|Clauracle)/, QNOTE_RE = /\(A (question|status update|remark), not a task \(Pubbi\)/;
 // filing failed (gh or network down): the session files it itself so the ask is not lost
-const UNFILED = '\n\n(Clauracle could not file this as an issue. If it is new work, file it yourself first: `gh issue create --label clauracle --label task`, neutral wording, then follow the task-queue rules.)';
-const SNOTE = '\n\n(A status update, not a task (Clauracle): context for the task you are on or the one labelled `needs-user`: retry what was blocked; if it unblocks a needs-user issue, `gh issue edit N --remove-label needs-user` and resume it. File nothing.)';
+const UNFILED = '\n\n(Pubbi could not file this as an issue. If it is new work, file it yourself first: `gh issue create --label clauracle --label task`, neutral wording, then follow the task-queue rules.)';
+const SNOTE = '\n\n(A status update, not a task (Pubbi): context for the task you are on or the one labelled `needs-user`: retry what was blocked; if it unblocks a needs-user issue, `gh issue edit N --remove-label needs-user` and resume it. File nothing.)';
 // #98: the appended note is for the AI only → bubble/queue show the user's own text (+ a small #N chip)
 // #100: notes = one line each → strip per note (triage batch keeps later bullets); triage preamble hidden too
-const bare = t => t.replace(/^New from the user while a Continue waited\.[^\n]*\n\n/, '').replace(/\s*\((Filed as issue #\d+ by Clauracle|A (question|status update|remark), not a task \(Clauracle\)|Clauracle is filing this as an issue right now|Edited by the user after it was filed)[^\n]*/g, '');
-const QNOTE = '\n\n(A question, not a task (Clauracle): not filed. Answer it; it is not a request for new work. If it does ask for a change, it is a task: add it to the task list the way your task rules say and say so. If follow-up work makes sense, end with a fenced code block of language tasks, one "- Title: one-line summary" line per task; the user gets them as Accept/Dismiss cards.)';
+const bare = t => t.replace(/^New from the user while a Continue waited\.[^\n]*\n\n/, '').replace(/\s*\((Filed as issue #\d+ by (?:Pubbi|Clauracle)|A (question|status update|remark), not a task \((?:Pubbi|Clauracle)\)|(?:Pubbi|Clauracle) is filing this as an issue right now|Edited by the user after it was filed)[^\n]*/g, '');
+const QNOTE = '\n\n(A question, not a task (Pubbi): not filed. Answer it; it is not a request for new work. If it does ask for a change, it is a task: add it to the task list the way your task rules say and say so. If follow-up work makes sense, end with a fenced code block of language tasks, one "- Title: one-line summary" line per task; the user gets them as Accept/Dismiss cards.)';
 /* user's rule: outstanding tasks first, a new ask goes to the END of the queue unless it says urgent (→ front of P.order, worked now).
    Ask into an empty queue = worked now too. now → send({work}) pins it in Rust (p.work) ∴ a handover/crash resumes it, not the queue head */
 const URGENT_RE = /(^|[\s#])(urgent|asap|right now|immediately)\b/i;
@@ -15,16 +15,16 @@ function fileNow(pid, t, n) {
   if (urgent) { const order = [n, ...(P(pid).order || []).filter(x => x !== n)]; P(pid).order = order; call('update_project', {pid, changes: {order}}).catch(() => {}); }
   return urgent || !iq /* not loaded → old behaviour */ || !iq.some(x => x.number && x.number !== n); // in-progress work is in iq too
 }
-// #597 issue on GitHub = Clauracle's short title + Screenshots lines; the user's exact words stay local (#309) until the working session writes a neutral description
-const NEUT = n => `On GitHub it has only Clauracle's short title and the Screenshots lines. The user's exact words and the notes for each image are in \`.git/clauracle-att/ask-${n}.md\` (local, never on GitHub): Read it first, it is the task. Then replace the placeholder line in the body with a neutral description (\`gh issue edit ${n} --body\`: no quotes of the user's words, no names or private details; keep the Screenshots lines) and fix the title if wrong. Read each image too, drawn markup on them = instructions.`; // #459 split/edit dropped them → markup asks lost
+// #597 issue on GitHub = Pubbi's short title + Screenshots lines; the user's exact words stay local (#309) until the working session writes a neutral description
+const NEUT = n => `On GitHub it has only Pubbi's short title and the Screenshots lines. The user's exact words and the notes for each image are in \`.git/clauracle-att/ask-${n}.md\` (local, never on GitHub): Read it first, it is the task. Then replace the placeholder line in the body with a neutral description (\`gh issue edit ${n} --body\`: no quotes of the user's words, no names or private details; keep the Screenshots lines) and fix the title if wrong. Read each image too, drawn markup on them = instructions.`; // #459 split/edit dropped them → markup asks lost
 // #252: one ask, several separate tasks → split like other AIs (related asks stay together); one line ∵ notes are one line each
 const SPLIT = n => ` Several separate asks in it (a wall of text) → split: keep the first (+ closely related ones) in #${n}, file each other separate one right after it (\`gh issue create --label clauracle --label task\`, own neutral description, never the user's raw words, + its Screenshots lines + a last line \`Ask file: .git/clauracle-att/ask-${n}.md\`), say which numbers in one line. Every part of the ask lands in one of them: none dropped.`;
 // one line each (bare() strips it for display; FILED_RE reads the number)
 const filedNote = (n, now, urgent) => now
-  ? `\n\n(Filed as issue #${n} by Clauracle${urgent ? ', marked urgent: it goes before the other open tasks' : ''}. Work on it now: ${NEUT(n)} Close it with a one-line summary when done.${SPLIT(n)} Not a task after all (a question, a status/unblock reply, already done) → answer it and \`gh issue close ${n} --reason "not planned"\`; an unblock reply → remove \`needs-user\` from the issue it unblocks and carry on with that.)`
-  : `\n\n(Filed as issue #${n} by Clauracle at the END of the task queue: open tasks come first (the user's rule), so don't start it now and don't view, check or edit #${n} (the session that works on it does that). Reply only "Queued as #${n}." in one line (not "already filed": nothing was filed twice), then carry on with the task you're on.${SPLIT(n)} It only adds to that task → comment a short summary + \`Ask file: .git/clauracle-att/ask-${n}.md\` on that task's issue, then close #${n} as a duplicate. Not a task (a question, a status/unblock reply) → answer it and \`gh issue close ${n} --reason "not planned"\`; an unblock reply → remove \`needs-user\` from the issue it unblocks and carry on with that.)`;
+  ? `\n\n(Filed as issue #${n} by Pubbi${urgent ? ', marked urgent: it goes before the other open tasks' : ''}. Work on it now: ${NEUT(n)} Close it with a one-line summary when done.${SPLIT(n)} Not a task after all (a question, a status/unblock reply, already done) → answer it and \`gh issue close ${n} --reason "not planned"\`; an unblock reply → remove \`needs-user\` from the issue it unblocks and carry on with that.)`
+  : `\n\n(Filed as issue #${n} by Pubbi at the END of the task queue: open tasks come first (the user's rule), so don't start it now and don't view, check or edit #${n} (the session that works on it does that). Reply only "Queued as #${n}." in one line (not "already filed": nothing was filed twice), then carry on with the task you're on.${SPLIT(n)} It only adds to that task → comment a short summary + \`Ask file: .git/clauracle-att/ask-${n}.md\` on that task's issue, then close #${n} as a duplicate. Not a task (a question, a status/unblock reply) → answer it and \`gh issue close ${n} --reason "not planned"\`; an unblock reply → remove \`needs-user\` from the issue it unblocks and carry on with that.)`;
 // #336 remark = comment/feedback/thanks (The Manager's triage in task_do "ask"): acknowledged, never filed
-const RNOTE = '\n\n(A remark, not a task (Clauracle): not filed, it reads as a reply or comment in the conversation. If it answers something you asked or agrees to something you proposed, carry on with that; otherwise reply briefly. If it asks for a change after all, add it to the task list the way your task rules say and say so.)';
+const RNOTE = '\n\n(A remark, not a task (Pubbi): not filed, it reads as a reply or comment in the conversation. If it answers something you asked or agrees to something you proposed, carry on with that; otherwise reply briefly. If it asks for a change after all, add it to the task list the way your task rules say and say so.)';
 // → issue number, 'question'/'remark' when triage says it's no task (nothing filed), 0 on failure (then it's sent unfiled, with a toast; never blocks the prompt)
 async function fileAsk(pid, t, a, id) {
   // #220: images → Rust saves them + lists their paths in the body (was names only → the session on the issue never saw them)
@@ -33,7 +33,7 @@ async function fileAsk(pid, t, a, id) {
   const loc = {number: 0, local: true, title: t.split('\n')[0].slice(0, 90), url: '', labels: [{name: 'local (being filed)', color: '9aa0a6'}], assignees: [], t: Date.now()};
   (FRESH[pid] ||= []).push(loc); issueRedraw(pid);
   try { const [url = '', title, warn] = String(await call('task_do', {pid, action: 'ask', id, arg: body, images: a.filter(x => x.data).map(x => ({media_type: x.media_type, data: x.data, name: x.name, notes: x.notes || []}))})).trim().split('\n'); if (warn) toast(warn, 'warn');
-    const cls = url.match(/^triage:(\w+)/)?.[1]; if (cls) { toast(`Not filed: Clauracle reads it as a ${cls}`, 'info'); return cls; }
+    const cls = url.match(/^triage:(\w+)/)?.[1]; if (cls) { toast(`Not filed: Pubbi reads it as a ${cls}`, 'info'); return cls; }
     const n = +(url.match(/\/issues\/(\d+)/)?.[1] || 0);
     if (n) FRESH[pid].push({number: n, title: title || loc.title, url, labels: [{name: 'clauracle'}, {name: 'task', color: '888'}], assignees: [], t: Date.now()});
     pollTeam(); return n; }
@@ -49,7 +49,7 @@ async function askNote(pid, m) {
 async function askLost() {
   for (const p of S.projects) {
     const v = await call('ask_lost', {pid: p.id, mark: false}).catch(() => []); if (!v.length) continue;
-    toast(`${p.name}: ${v.length} saved ask${v.length > 1 ? 's were' : ' was'} never filed`, 'warn', ['Hand to Clauracle', async () => {
+    toast(`${p.name}: ${v.length} saved ask${v.length > 1 ? 's were' : ' was'} never filed`, 'warn', ['Hand to Pubbi', async () => {
       const f = await call('ask_lost', {pid: p.id, mark: true}).catch(() => []); if (!f.length) return;
       (queue[p.id] ||= []).push({text: `These asks were saved but never filed (the app closed while filing them). Read each file; file the ones that are still new work the way your task rules say (neutral wording, add an \`Ask file:\` line), skip any already filed or done, and say in one line what you did:\n${f.map(x => '- ' + x).join('\n')}`, atts: [], work: 0});
       keepDraft(p.id, true); if (p.id === cur) drawQueue(); flushQueue(p.id);
@@ -73,15 +73,15 @@ function flushQueue(pid) {
     if (pid === cur) drawQueue(); keepDraft(pid, true);
     if (tasks.length) return toTasks(pid, tasks.map(m => m.text));
   }
-  const m = queue[pid].shift(); qDrop(pid, m); sendNow(pid, m) /* fresh bubble at the end ∵ Clauracle sees it now */; if (pid === cur) drawQueue(); keepDraft(pid, true);
+  const m = queue[pid].shift(); qDrop(pid, m); sendNow(pid, m) /* fresh bubble at the end ∵ Pubbi sees it now */; if (pid === cur) drawQueue(); keepDraft(pid, true);
 }
 // Continue waiting = handover written (ready), or the idle bar offering the next task (current project only: it's drawn)
 const contWaiting = pid => !busy[pid] && !RESTARTING && P(pid)?.cont !== 'off' && (P(pid)?.ready || (pid === cur && !$('ready').hidden && !$('contBtn').hidden));
 // sending = confirming the Continue: Claude first files them into TASKS.md (same session, plan only; bar says Wait…),
 // then on turn end the plan is re-read (Next updates) and the Continue runs (status busy:false → contGo)
-const TRIAGE = 'New from the user while a Continue waited. Only update TASKS.md now: urgent or blocking → reword it as a task at the TOP of the Queue; otherwise reword it into the Queue by priority (merge with a matching task); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Clauracle continues with the Queue\'s first task when this turn ends.\n\n';
+const TRIAGE = 'New from the user while a Continue waited. Only update TASKS.md now: urgent or blocking → reword it as a task at the TOP of the Queue; otherwise reword it into the Queue by priority (merge with a matching task); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Pubbi continues with the Queue\'s first task when this turn ends.\n\n';
 // ponytail: new issues land at the Queue's end (order is local, P.order); user drags urgent ones up
-const TRIAGE_ISSUES = 'New from the user while a Continue waited. Only file it now: one marked "Filed as issue #N" is filed already (fix its title/labels if needed, merge into a matching open issue: comment a short summary + `Ask file: .git/clauracle-att/ask-N.md` there, then close the dupe); others → `gh issue create --label clauracle --label <task|feature|fix>` (or add it to a matching open issue with `gh issue comment`); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Clauracle continues with the first open task when this turn ends.\n\n';
+const TRIAGE_ISSUES = 'New from the user while a Continue waited. Only file it now: one marked "Filed as issue #N" is filed already (fix its title/labels if needed, merge into a matching open issue: comment a short summary + `Ask file: .git/clauracle-att/ask-N.md` there, then close the dupe); others → `gh issue create --label clauracle --label <task|feature|fix>` (or add it to a matching open issue with `gh issue comment`); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Pubbi continues with the first open task when this turn ends.\n\n';
 const triaging = {}; // pid → plan-only turn running; Continue follows it
 /* ribbon: shows tucked (half under the composer); hover/click = pull up; tucks again on any click elsewhere, composer focus,
    4s off it or 8s on it without moving. Tucked = children pointer-events:none (CSS) → a click only reveals.
@@ -133,10 +133,10 @@ const unEntry = (pid, e) => { logs[pid] = (logs[pid] || []).filter(x => x !== e)
 const qBub = (pid, m) => { const e = userEntry(pid, m.text, m.atts, {st: 'queue'}); if (e.log) QB.set(m, e); };
 const qDrop = (pid, m) => { const e = m && QB.get(m); if (e) { unEntry(pid, e); QB.delete(m); } };
 // filed note → #N chip: re-render the bubble with the final text
-// task tags: filed by Clauracle (note in the text) or later by the session for this message (e.tasks)
+// task tags: filed by Pubbi (note in the text) or later by the session for this message (e.tasks)
 const filedTags = e => [...new Set([...[...e.text.matchAll(new RegExp(FILED_RE, 'g'))].map(m => +m[1]), ...e.tasks || []])].map(n => `<span class="filedtag" data-tip="${esc(((t = teamTasks(cur).find(x => x.number === n)) => t ? `#${n} ${t.title}` : `Task #${n}`)())}">#${n}</span>`).join('');
 function reBub(e, t, a) { if (t != null) e.text = utext(t, a); const old = USEREL.get(e)?.closest('.crow'), n = old && entry(e); if (n) { n.className = old.className; old.replaceWith(n); } }
-const TK = {queue: [icon('clock'), 'Queued: sends when this turn ends'], pend: [icon('clock'), 'Sending…'], sent: [icon('check'), 'Sent'], read: [icon('check2'), 'Received by Clauracle'], fail: [icon('warn'), 'Not sent']};
+const TK = {queue: [icon('clock'), 'Queued: sends when this turn ends'], pend: [icon('clock'), 'Sending…'], sent: [icon('check'), 'Sent'], read: [icon('check2'), 'Received by Pubbi'], fail: [icon('warn'), 'Not sent']};
 const tickHtml = e => `<span class="tk ${e.st}" data-tip="${TK[e.st][1]}">${TK[e.st][0]}</span>`;
 function tick(e, st) { e.st = st; const k = USEREL.get(e)?.closest('.crow')?.querySelector('.cm .tk'); if (k) k.outerHTML = tickHtml(e); }
 const readAll = pid => { (UNREAD[pid] || []).forEach(e => e.st !== 'fail' && tick(e, 'read')); UNREAD[pid] = []; if (INBOX[pid]?.length) { INBOX[pid] = []; keepDraft(pid, true); } };

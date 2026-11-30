@@ -5,7 +5,7 @@ use super::*;
 pub(crate) const NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn bin_dir() -> PathBuf {
-    home().join("bin") // where Clauracle puts a gh it downloaded
+    home().join("bin") // where Pubbi puts a gh it downloaded
 }
 
 /// `claude`/`gh` on PATH, or where their installers put them (a .app doesn't get the login shell's PATH).

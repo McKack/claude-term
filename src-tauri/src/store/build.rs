@@ -244,7 +244,7 @@ pub fn disk_free(dir: &str) -> Option<(u64, u64)> {
 }
 pub fn disk_low(dir: &str) -> bool { disk_free(dir).is_some_and(|(f, t)| f < (10 * GB).min(t / 10)) } // #118: was max → 1 TB drive w/ 101 GB free = "low" → wiped builds
 
-/// One janitor pass over (path, turn running → left alone); keep = session ids Clauracle resumes. Returns bytes freed.
+/// One janitor pass over (path, turn running → left alone); keep = session ids Pubbi resumes. Returns bytes freed.
 pub fn janitor(projects: &[(String, bool)], keep_sessions: &[String]) -> u64 {
     let mut freed = 0;
     let mut idle: Vec<(u64, &String)> = projects.iter().filter(|(_, busy)| !busy).map(|(d, _)| (idle_days(d).unwrap_or(0), d)).collect();
@@ -270,7 +270,7 @@ pub(crate) fn newest(p: &Path) -> std::time::SystemTime {
 }
 
 /// Claude Code's temp folder (scratchpads, diffs, probes): entries untouched for TMP_DAYS go. Hex-named folders hold
-/// one folder per session: those are judged one by one, and a session Clauracle resumes is kept whatever its age.
+/// one folder per session: those are judged one by one, and a session Pubbi resumes is kept whatever its age.
 pub(crate) const TMP_DAYS: u64 = 3;
 pub(crate) fn tmp_clean(root: &Path, keep: &[String]) -> u64 {
     let stale = |p: &Path| newest(p).elapsed().is_ok_and(|e| e.as_secs() > TMP_DAYS * 86400);
@@ -290,8 +290,8 @@ pub(crate) fn tmp_clean(root: &Path, keep: &[String]) -> u64 {
 }
 
 /// Claude Code leftovers: installer versions but the newest (it keeps several, ~300 MB each); when the home drive is low,
-/// transcripts (projects/*/<uuid>.jsonl + <uuid>/ dir) untouched 14+ days that no Clauracle project resumes.
-/// Only the transcript folders of Clauracle's own projects (`mine`): the user's other Claude Code history is not ours to delete.
+/// transcripts (projects/*/<uuid>.jsonl + <uuid>/ dir) untouched 14+ days that no Pubbi project resumes.
+/// Only the transcript folders of Pubbi's own projects (`mine`): the user's other Claude Code history is not ours to delete.
 pub(crate) fn claude_clean(home: &Path, mine: &[String], keep: &[String], low: bool) -> u64 {
     let mut freed = 0;
     let mut vs: Vec<_> = std::fs::read_dir(home.join(".local/share/claude/versions")).into_iter().flatten().flatten()
@@ -426,9 +426,9 @@ pub fn wrong_version(tag: &str, files: &[String]) -> Vec<String> {
 #[test]
 pub(crate) fn release_skips_other_versions() {
     let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    assert!(wrong_version("v0.1.4", &f(&["a/Clauracle_0.1.4_x64-setup.exe", "Clauracle_universal.app.tar.gz"])).is_empty());
-    assert_eq!(wrong_version("v0.1.2", &f(&["b/Clauracle_0.1.1_amd64.deb", "Clauracle_0.1.2_amd64.deb"])), ["Clauracle_0.1.1_amd64.deb"]);
+    assert!(wrong_version("v0.1.4", &f(&["a/Pubbi_0.1.4_x64-setup.exe", "Pubbi_universal.app.tar.gz"])).is_empty());
+    assert_eq!(wrong_version("v0.1.2", &f(&["b/Pubbi_0.1.1_amd64.deb", "Pubbi_0.1.2_amd64.deb"])), ["Pubbi_0.1.1_amd64.deb"]);
 }
 
-// ---- Clauracle's issues: label `clauracle` (= ours, ≠ hand-filed repo issues) + a type label (task/feature/fix/
+// ---- Pubbi's issues: label `clauracle` (= ours, ≠ hand-filed repo issues) + a type label (task/feature/fix/
 // suggestion); taken = assignee + `in progress` (no commits, all live on GitHub) ----

@@ -59,7 +59,7 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
     up.await.map_err(|e| e.to_string())??;
     emit(app, "status", json!({"pid": pid, "busy": false, "connected": true}));
     let mut names = HashMap::new();
-    // OpenCode has no system-prompt flag: Clauracle's rules ride in front of the session's first message
+    // OpenCode has no system-prompt flag: Pubbi's rules ride in front of the session's first message
     let pc = store::proj_cfg(&st.cfg.lock().unwrap(), &p);
     let mut intro = Some(system_prompt(&pc, &p).replace("mcp__clauracle__", "clauracle_")).filter(|_| !srv.resumed); // a resumed session has its rules already
     loop {
@@ -113,21 +113,21 @@ async fn serve_opencode(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<
     }
 }
 
-/// What Clauracle adds to the engine's system prompt for this project (CLI: --append-system-prompt; OpenCode: first message).
+/// What Pubbi adds to the engine's system prompt for this project (CLI: --append-system-prompt; OpenCode: first message).
 pub(crate) fn system_prompt(cfg: &Config, p: &Project) -> String {
     let mut append = format!("{APPEND}\n{}", if issue_mode(p) { ISSUE_RULES } else { HANDOVER_RULES });
     append += match p.cont.as_str() { "auto" => AUTO_RULES, "auto_answer" => AUTO_ANSWER_RULES, _ => "" };
     append += WORK_RULES;
     // voice: never address the user by name (read as sarcastic)
-    append += "\n# Voice\nThe user sees you as Clauracle. Reply plainly and directly, like a colleague; never address the user by name. \
-        \"You\" = Clauracle: answer as Clauracle (the app and the assistant in it), never as Claude/the underlying model. \
+    append += "\n# Voice\nThe user sees you as Pubbi. Reply plainly and directly, like a colleague; never address the user by name. \
+        \"You\" = Pubbi: answer as Pubbi (the app and the assistant in it), never as Claude/the underlying model. \
         Asked to do something in the app (open a tab, change a setting, add a service…) → do it with the clauracle `ui` tool.\n";
     if !p.ai_credit {
         append += "\n# Attribution\nNo AI credit in this repo: no Co-Authored-By trailers, no \"Generated with\" lines, never add \
             yourself as contributor/collaborator/author in commits, PRs, or files.\n";
     }
     if !p.build.build.is_empty() || !p.build.run.is_empty() {
-        append += &format!("\n# Build (Clauracle runs these itself after a task; don't repeat them)\nbuild: {}\nrun: {}\n",
+        append += &format!("\n# Build (Pubbi runs these itself after a task; don't repeat them)\nbuild: {}\nrun: {}\n",
                            p.build.build, p.build.run);
     }
     if issue_mode(p) { // ponytail: no setting ∵ GitHub project ⇒ issues always; local-only ⇒ TASKS.md
@@ -244,7 +244,7 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
     let env: Vec<(String, String)> = [store::account_env(&p.account, &acc),store::gh_env(&p.gh), store::gcloud_env(&p.gaccount, &p.gcp),
         vec![("CLAUDE_CODE_ENTRYPOINT".into(), "sdk-clauracle".into())]].concat();
     let mut cmd = tokio::process::Command::from(store::command(&claude));
-    // inherited creds (Clauracle started from a session of another account) would make Main run — and record
+    // inherited creds (Pubbi started from a session of another account) would make Main run — and record
     // usage — as that account: each session gets only its own account's vars (Main: the ~/.claude login)
     for k in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"] {
         cmd.env_remove(k);
@@ -303,7 +303,7 @@ pub(crate) async fn connect_and_serve(app: &AppHandle, st: &Arc<State>, pid: &st
             .collect() };
     for (n, e) in &cfg.agent_effort { if let Some(d) = agents.get_mut(n) { d["effort"] = json!(e); } }
     // any other agent of the CLI with a picked model: defined again for this session from its file, with that model
-    // (Clauracle's plugin agents get theirs through store::plugin_for; built-ins have no file: a stand-in from store::builtin_agent)
+    // (Pubbi's plugin agents get theirs through store::plugin_for; built-ins have no file: a stand-in from store::builtin_agent)
     let more: std::collections::BTreeSet<&String> = cfg.agent_models.keys().chain(cfg.agent_effort.keys()).filter(|n| *n != "manager" && !agents.contains_key(*n) && !st.plugin_dir.join("agents").join(format!("{n}.md")).exists()).collect();
     for n in more {
         if let Some(mut d) = store::agent_def(std::path::Path::new(&p.path), n).or_else(|| store::builtin_agent(n)) {
@@ -536,7 +536,7 @@ pub(crate) async fn after_turn(app: &AppHandle, st: &Arc<State>, pid: &str, live
         let was_handover = live.handing_over.swap(false, SeqCst);
         let p = p;
         let mut smart = false;
-        let mut restart_self = false; // #170: Clauracle built itself after a task → swap into the new build
+        let mut restart_self = false; // #170: Pubbi built itself after a task → swap into the new build
         let a = if p.build.after == "smart" { "smart_run" } else { p.build.after.as_str() }.to_string(); // #182 legacy smart = smart+run
         if !was_handover && a.starts_with("smart") {
             // #89: build + run only when the changes since the last good smart build matter (a fix or a big amount)
@@ -641,7 +641,7 @@ pub(crate) fn auto_continue(app: &AppHandle, st: &Arc<State>, pid: &str, live: &
     // gh failing (logged out, token revoked) → generic continue; twice in a row = endless empty sessions burning tokens → pause
     let blind = msg.as_deref().is_some_and(|m| m.starts_with(CONTINUE_ISSUES) && pin_of(m) == 0);
     if live.blind.swap(blind, SeqCst) && blind {
-        line(app, pid, "note", "Paused: Clauracle can't read the GitHub issues (check the gh account in Settings). Continue retries.");
+        line(app, pid, "note", "Paused: Pubbi can't read the GitHub issues (check the gh account in Settings). Continue retries.");
         return;
     }
     if msg.is_none() && p.answers.is_empty() {

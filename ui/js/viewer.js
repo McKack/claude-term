@@ -343,7 +343,7 @@ function send() {
   // a queued ask edited after filing: the edit goes into its local ask file (wins over the issue) + a note for the session
   const en = ed && +(t.match(FILED_RE)?.[1] || 0);
   if (en && bare(t).trim() !== bare(ed.m.text).trim()) { t = t.replace(/\s*\(Edited by the user after it was filed[^\n]*/g, '') + `\n\n(Edited by the user after it was filed as #${en}: the edited words are in its ask file; update the issue's summary to match, neutral wording.)`; call('ask_edit', {pid, n: en, text: bare(t)}).catch(() => {}); }
-  // #56: every direct ask (issue mode) is filed by Clauracle before it goes anywhere ∴ never lost, never unfiled.
+  // #56: every direct ask (issue mode) is filed by Pubbi before it goes anywhere ∴ never lost, never unfiled.
   // Chained per project → order kept while gh runs. Edited queued ones were filed already (text carries the note)
   // #93: a plain question (ends "?", not "can you…/please"; or "btw …") → not filed: answered + ```tasks cards (sugCards)
   // #212: doubt → file (a lost ask costs more than a filed question): Q only if ONE short sentence, no change/bug words
@@ -367,7 +367,7 @@ function send() {
     // Continue waiting: a typed prompt goes to Claude to triage into the Queue, and the work runs (toTasks)
     if (!qw && !slash && contWaiting(pid) && !ed && !a.length) { keepDraft(pid, true); if (opt.log) { reBub(opt, text, a); tick(opt, 'sent'); } return toTasks(pid, [text], opt.log); } // #460 keeps the bubble already shown
     const m = {text, atts: a, work: now ? n : 0};
-    if (!qw && !slash && busy[pid] && !RESTARTING && !a.length && !ed && await call('send_mid', {pid, text, work: m.work || null}).catch(() => false)) { // CLI feel: reaches Clauracle mid-turn
+    if (!qw && !slash && busy[pid] && !RESTARTING && !a.length && !ed && await call('send_mid', {pid, text, work: m.work || null}).catch(() => false)) { // CLI feel: reaches Pubbi mid-turn
       if (m.work) P(pid).work = m.work; if (opt?.log) { reBub(opt, text, a); tick(opt, 'read'); } }
     else if (busy[pid] || RESTARTING || qw) { q.splice(ed ? ed.i : q.length, 0, m); /* an edited one goes back to its place */ if (opt?.log) { reBub(opt, text, a); tick(opt, 'queue'); QB.set(m, opt); } }
     else sendNow(pid, m, opt?.log && opt);

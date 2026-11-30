@@ -1,4 +1,4 @@
-// Clauracle Bot: stands at the end of the chat, shows what is going on (mood) and gives the notifications in his bubble.
+// Pubbi: stands at the end of the chat, shows what is going on (mood) and gives the notifications in his bubble.
 // Editor and Terminal view, an open dialog or a scrolled-up chat: the normal toasts and the bell card do it instead.
 const botSin = Math.sin, PAUSED = {}, BOTN = []; // pid → limit ends (unix s); notifications in the bubble now
 let BOTM = 'Idle', BOTP = null, BOTLOOK = [0, 0], BOTBLINK = 0, BOTPOKE = 0, BOTLIST = false, BOTALL = false, BOTEND = true, BOTERR = 0, BOTDONE = 0, BOTYOURS = 0, BOTTALK = [0, 0], BOTKEY = 0, BOTSEEN = Date.now(), BOTHTML = null, BOTWAS = '', BOTTOLD = 0, BOTHOV = false;
@@ -21,15 +21,20 @@ const BOTMOOD = {
   Stuck: {eye: 'sad', f: t => [4 + botSin(t), -5, [54, 168], [196, 34 + botSin(t * 4) * 3]]},
   Asleep: {eye: 'closed', zz: 1, f: t => [6 + botSin(t * 1.2) * 2.4, -7, [54, 174], [196, 172]]},
   News: {eye: 'happy', f: t => [botSin(t * 2.4) * 2.4, 2, [40, 152], [230, 78 + botSin(t * 8) * 12]]}};
-// round, with a hint of oval, egg and bean drifting through it; w = how strong
-const botBlob = (t, w) => { const N = 40, p = Array.from({length: N}, (_, i) => { const q = i / N * Math.PI * 2, r = 76 * (1 + w * (.016 * botSin(2 * q + t * .7) + .009 * botSin(q * 2 - t * .43 + 1) + .006 * botSin(3 * q - t * .55 + 2) * (1 + .6 * botSin(t * .31)) + .012 * botSin(q + t * .9))); return [126 + r * 1.06 * Math.cos(q), 98 + r * .97 * botSin(q)]; });
-  const mid = (a, b) => ((a[0] + b[0]) / 2).toFixed(1) + ' ' + ((a[1] + b[1]) / 2).toFixed(1); return 'M' + mid(p[N - 1], p[0]) + p.map((a, i) => 'Q' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' ' + mid(a, p[(i + 1) % N])).join('') + 'Z'; };
-// the eyes are holes: they say everything by height, tilt and place
-const botEyes = (k, gx, gy) => [100, 154].map((x0, i) => { const s = i ? 1 : -1, x = x0 + 5 + gx * 2.6, y = 86 + gy * 2.2 + (k === 'up' ? -14 : 0), box = (w, h, r) => `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" class="be" transform="rotate(${r} ${x} ${y})"/>`;
-  return k === 'happy' ? `<path d="M${x - 13} ${y + 8}q13 -22 26 0" class="bl"/>` : k === 'closed' ? box(28, 8, 0) : k === 'focus' ? box(17, 40, s * 6) : k === 'sad' ? box(17, 38, -s * 10) : k === 'wide' ? box(20, 56, gx * .7) : box(17, 46, gx * .9 + (k === 'up' ? 4 : 0)); }).join('');
+// the star of the app mark (#i-logo: body and the two eyes), about 200 units wide here, its curves drifting a little; w = how strong
+const BOTD = [...document.querySelectorAll('#i-logo path')].map(p => p.getAttribute('d')), BOTFIT = 'translate(126 98) scale(.41) translate(-250 -258)';
+// the body's points made absolute (the mark is one M and relative curves), around the middle
+const BOTPTS = (() => { const n = BOTD[0].match(/-?\d*\.?\d+/g).map(Number), p = [[n[0] - 250, n[1] - 258]]; let [x, y] = n;
+  for (let i = 2; i + 5 < n.length; i += 6) { for (const j of [0, 2, 4]) p.push([x + n[i + j] - 250, y + n[i + j + 1] - 258]); x += n[i + 4]; y += n[i + 5]; } return p; })();
+const botBlob = (t, w) => { const f = BOTPTS.map(([x, y]) => { const q = Math.atan2(y, x), k = .41 * (1 + w * (.022 * botSin(2 * q + t * .7) + .012 * botSin(q * 3 - t * .55 + 2) + .012 * botSin(q + t * .9))); return (126 + x * k).toFixed(1) + ' ' + (98 + y * k).toFixed(1); });
+  return 'M' + f[0] + 'C' + f.slice(1).join(' ') + 'Z'; };
+// the eyes say everything by height, tilt and place; open = the mark's own
+const botEyes = (k, gx, gy) => [110, 167].map((x0, i) => { const s = i ? 1 : -1, x = x0 + gx * 1.6, y = 92 + gy * 1.4 + (k === 'up' ? -14 : 0), box = (w, h, r) => `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" class="be" transform="rotate(${r} ${x} ${y})"/>`;
+  if (k === 'open') return `<path d="${BOTD[i + 1]}" class="be" transform="translate(${(gx * 1.6).toFixed(1)} ${(gy * 1.4).toFixed(1)}) ${BOTFIT}"/>`;
+  return k === 'happy' ? `<path d="M${x - 13} ${y + 8}q13 -22 26 0" class="bl"/>` : k === 'closed' ? box(28, 8, 0) : k === 'focus' ? box(19, 30, s * 6) : k === 'sad' ? box(19, 34, -s * 10) : k === 'wide' ? box(22, 46, gx * .7) : box(19, 36, -5 + gx * .9 + (k === 'up' ? 4 : 0)); }).join('');
 // talking = separate shapes that cut from one to the next, 9 a second
 const BOTSAID = ['', [22, 20], [30, 9], [13, 13], '', [20, 12], [22, 20], '', [13, 13], [30, 9], [22, 20], '', '', [20, 12], [13, 13], [22, 20], ''];
-const botMouth = t => { const m = BOTSAID[Math.floor(t * 9) % BOTSAID.length]; return m ? `<rect x="${131 - m[0] / 2}" y="${138 - m[1] / 2}" width="${m[0]}" height="${m[1]}" rx="${Math.min(...m) / 2}" class="be"/>` : ''; };
+const botMouth = t => { const m = BOTSAID[Math.floor(t * 9) % BOTSAID.length]; return m ? `<rect x="${140 - m[0] / 2}" y="${132 - m[1] / 2}" width="${m[0]}" height="${m[1]}" rx="${Math.min(...m) / 2}" class="be"/>` : ''; };
 const botPencil = (x, y) => `<g transform="translate(${x} ${y}) rotate(52) translate(0 10)"><rect x="-6" y="-50" width="12" height="46" fill="#ffb84d"/><rect x="1" y="-50" width="5" height="46" fill="#f09a2e"/><path d="M-6 -50v-5a6 6 0 0 1 12 0v5Z" fill="#ff8f9c"/><path d="M1 -50v-10.500a6 6 0 0 1 5 5.500v5Z" fill="#ec7585"/></g>`;
 const BOTPAD = '<g transform="rotate(-3 126 176)"><rect x="90" y="139" width="72" height="20" rx="4" fill="#fff"/><rect x="82" y="144" width="88" height="68" rx="10" fill="#d98e4a"/><path d="M82 188q50 14 88 -14v28a10 10 0 0 1 -10 10h-68a10 10 0 0 1 -10 -10Z" fill="#c67d3c"/><rect x="109" y="134" width="34" height="15" rx="6" fill="#5c6390"/><path d="M109 143h34a6 6 0 0 1 -6 6h-22a6 6 0 0 1 -6 -6Z" fill="#494f78"/></g>';
 // the keyboard faces the bot: space row on his side, keys stand up from the board

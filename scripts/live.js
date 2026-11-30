@@ -1,6 +1,6 @@
 // Check a change in the real app: starts the debug build, runs JS expressions in its page, prints each result, closes it.
 // Usage: cargo build --manifest-path src-tauri/Cargo.toml, then  node scripts/live.js "<expr>" ["<expr>" …]
-// No expression = smoke test (the page script loaded). An argument "shot:<file.png>" saves a screenshot instead. Never touches the mouse, keyboard or an installed Clauracle.
+// No expression = smoke test (the page script loaded). An argument "shot:<file.png>" saves a screenshot instead. Never touches the mouse, keyboard or an installed Pubbi.
 // Careful: this is the user's real config. send() or task_do "new"/"ask" with a task files a real GitHub issue.
 const {spawn} = require('child_process'), path = require('path');
 const exprs = process.argv.slice(2), PORT = 9333;
@@ -8,7 +8,7 @@ if (!exprs.length) exprs.push("typeof send + ' ' + typeof fileAsk + ' ' + S.proj
 // Shells started by Claude Code carry CLAUDE* and NO_COLOR; the app must not inherit them
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|NO_COLOR$)/.test(k)));
 env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + PORT; // ponytail: Windows (WebView2) only
-const app = spawn(path.join(__dirname, '../src-tauri/target/debug/clauracle.exe'), ['--debug'], {env, stdio: 'ignore', windowsHide: true});
+const app = spawn(path.join(__dirname, '../src-tauri/target/debug/pubbi.exe'), ['--debug'], {env, stdio: 'ignore', windowsHide: true});
 let gone = false; app.on('exit', () => gone = true);
 const kill = (...f) => { try { spawn('taskkill', [...f, '/PID', String(app.pid)], {stdio: 'ignore', windowsHide: true}); } catch {} };
 // a closed window saves localStorage, a killed one loses the last seconds (up to a minute): close it, kill it only if it stays

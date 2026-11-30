@@ -1,5 +1,5 @@
 // ---- settings: Accounts (AI + GitHub) | Projects | Build | Extensions | Agents | Appearance | Notifications ----
-// #38 order: who + what | what Clauracle gets + Clauracle itself (divider before cx)
+// #38 order: who + what | what Pubbi gets + Pubbi itself (divider before cx)
 // #59: GitHub folded into Accounts; old page keys still open their new home
 const PAGES = {ai: ['user', 'Accounts'], projects: ['folder', 'Projects'], build: ['hammer', 'Build &amp; Release'], cx: ['plug', 'Extensions'], agents: ['bot', 'Agents'], look: ['sliders', 'Appearance'], notify: ['bell', 'Notifications']};
 let AGENTS = null;
@@ -46,7 +46,7 @@ function sjumpFill() { const s = $('sjump'); if (!s) return;
   s.hidden = s.options.length < 3; }
 function sjumpGo(s) { const el = sjumpEls()[s.value]; s.value = ''; if (el) jumpTo(() => el); }
 const FOOT = {ai: () => `<button class="btn" onclick="onbOpen('redo')">Redo onboarding…</button><button class="btn" onclick="onbOpen('demo')">Demo onboarding…</button>`, projects: () => mp ? `<button class="btn rpdf" onclick="repPdf(null, mp)">${icon('cal')}7-day report (.pdf)</button><button class="btn" onclick="removeProject()">Remove project</button>` : ''};
-// Clauracle's own (Ponytail, always on) + a separately installed ponytail plugin (duplicate of it): never offered
+// Pubbi's own (Ponytail, always on) + a separately installed ponytail plugin (duplicate of it): never offered
 const builtin = id => /^skill:(clauracle|ponytail):/.test(id);
 // what a project/account has on; one from before allow-lists (`on` null) has everything but its `off`
 const onOf = x => x.on ?? SET.catalog.map(i => i.id).filter(id => !x.off.includes(id));
@@ -81,7 +81,7 @@ const cxBad = i => i.kind === 'mcp' && !/^connected$/i.test(i.note);
 const cxNote = i => esc(i.note) + (!cxBad(i) ? '' : /^claude\.ai /.test(i.label)
   ? `, <a href="#" data-url="https://claude.ai/settings/connectors">Authenticate</a>, then Rescan` : ', run /mcp in the Terminal tab, then Rescan');
 const cxList = (kind, scope, x) => (scope.startsWith('project:') && kind === 'mcp' && cxItems(kind, scope).some(i => cxBad(i) && onOf(x).includes(i.id))
-  ? `<p class="hint">${icon('info')} Some picked connections aren't connected: Clauracle can't use them until they are.</p>` : '') + cxItems(kind, scope).map(i =>
+  ? `<p class="hint">${icon('info')} Some picked connections aren't connected: Pubbi can't use them until they are.</p>` : '') + cxItems(kind, scope).map(i =>
   optRow(esc(i.label), cxNote(i), scope === 'global' ? sw(!SET.off.includes(i.id), `cxLive(this); setGlobalOff('${esc(i.id)}', !this.checked)`)
     : sw(onOf(x).includes(i.id), `cxLive(this); toggleOn('${esc(scope)}', '${esc(i.id)}', this.checked)`))).join('')
   || empty('Nothing found yet', `<button class="btn sm" title="Ask Claude Code again for its connections and skills" onclick="cxRescan(this)">${icon('loop')}Rescan</button>`);
@@ -119,7 +119,7 @@ async function pickItems(scope, title, pre) {
   await call('set_items', {scope, items});
   closeDlg(); await refresh();
 }
-const askConn = p => pickItems('project:' + p.id, `What can Clauracle use in ${p.name}?`, p.on || []);
+const askConn = p => pickItems('project:' + p.id, `What can Pubbi use in ${p.name}?`, p.on || []);
 // #586 every added project goes through the setup wizard (AI, main model, agents, build), then its connections
 const askProject = p => projWiz(p.id);
 // projects from before allow-lists: ask once, ticked as they are now
@@ -129,7 +129,7 @@ async function askLegacy(pid) {
   if (!p || p.on != null || asked[pid]) return;
   asked[pid] = true;
   SET ||= await call('settings');
-  pickItems('project:' + pid, `Choose what Clauracle can use in ${p.name}`, onOf(p));
+  pickItems('project:' + pid, `Choose what Pubbi can use in ${p.name}`, onOf(p));
 }
 /* #213 Extensions › Find & install: skills.sh (skills) | MCP registry (servers) → ext_add (user-wide) → rescan → picked for
    the open project at once (allow-lists: else installed-but-off). EXF = last search, kept while Settings reopens. */
@@ -290,15 +290,15 @@ async function depsAi(k) {
 }
 // Custom agents: the user's own; each gets a random face seed on creation, clicking the face rolls a new one
 function agentsPage() {
-  return '<div data-f="g-own">' + sec('Custom agents' + infoI('Agents you write yourself. Switched off = none of them is given to Clauracle.'),
-    (AGENTS.length ? optRow('Give custom agents to Clauracle', '', sw(S.agents_on, 'call(\'set_agents\', {agents: AGENTS, on: this.checked}).then(() => openSettings())')) : '')
+  return '<div data-f="g-own">' + sec('Custom agents' + infoI('Agents you write yourself. Switched off = none of them is given to Pubbi.'),
+    (AGENTS.length ? optRow('Give custom agents to Pubbi', '', sw(S.agents_on, 'call(\'set_agents\', {agents: AGENTS, on: this.checked}).then(() => openSettings())')) : '')
     + `<div style="${S.agents_on ? '' : 'opacity:.5'}">` + (AGENTS.length ? '' : empty('No custom agents yet', `<button class="btn sm" onclick="agentAdd()">${icon('plus')}Add agent</button>`)) + AGENTS.map((a, i) => `<div class="agent"><div class="row"><button class="ib agface" title="Roll another face" onclick="agentSet(${i}, 'face', agentSeed())">${face(a.face || a.name, 26)}</button>${sw(a.on, `agentSet(${i}, 'on', this.checked)`)}<input class="mono" value="${esc(a.name)}" style="width:160px" onchange="agentSet(${i}, 'name', this.value.trim())">
         ${agPickCard(a.name.trim())}
         <span class="grow"></span><button class="ib" title="Remove agent" onclick="agentDel(${i})">${icon('trash')}</button></div>
-      <input value="${esc(a.description)}" placeholder="When Clauracle should use it" onchange="agentSet(${i}, 'description', this.value)">
+      <input value="${esc(a.description)}" placeholder="When Pubbi should use it" onchange="agentSet(${i}, 'description', this.value)">
       <textarea placeholder="Its instructions" onchange="agentSet(${i}, 'prompt', this.value)">${esc(a.prompt)}</textarea></div>`).join('')
     + `</div>`, AGENTS.length ? agentAddBtn() : '') + '</div>'
-    + sec('Chat', optRow('Group thread', 'What Clauracle and its agents say to each other shows in the chat as one thread you can reply in', sw(UI.gt, 'UI.gt = this.checked; layout(); cur && drawLog()')));
+    + sec('Chat', optRow('Group thread', 'What Pubbi and its agents say to each other shows in the chat as one thread you can reply in', sw(UI.gt, 'UI.gt = this.checked; layout(); cur && drawLog()')));
 }
 /* #407 Claude Code's own agents (built-ins, ~/.claude/agents, plugins): CCAG ← "commands" event (CLI initialize `agents`);
    off = global cfg.off "agent:<name>" → Rust denies Agent(name)/Task(name); session reconnects (set_off) */
@@ -324,8 +324,8 @@ function ccAgents() {
   // a switched-off name some project reports but this list lacks is that project's own agent: listed on its page only
   const known = new Set(Object.values(CCAGS).flat().map(a => a.name));
   const xs = [...(CCAG || []).filter(a => !own.has(a.name)), ...off.filter(n => !AGHIDE.test(n) && !known.has(n) && !(CCAG || []).some(a => a.name === n)).map(name => ({name}))];
-  return sec('Clauracle agents' + infoI('The fixed agents your AI provider brings (built-in, its agents folder, plugins). These are the defaults a new project starts with; each project keeps its own in Settings > Projects > Agents. Switched off = Clauracle can\'t start it.'),
-    optRow('Auto-deploy agents' + infoI('While Clauracle works on its task, later tasks that touch other files go to the agent that fits them, up to two at a time.'), '', sw(S.agents_auto, "call('set_agents', {agents: AGENTS, auto: this.checked}).then(() => openSettings())"))
+  return sec('Pubbi agents' + infoI('The fixed agents your AI provider brings (built-in, its agents folder, plugins). These are the defaults a new project starts with; each project keeps its own in Settings > Projects > Agents. Switched off = Pubbi can\'t start it.'),
+    optRow('Auto-deploy agents' + infoI('While Pubbi works on its task, later tasks that touch other files go to the agent that fits them, up to two at a time.'), '', sw(S.agents_auto, "call('set_agents', {agents: AGENTS, auto: this.checked}).then(() => openSettings())"))
     + optRow(`<span class="row" style="gap:8px">${face('The Manager', 24)}<b>The Manager</b></span>`, QUOTE['The Manager'],
         agPickCard('manager'))
     + agRows(xs, g => { const a = g[0], names = esc(JSON.stringify(g.map(x => x.name))); // one row per role name; its switch covers every agent behind it
@@ -337,7 +337,7 @@ function ccAgents() {
    then the session hands its work to that AI through the delegate tool (store::relay_agent). An old relay: pick is shown as the default. */
 const AGDEF = {apprentice: 'haiku', mentor: 'sonnet', master: 'opus', manager: 'haiku'}, TIER = {haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus'};
 const agPlug = g => g.map(x => x.name.match(/^clauracle:(\w+)$/)?.[1]).find(n => AGDEF[n]);
-// an agent's own model when nothing is picked: Clauracle's tiers, a custom agent's tier, else whatever its definition says
+// an agent's own model when nothing is picked: Pubbi's tiers, a custom agent's tier, else whatever its definition says
 const agDefL = n => TIER[AGDEF[n] || AGENTS.find(a => a.name.trim() === n)?.model] || (AGENTS.some(a => a.name.trim() === n) ? 'Same as session' : 'Its own model');
 // the pick as an AI card (same look as the project's AI cards): icon, kind on top, name below, chevron
 // #586 pid = the project's own picks (None = Settings > Agents, copied on its first change); no pid = the defaults for new projects
@@ -437,7 +437,7 @@ const youFind = el => { const q = el.value.trim().toLowerCase();
   el.closest('.you').querySelectorAll('.chips .pill:not(.on)').forEach(c => c.hidden = !!q && !c.textContent.toLowerCase().includes(q)); };
 function youHtml() {
   const y = S.you || {}, tags = y.tags || [], all = [...new Set([...tags, ...YOU_TAGS])];
-  return fold('a-you', 'You' + infoI('Optional. The nickname labels your own messages in the chat. Clauracle reads interests and preferences only when a choice depends on your taste.'), `<div class="you">    <div class="grid2"><span>Nickname</span><input value="${esc(y.nick || '')}" placeholder="${esc(P()?.gh || 'e.g. Kim')} (default: your GitHub name)" onchange="you({nick: this.value})">
+  return fold('a-you', 'You' + infoI('Optional. The nickname labels your own messages in the chat. Pubbi reads interests and preferences only when a choice depends on your taste.'), `<div class="you">    <div class="grid2"><span>Nickname</span><input value="${esc(y.nick || '')}" placeholder="${esc(P()?.gh || 'e.g. Kim')} (default: your GitHub name)" onchange="you({nick: this.value})">
       <span>Interests</span><div><input placeholder="Search or add your own (Enter)" style="width:100%;margin-bottom:6px" oninput="youFind(this)" onkeydown="if (event.key === 'Enter' && this.value.trim()) youTag(this.value.trim())">
         <div class="chips">${all.map(t => `<span class="pill${tags.includes(t) ? ' on' : ''}" onclick="youTag(${esc(JSON.stringify(t))})">${esc(t)}</span>`).join('')}</div></div>
       <span>Preferences</span><textarea style="width:100%;min-height:60px;font-size:var(--fs)" placeholder="e.g. TypeScript over JS, short answers, explain like I'm new to Rust, dark UIs" onchange="you({prefs: this.value})">${esc(y.prefs || '')}</textarea>
@@ -447,7 +447,7 @@ function youHtml() {
 function acctSteps() {
   const st = [[S.accounts.length > 0, 'Sign in to Claude', `<div class="btnrow"><button class="btn sm" onclick="addAcctDlg()">${icon('plus')}Add account</button></div>`],
     [ghUsers.length > 0, 'Add a GitHub account', `<div class="btnrow">${S.gh ? `<button class="ib" title="Add a GitHub account" onclick="jumpTo('[data-f=a-gh]'); addGh()">${icon('plus')}</button>` : `<button class="btn primary" onclick="install('gh', this).then(() => reloadSettings())">Install the GitHub CLI</button>`}</div>`],
-    [!!(S.you?.nick || S.you?.tags?.length), 'Tell Clauracle about you (optional)', `<div class="btnrow"><button class="btn" onclick="jumpTo('[data-f=a-you]')">Open You</button></div>`]];
+    [!!(S.you?.nick || S.you?.tags?.length), 'Tell Pubbi about you (optional)', `<div class="btnrow"><button class="btn" onclick="jumpTo('[data-f=a-you]')">Open You</button></div>`]];
   if (st[0][0] && st[1][0]) return '';
   return `<ol class="stepper" style="margin-bottom:14px">${st.map(([ok, t, body], i) => `<li class="${ok ? 'done' : ''}"><span class="sn">${ok ? icon('check') : i + 1}</span><b>${t}</b>${ok ? '' : body}</li>`).join('')}</ol>`;
 }
@@ -521,7 +521,7 @@ function devFoundHtml() {
     .then(r => { FOUND = r; const el = $('devFound'); if (el) el.outerHTML = devFoundHtml(); }, () => FOUND = []);
   const xs = Array.isArray(FOUND) ? FOUND : [];
   const what = f => f.ssh ? `${esc(f.names[0])} <span class="dim">${esc(f.who)}, from your SSH config</span>` : `${DEVK[f.kind].name} ${f.keys.length > 1 ? 'keys' : 'key'} <span class="dim">found in ${esc(f.names.join(', '))}</span>`;
-  return `<div id="devFound">${xs.length ? fold('a-rec', 'Recommended imports' + infoI('Logins Clauracle found on this computer: keys in your projects and servers in your SSH config. Import saves one as an account here, so every project can pick it.'),
+  return `<div id="devFound">${xs.length ? fold('a-rec', 'Recommended imports' + infoI('Logins Pubbi found on this computer: keys in your projects and servers in your SSH config. Import saves one as an account here, so every project can pick it.'),
     xs.map((f, i) => `<div class="row" style="gap:8px;margin:0 0 8px">${icon(DEVK[f.kind].ic)}<span class="grow"><small class="dim">${DEVK[f.kind].name}</small> ${what(f)}</span>`
       + `<button class="btn sm" onclick="devImport(${i})">Import</button></div>`).join(''), xs.length, '', true) : ''}</div>`;
 }
@@ -568,31 +568,31 @@ const DEVK = {
   warpbuild: {name: 'WarpBuild', ic: 'cloud', svc: [], url: 'https://app.warpbuild.com', keys: ['WARPBUILD_ORG'], hint: 'Paid per minute', cloud: 'Linux, Windows and macOS, paid per minute.'},
   avrea: {name: 'Avrea', ic: 'cloud', svc: [], url: 'https://console.avrea.com/', keys: ['AVREA_ORG'], hint: 'Linux, $12 free a month', cloud: 'Linux only: the other platforms stay on GitHub. $12 credit a month. Organizations only.'},
   ubicloud: {name: 'Ubicloud', ic: 'cloud', svc: [], url: 'https://console.ubicloud.com', keys: ['UBICLOUD_ORG'], hint: 'Linux, $2.50 free a month', cloud: 'Linux only: the other platforms stay on GitHub. $2.50 credit a month, card required.'},
-  // a server reached over SSH (cPanel, Plesk, a VPS): Clauracle makes the deploy key and installs it with the password
+  // a server reached over SSH (cPanel, Plesk, a VPS): Pubbi makes the deploy key and installs it with the password
   ssh: {name: 'SSH server', ic: 'term', svc: ['website'], url: '', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER', 'SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY'], hint: 'Web hosting over SSH'}};
 /* The account dialog walks through these steps: t title, how = where to click and what to copy, url = the page to open,
-   keys = the fields this step fills, x = Clauracle's own setup buttons (the CLI tools and Downloads do the work), check = test the token (Rust dev_check). */
+   keys = the fields this step fills, x = Pubbi's own setup buttons (the CLI tools and Downloads do the work), check = test the token (Rust dev_check). */
 const DEVGUIDE = {
   apple: [{t: 'Find your Team ID', how: 'Sign in at Apple Developer and copy the <b>Team ID</b> from Membership details.', url: 'https://developer.apple.com/account#MembershipDetailsCard', keys: ['APPLE_TEAM_ID']},
-    {t: 'Signing certificate', how: 'Make signing request saves <span class="mono">devid.csr</span> in Downloads and opens Apple: pick <b>Developer ID Application</b>, G2 Sub-CA, upload the file and download the certificate. Clauracle picks it up from Downloads and fills the fields.',
+    {t: 'Signing certificate', how: 'Make signing request saves <span class="mono">devid.csr</span> in Downloads and opens Apple: pick <b>Developer ID Application</b>, G2 Sub-CA, upload the file and download the certificate. Pubbi picks it up from Downloads and fills the fields.',
       x: () => `<span class="row"><button class="btn sm primary" onclick="devCsr()">Make signing request</button><button class="btn sm" onclick="devCer()">Load .cer…</button></span>`, keys: ['APPLE_SIGNING_IDENTITY', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD']},
-    {t: 'App-specific password', how: 'In Sign-In and Security › <b>App-Specific Passwords</b>, add one named Clauracle. Fill in your Apple ID email and paste the password.', url: 'https://account.apple.com/account/manage', keys: ['APPLE_ID', 'APPLE_PASSWORD']},
-    {t: 'App Store Connect API key', how: 'Get the key opens Apple: Integrations › Team Keys › <b>+</b>, access App Manager, then <b>Download</b> the .p8 (Apple offers it once). Clauracle picks it up from Downloads and fills two fields. Then copy the <b>Issuer ID</b> shown above the keys.',
+    {t: 'App-specific password', how: 'In Sign-In and Security › <b>App-Specific Passwords</b>, add one named Pubbi. Fill in your Apple ID email and paste the password.', url: 'https://account.apple.com/account/manage', keys: ['APPLE_ID', 'APPLE_PASSWORD']},
+    {t: 'App Store Connect API key', how: 'Get the key opens Apple: Integrations › Team Keys › <b>+</b>, access App Manager, then <b>Download</b> the .p8 (Apple offers it once). Pubbi picks it up from Downloads and fills two fields. Then copy the <b>Issuer ID</b> shown above the keys.',
       x: () => `<span class="row"><button class="btn sm primary" onclick="devAsc()">Get the key</button><button class="btn sm" onclick="devP8()">Load newest .p8 from Downloads</button></span>`, keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'], check: 1}],
-  play: [{t: 'Make the service account', how: 'Pick a Google account and its Cloud project: Clauracle makes the account with gcloud and saves its JSON key here.',
+  play: [{t: 'Make the service account', how: 'Pick a Google account and its Cloud project: Pubbi makes the account with gcloud and saves its JSON key here.',
       x: () => { setTimeout(devGcp); return `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`; }, keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
     {t: 'Invite it in Play Console', how: 'Users and permissions › <b>Invite new users</b>: paste the email from step 1 (it is copied) and give it the release rights.', url: 'https://play.google.com/console/users-and-permissions'}],
   steam: [{t: 'Make a Web API key', how: 'In Users &amp; Permissions › <b>Manage Groups</b>, open your group and click <b>Create WebAPI Key</b>, then copy it.', url: 'https://partner.steamgames.com/pub/groups/', keys: ['STEAM_WEB_API_KEY']}],
-  vercel: [{t: 'Make a token', how: 'Click <b>Create Token</b>, name it Clauracle, pick your team as scope and <b>No expiration</b>, then copy the token (shown once).', url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], check: 1}],
+  vercel: [{t: 'Make a token', how: 'Click <b>Create Token</b>, name it Pubbi, pick your team as scope and <b>No expiration</b>, then copy the token (shown once).', url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], check: 1}],
   supabase: [{t: 'Sign in to Supabase', how: 'Sign in, or make a free account. Your projects are linked later, per project, with this token.', url: 'https://supabase.com/dashboard/sign-in'},
-    {t: 'Make an access token', how: 'Click <b>Generate new token</b>, name it Clauracle, then copy the token that starts with <span class="mono">sbp_</span> (shown once).', url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], check: 1}],
+    {t: 'Make an access token', how: 'Click <b>Generate new token</b>, name it Pubbi, then copy the token that starts with <span class="mono">sbp_</span> (shown once).', url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], check: 1}],
   stripe: [{t: 'Open your API keys', how: 'Sign in to the Stripe dashboard. The <b>Test mode</b> switch at the top picks test or live keys.', url: 'https://dashboard.stripe.com/apikeys'},
     {t: 'Copy both keys', how: 'Copy the <b>Publishable key</b> (<span class="mono">pk_</span>), then click Reveal on the <b>Secret key</b> (<span class="mono">sk_</span>) and copy it.', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], check: 1}],
   directadmin: [{t: 'Your panel', how: 'The address you sign in to DirectAdmin at, with its port (e.g. <span class="mono">https://server.example.com:2222</span>), and your user name.', keys: ['DA_URL', 'DA_USER']},
     {t: 'Make a Login Key', how: 'In the panel: Account Manager › <b>Login Keys</b> › Create, allow the <span class="mono">CMD_API_*</span> commands, then copy the key.', url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_KEY']}],
   cloudflare: [{t: 'Make a DNS token', how: 'The page opens with DNS edit rights filled in: click <b>Continue to summary</b>, then <b>Create Token</b> and copy it (shown once).', url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], check: 1}],
   ssh: [{t: 'Your server', how: 'The address and user name from your host\'s welcome email or control panel (cPanel: <b>SSH Access</b>).', keys: ['SITE_SSH_HOST', 'SITE_SSH_USER']},
-    {t: 'Deploy key', how: 'Clauracle makes the key and copies the public part: add it in the hosting panel, or install it here with the server password (used once, not saved).',
+    {t: 'Deploy key', how: 'Pubbi makes the key and copies the public part: add it in the hosting panel, or install it here with the server password (used once, not saved).',
       x: () => `<span class="row"><button class="btn sm primary" onclick="devSshKey()">Make deploy key</button></span><span class="row" style="margin-top:6px"><input id="dkPw" type="password" placeholder="Server password" class="grow"><button class="btn sm" onclick="devSshInstall()">Install key</button></span>`, keys: ['SITE_SSH_PRIVATE_KEY', 'SITE_SSH_PUBLIC_KEY']}]};
 for (const [id, k] of Object.entries(DEVK)) if (k.cloud) DEVGUIDE[id] = [{t: `Switch ${k.name} on for GitHub`, how: `Sign in with GitHub and install ${k.name}'s GitHub App where your projects are. ${k.cloud}`, url: k.url},
   {t: 'Where it is on', how: 'The GitHub organization (or account) you installed it for.', keys: k.keys}];
@@ -810,9 +810,9 @@ const PW_SETUP = () => { if (odemo() || !wizP()) return wizDemo('Your usual setu
     <div class="btnrow"><button class="btn primary" onclick="wizApply()"${h.applied ? ' disabled' : ''}>${icon('check')}${h.applied ? 'Applied' : 'Use this setup'}</button></div>
     ${h.applied ? `<p class="hint">Services added: ${esc(svcOf(P(p.id)).map(i => SERVICES[i].name).join(', ') || 'none')}.${miss.length ? ` Still to sign in (Settings > Accounts): ${esc(miss.map(([k]) => DEVK[k].name).join(', '))}.` : ''}</p>` : ''}`; };
 const PW = [PW_AI, PW_MAIN, PW_AGENTS, PW_SETUP, PW_BUILD];
-const PW_DONE = () => `${icon('check').replace('class="i"', 'class="i ologo"')}<h1>${esc(wizP()?.name || 'Project')} is set up</h1><p class="dim">Next you pick what Clauracle may use in it. All of this stays under Settings > Projects.</p>`;
+const PW_DONE = () => `${icon('check').replace('class="i"', 'class="i ologo"')}<h1>${esc(wizP()?.name || 'Project')} is set up</h1><p class="dim">Next you pick what Pubbi may use in it. All of this stays under Settings > Projects.</p>`;
 function projWiz(pid) { WIZP = mp = pid; onbOpen('proj', [ONB_PROJ, ...PW, PW_DONE]); }
-// #586 agents for one project: switch + AI per role (Clauracle's own roles until a session has listed the CLI's agents)
+// #586 agents for one project: switch + AI per role (Pubbi's own roles until a session has listed the CLI's agents)
 const agOffOf = p => p.agents_off ?? (SET?.off || []).filter(i => i.startsWith('agent:')).map(i => i.slice(6));
 const agListed = () => { const l = (CCAG || []).filter(a => !AGHIDE.test(a.name)); return l.length ? l : ['apprentice', 'mentor', 'master'].map(k => ({name: 'clauracle:' + k})); };
 function projAgents(p) {
@@ -873,7 +873,7 @@ const ONB_NEED = () => { const n = habNeeds(), h = hab(), web = (h.makes || []).
   return `<h1>Accounts you need</h1><p class="dim">Only what your answers call for. Skip anything for now: Settings > Accounts adds them later.</p>`
     + (n.length ? n.map(card).join('') : '<div class="box"><p class="dim">Nothing more to add. Add your answers on the previous page and the matching accounts show up here.</p></div>') + ssh; };
 const ONBS = [
-  () => `${icon('logo').replace('class="i"', 'class="i ologo"')}<h1>${odemo() ? 'Onboarding demo' : 'Welcome to Clauracle'}</h1><p class="dim">${odemo() ? 'Example data in every step. Click around and press Next any time: nothing you do here is saved.'
+  () => `${icon('logo').replace('class="i"', 'class="i ologo"')}<h1>${odemo() ? 'Onboarding demo' : 'Welcome to Pubbi'}</h1><p class="dim">${odemo() ? 'Example data in every step. Click around and press Next any time: nothing you do here is saved.'
     : 'Build websites, software and games with Claude Code and GitHub. A few steps and you are ready; you can change all of it later in Settings.'}</p>`,
   ...(HOST === 'macos' ? [ONB_PERM, ONB_NICK] : [ONB_NICK, ONB_PERM]),
   () => `<h1>Your accounts</h1><p class="dim">Sign in once here. Each project then picks which of these it uses.</p>
@@ -883,7 +883,7 @@ const ONBS = [
       : otherCards()}<button class="btn" onclick="${odemo() ? 'onbDemo()' : 'otherAdd(this)'}">${icon('plus')}GitHub, Google…</button></div><p id="ghMsg" class="hint"></p>`,
   ONB_HAB, ONB_NEED, ONB_PROJ, ...PW,
   () => `${icon('check').replace('class="i"', 'class="i ologo"')}<h1>${odemo() ? 'End of the demo' : "You're set"}</h1><p class="dim">${odemo() ? 'That was every step. Redo onboarding in Settings > Accounts sets things up for real.'
-    : 'Next you pick what Clauracle may use in your project. Accounts, agents and build settings stay under Settings.'}</p>`];
+    : 'Next you pick what Pubbi may use in your project. Accounts, agents and build settings stay under Settings.'}</p>`];
 function onbOpen(mode = '', pages = ONBS) {
   if ($('onb')) return;
   if ($('dlg').open) closeDlg();
@@ -898,7 +898,7 @@ function onbOpen(mode = '', pages = ONBS) {
 function onbDraw() {
   const o = $('onb'); if (!o) return partsDraw(); // the same controls inside the chat
   const w = $('wbar'); o.style.top = (w && !w.hidden ? w.offsetHeight : 0) + 'px'; // the own title bar stays usable
-  // a conversation: steps done so far (one line each), then Clauracle Bot says the current one above its controls
+  // a conversation: steps done so far (one line each), then Pubbi says the current one above its controls
   const pg = OPG.map(f => pageSplit(f())), c = pg[ONB], tr = o.querySelector('.otrack'), same = tr._n === ONB, top = tr.scrollTop; tr._n = ONB;
   if (!same) BOTTOLD = Date.now();
   tr.innerHTML = `<div class="ocol${same ? '' : ' new'}">${pg.slice(1, ONB).map((x, i) => `<button class="opast" onclick="ONB = ${i + 1}; onbDraw()">${icon('check')}<span class="grow">${x.t}</span><span class="dim">Change</span></button>`).join('')}
@@ -920,7 +920,7 @@ function onbProj(f) { WIZP = ''; onbEnd(); f(); }
 async function onbNotify() {
   if (odemo()) { ONOTE = 'granted'; return onbDraw(); }
   ONOTE = await (T.notification?.requestPermission?.() ?? Promise.resolve('granted')).catch(() => 'denied');
-  if (ONOTE === 'granted') call('test_notify'); else toast('Notifications are off. Turn them on for Clauracle in your system settings.', 'info');
+  if (ONOTE === 'granted') call('test_notify'); else toast('Notifications are off. Turn them on for Pubbi in your system settings.', 'info');
   onbDraw();
 }
 // a refused prompt still counts as answered: the gate waits for an answer, not a yes
@@ -1005,7 +1005,7 @@ function lookPage() {
       `<span class="row" style="gap:10px"><input type="range" min="80" max="150" step="5" value="${LOOK.scale}" style="width:160px;padding:0;border:0;background:none"
         oninput="this.nextElementSibling.textContent=this.value+'%'" onchange="setLook({scale:+this.value})"><b style="width:40px">${LOOK.scale}%</b>
         <button class="btn sm" onclick="setLook({scale:100})">Reset</button></span>`)}</div>`)
-    + sec('Clauracle Bot', `<div class="box">${optRow('Show in the chat', 'Says what is going on and gives the notifications. Off brings back the Working pill and pop-up messages', sw(LOOK.bot !== false, 'setLook({bot:this.checked})'))}</div>`)
+    + sec('Pubbi', `<div class="box">${optRow('Show in the chat', 'Says what is going on and gives the notifications. Off brings back the Working pill and pop-up messages', sw(LOOK.bot !== false, 'setLook({bot:this.checked})'))}</div>`)
     + sec('Performance', `<div class="box">${optRow('Frosted glass', 'Blur behind menus and dialogs. Off is lighter to draw', sw(LOOK.glass, 'setLook({glass:this.checked})'))}
     ${optRow('Animations', 'Shimmer, pulses and fades', sw(LOOK.motion, 'setLook({motion:this.checked})'))}</div>`);
 }
@@ -1036,7 +1036,7 @@ async function csLoad(scope = CS.scope) {
   const acct = CS.acct, a = S.accounts.find(x => x.id === acct);
   CS = {scope, acct, ...await call('claude_settings', {scope, pid: cur || ''})};
   const j = CS.json, perm = j?.permissions || {}, el = $('csBody'); if (!el) return;
-  const sc = {['account:' + acct]: `${a?.nick || acct} only (Clauracle sessions on this account)`, user: 'Every account (+ plain claude in a terminal)',
+  const sc = {['account:' + acct]: `${a?.nick || acct} only (Pubbi sessions on this account)`, user: 'Every account (+ plain claude in a terminal)',
     ...(cur ? {project: `${P().name}: shared (committed)`, local: `${P().name}: only you (not committed)`} : {})};
   const list = k => sec({allow: 'Allow without asking', ask: 'Always ask', deny: 'Never allow'}[k], `<div class="row" style="flex-wrap:wrap;gap:6px">${(perm[k] || []).map((r, i) => `<span class="pill mono">${esc(r)} <a style="cursor:pointer" title="Remove" onclick="csEdit(j => j.permissions.${k}.splice(${i}, 1))">${icon('trash')}</a></span>`).join('') || '<span class="hint">None yet: add a rule below.</span>'}</div>
     <div class="row" style="margin-top:6px"><input class="grow mono" placeholder="e.g. Bash(npm test:*), Read(./src/**), WebFetch(domain:github.com)"

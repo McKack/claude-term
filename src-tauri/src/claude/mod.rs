@@ -26,17 +26,17 @@ pub use plan::*;
 
 const LESSONS_MAX: usize = 30; // ponytail: ~30 one-liners ≈ 1k tokens per session; prune in Settings › Accounts
 
-const APPEND: &str = "You are running inside Clauracle, a desktop app around Claude Code that keeps long work going \
+const APPEND: &str = "You are running inside Pubbi, a desktop app around Claude Code that keeps long work going \
 across fresh sessions through a task list and HANDOVER.md. Its tools: mcp__clauracle__ready (the task is done and plan + \
-handover are written: Clauracle clears the context and continues) and mcp__clauracle__ask (questions for the user, queued; never \
+handover are written: Pubbi clears the context and continues) and mcp__clauracle__ask (questions for the user, queued; never \
 wait for them) and mcp__clauracle__delegate (hand a self-contained task to another account's AI, any provider, and get its answer back; read-only unless write is true) and mcp__clauracle__browser (open, use and check web pages in the Browser tab, where the user sees it; \
-use it instead of other browser tools, and after changing a page look at it there) and mcp__clauracle__show (put one of Clauracle's own controls into the chat when the user should set something). Save tokens: hand searching, reading many files and running builds/tests to the helper agents \
+use it instead of other browser tools, and after changing a page look at it there) and mcp__clauracle__show (put one of Pubbi's own controls into the chat when the user should set something). Save tokens: hand searching, reading many files and running builds/tests to the helper agents \
 (Task tool) when they fit, and keep your own replies short. Helpers come in three tiers: clauracle:apprentice (or Explore) \
 for cheap lookups, reads and running builds/tests; clauracle:mentor (or general-purpose) for focused implementation, tests \
 and reviews; clauracle:master (or Plan) only for hard design, stubborn bugs and security reviews.";
 
 const HANDOVER_RULES: &str = "
-# Handover (Clauracle)
+# Handover (Pubbi)
 - TASKS.md at the project root = the ONE task list: an ordered \"## Queue\" of open tasks (first = next) holding only
   work you can start now. \"## Waiting on the user\" = YOUR OWN ideas needing the user's yes (shown as suggestions): rare,
   only clearly high-value ones, never already in the Queue, done (CHANGES.md) or asked by the user. A user's request
@@ -59,21 +59,21 @@ const HANDOVER_RULES: &str = "
 
 /// HANDOVER_RULES for a project on GitHub: tasks = issues (one list for Plan tab, Next pill, Continue, team; no TASKS.md drift).
 const ISSUE_RULES: &str = "
-# Handover (Clauracle)
-- Tasks = open GitHub issues labelled `clauracle`: the ONE task list (no TASKS.md). Clauracle's continue message lists
+# Handover (Pubbi)
+- Tasks = open GitHub issues labelled `clauracle`: the ONE task list (no TASKS.md). Pubbi's continue message lists
   them in order (first = next; work on that one only, the rest wait); `gh issue view N` for details. Outstanding work
   comes before new asks: a new ask goes to the END of the list unless the user says it's urgent. Skip issues someone
   else is assigned to.
-- Clauracle files the user's asks as issues itself (\"Filed as issue #N\" note): don't file them again. Never lose one:
+- Pubbi files the user's asks as issues itself (\"Filed as issue #N\" note): don't file them again. Never lose one:
   an ask that reached you without that note and is new work → `gh issue create --label clauracle --label <task|feature|fix>`.
 - Do NOT create issues for your own follow-ups, ideas, live checks, rebuilds or splits: that piles up work nobody asked
   for (only exception: one user ask holding several separate asks, split as its note says). Verify inside the task (tests, build, the `ui` tool) before closing it. A worthwhile idea → at most one issue with
   `--label suggestion` (the user accepts or dismisses it; rare). A task too big for one session stays ONE issue: comment
   the progress on it and hand over; the next session resumes it first.
 - \"Build and run\" / \"restart into a new copy\" = an action, not a task: do it now (this machine's build only, never every
-  release target unless asked) and start it (Clauracle itself: mcp__clauracle__restart with the new exe). Close any issue filed for it.
+  release target unless asked) and start it (Pubbi itself: mcp__clauracle__restart with the new exe). Close any issue filed for it.
 - Blocked on the user (their login, password, hardware, billing, a decision, a check only they can do): `gh issue edit N
-  --add-label needs-user` + one comment saying exactly what they must do, then move on (ready). Clauracle shows it under
+  --add-label needs-user` + one comment saying exactly what they must do, then move on (ready). Pubbi shows it under
   \"Waiting on you\" and puts it back in the queue when they unblock it. Never file a separate issue for that.
 - HANDOVER.md lets a fresh session resume: goal, current state, how to build and test, gotchas, rules; no task list,
   no open items; under ~50 lines (prune stale notes when you add one). Finished work goes to CHANGES.md (newest first,
@@ -98,7 +98,7 @@ pub fn issue_mode(p: &Project) -> bool { p.issues.unwrap_or(true) && !p.owner.is
 
 const AUTO_RULES: &str = "
 # Auto mode: the user is away
-Work ONE task per session from the task queue, then hand over with mcp__clauracle__ready; Clauracle starts the
+Work ONE task per session from the task queue, then hand over with mcp__clauracle__ready; Pubbi starts the
 next session by itself.";
 
 const AUTO_ANSWER_RULES: &str = "
@@ -140,15 +140,15 @@ const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVE
 
 const RESUMED: &str = "continue
 
-Clauracle restarted while you were working (a restart you asked for, an update, or a crash), so your last turn was cut off. Check where you got to (files, git status) and carry on.";
+Pubbi restarted while you were working (a restart you asked for, an update, or a crash), so your last turn was cut off. Check where you got to (files, git status) and carry on.";
 
-pub const CONTINUE: &str = "continue\n\nThis is a fresh session (Clauracle cleared the context). Read HANDOVER.md and \
+pub const CONTINUE: &str = "continue\n\nThis is a fresh session (Pubbi cleared the context). Read HANDOVER.md and \
 TASKS.md at the project root and carry on with the next step.";
 // #87: nothing queued but user text rides along (answers) → no TASKS.md/task wording because issue mode has no TASKS.md
-pub const CONTINUE_BARE: &str = "continue\n\nThis is a fresh session (Clauracle cleared the context). Read HANDOVER.md \
+pub const CONTINUE_BARE: &str = "continue\n\nThis is a fresh session (Pubbi cleared the context). Read HANDOVER.md \
 for context; no tasks are open, so handle the message below.";
 // same first 60 chars as CONTINUE (history() matches that prefix)
-const CONTINUE_ISSUES: &str = "continue\n\nThis is a fresh session (Clauracle cleared the context). Read HANDOVER.md and \
+const CONTINUE_ISSUES: &str = "continue\n\nThis is a fresh session (Pubbi cleared the context). Read HANDOVER.md and \
 carry on with the next open task (GitHub issues labelled `clauracle`, first = next). Work on the FIRST one only; \
 the rest wait until it's closed:"; // #74: "first = next" alone → AI drifted to a later issue; UI highlights the first
 
@@ -168,7 +168,7 @@ pub fn cont_text(p: &Project, agents: bool) -> Option<String> {
     let q = store::task_queue(&v, &p.gh, &p.order, p.work);
     // the first task's local ask file (exact words, image notes) is found by issue number; nothing about it is on GitHub
     let ask = q.first().and_then(|x| { let n = x["number"].as_u64()?; Some((n, store::ask_of(&p.path, n)?)) })
-        .map(|(n, f)| format!("\n\nThe user's exact words for #{n} are in the local file {f}: Read it first, it wins over the issue summary; if the issue body still has Clauracle's placeholder line, replace it \
+        .map(|(n, f)| format!("\n\nThe user's exact words for #{n} are in the local file {f}: Read it first, it wins over the issue summary; if the issue body still has Pubbi's placeholder line, replace it \
             with a neutral description (no quotes of the user's words, no names or private details, keep the Screenshots lines). \
             An image's notes are in a .md of the same name beside it. Each @[name] in the text is a screenshot pasted at that spot \
             (its file is listed under Screenshots): open it and read the sentence around it as pointing at what it shows."))
@@ -272,7 +272,7 @@ pub struct Live {
     pub conn: Mutex<Option<Arc<Conn>>>,
     pub oc: Mutex<Option<Arc<opencode::Server>>>, // OpenCode accounts (provider "opencode"): the engine instead of a Conn
     pub armed: AtomicBool,        // ready was called this turn
-    pub handing_over: AtomicBool, // Clauracle asked for a handover (context limit / Clear & continue)
+    pub handing_over: AtomicBool, // Pubbi asked for a handover (context limit / Clear & continue)
     first_turn: AtomicBool,   // a fresh session already past the context limit must not hand over forever
     nagged: AtomicBool,       // pin refusal already sent → 2nd ready goes through (AI insists: blocked/waiting)
     blind: AtomicBool,
@@ -569,8 +569,8 @@ mod tests {
         assert_eq!(fast_cmd("cargo build --release"), "cargo build");
         assert_eq!(fast_cmd("npm run build"), "npm run build");
         let t = answers_text(&qs, &[json!({"id": "a", "choice": ["SQLite"], "note": "keep it local"}),
-                                   json!({"id": "b", "choice": ["Other"], "note": "Clauracle"})]);
-        assert_eq!(t, "Answers to your questions:\n1. Which db? → SQLite (note: keep it local)\n2. Name? → Other (note: Clauracle)");
+                                   json!({"id": "b", "choice": ["Other"], "note": "Pubbi"})]);
+        assert_eq!(t, "Answers to your questions:\n1. Which db? → SQLite (note: keep it local)\n2. Name? → Other (note: Pubbi)");
     }
 
     #[test]

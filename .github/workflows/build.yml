@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    # #130: Clauracle sets repo var CLAURACLE_CI=off when its CI builds switch is off → tag pushes skip (manual runs still go)
+    # #130: Pubbi sets repo var CLAURACLE_CI=off when its CI builds switch is off → tag pushes skip (manual runs still go)
     if: github.event_name != 'push' || vars.CLAURACLE_CI != 'off'
     strategy:
       fail-fast: false
@@ -41,7 +41,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
       - run: npm ci || npm install
       - run: cargo test --manifest-path src-tauri/Cargo.toml
-      # Mac signing + notarizing (Clauracle › Services › Mac signing): exported only when set ∵ an empty
+      # Mac signing + notarizing (Pubbi › Services › Mac signing): exported only when set ∵ an empty
       # APPLE_CERTIFICATE still makes tauri try to sign → no secrets = unsigned build, as before
       - name: Mac signing secrets
         if: runner.os == 'macOS'
@@ -63,11 +63,11 @@ jobs:
         with:
           args: ${{ matrix.args }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: Clauracle ${{ github.ref_name }}
+          releaseName: Pubbi ${{ github.ref_name }}
           releaseDraft: true
       - uses: actions/upload-artifact@v4
         with:
-          name: Clauracle-${{ runner.os }}
+          name: Pubbi-${{ runner.os }}
           path: |
             src-tauri/target/**/release/bundle/**/*.exe
             src-tauri/target/**/release/bundle/**/*.dmg

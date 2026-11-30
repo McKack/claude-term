@@ -1,4 +1,4 @@
-//! Clauracle's MCP tools (`control::mcp`) over HTTP for backends that can't take the CLI's in-process server (OpenCode,
+//! Pubbi's MCP tools (`control::mcp`) over HTTP for backends that can't take the CLI's in-process server (OpenCode,
 //! #608): one local listener per session, JSON-RPC in a POST body, JSON back (MCP streamable HTTP without streaming).
 use super::*;
 use std::io::{Read, Write};

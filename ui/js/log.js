@@ -297,23 +297,23 @@ function oops(el, e, err) {
   const end = esc(pick(PERM_RX.test(err) ? OOPS_PERM : OOPS_END)), p = m.lastElementChild;
   p?.tagName === 'P' && p.className !== 'oops' ? p.insertAdjacentHTML('beforeend', ' ' + end) : m.insertAdjacentHTML('beforeend', `<p>${end}</p>`);
 }
-// Group thread (setting UI.gt): what Clauracle and its helper agents say to each other in one turn = one row.
+// Group thread (setting UI.gt): what Pubbi and its helper agents say to each other in one turn = one row.
 // Out: Agent/Task prompts and SendMessage; back: the agent's result. ids maps call ids, agent ids and names to the agent type.
 const GT_RE = /^(Task|Agent|SendMessage)$/;
-const gtName = n => n === 'Clauracle' ? n : roleOf({name: n});
-const gtAv = n => n === 'Clauracle' ? '<svg class="av"><use href="#i-logo"/></svg>' : face(AGENTS?.find(a => a.name === n)?.face || n, 16);
-// who can be @-mentioned: Clauracle plus every enabled agent ('' type = Clauracle)
+const gtName = n => n === 'Pubbi' ? n : roleOf({name: n});
+const gtAv = n => n === 'Pubbi' ? '<svg class="av"><use href="#i-logo"/></svg>' : face(AGENTS?.find(a => a.name === n)?.face || n, 16);
+// who can be @-mentioned: Pubbi plus every enabled agent ('' type = Pubbi)
 const gtNames = () => { const off = SET?.off || [];
-  return [['Clauracle', ''], ...[...(S.agents_on ? (AGENTS || []).filter(a => a.on) : []), ...(CCAG || []).filter(a => !off.includes('agent:' + a.name))].map(a => [roleOf(a), a.name])]; };
+  return [['Pubbi', ''], ...[...(S.agents_on ? (AGENTS || []).filter(a => a.on) : []), ...(CCAG || []).filter(a => !off.includes('agent:' + a.name))].map(a => [roleOf(a), a.name])]; };
 function gtPut(box, e) {
   let t = box._gt;
   if (e.kind === 'tool' && !e.parent && GT_RE.test(toolName(e))) {
     if (!t) { t = box._gt = {ms: [], ids: new Map(), el: document.createElement('div')}; t.el.className = 'gthread' + (e.old ? ' old' : '');
       t.el.innerHTML = `<button class="gth" onclick="this.parentElement.classList.toggle('open')"></button><div class="gtb"><div class="gml"></div>`
-        + `<div class="gtr"><input class="grow" placeholder="Reply to Clauracle, or @name for an agent" onkeydown="if(event.key==='Enter')gtSend(this)"><button class="ib" data-tip="Send" onclick="gtSend(this.previousElementSibling)">${icon('reply')}</button></div><div class="gtat"></div></div>`;
+        + `<div class="gtr"><input class="grow" placeholder="Reply to Pubbi, or @name for an agent" onkeydown="if(event.key==='Enter')gtSend(this)"><button class="ib" data-tip="Send" onclick="gtSend(this.previousElementSibling)">${icon('reply')}</button></div><div class="gtat"></div></div>`;
       box.appendChild(t.el); }
     const d = e.detail || {}, sm = toolName(e) === 'SendMessage', type = sm ? t.ids.get(d.to) || d.to || 'agent' : d.subagent_type || 'general-purpose';
-    t.ms.push({from: 'Clauracle', to: type, text: sm ? String(d.message ?? d.content ?? '') : d.prompt || d.description || '', ts: e.ts});
+    t.ms.push({from: 'Pubbi', to: type, text: sm ? String(d.message ?? d.content ?? '') : d.prompt || d.description || '', ts: e.ts});
     if (e.id) t.ids.set(e.id, sm ? '' : type); // '' = a SendMessage call: its result is only a delivery note
     if (d.name) t.ids.set(d.name, type);
     gtDraw(t); return true;
@@ -321,20 +321,20 @@ function gtPut(box, e) {
   if (!e.result_of || !t?.ids.has(e.result_of)) return false;
   const type = t.ids.get(e.result_of), txt = e.text || '', aid = txt.match(/agentId:\s*(\w+)/)?.[1];
   if (aid && type) t.ids.set(aid, type);
-  if (type && (e.kind === 'err' || !/^Async agent launched/.test(txt))) { t.ms.push({from: type, to: 'Clauracle', text: txt.replace(/\n*agentId:[\s\S]*$/, '').trim(), err: e.kind === 'err', ts: e.ts}); gtDraw(t); }
+  if (type && (e.kind === 'err' || !/^Async agent launched/.test(txt))) { t.ms.push({from: type, to: 'Pubbi', text: txt.replace(/\n*agentId:[\s\S]*$/, '').trim(), err: e.kind === 'err', ts: e.ts}); gtDraw(t); }
   return true;
 }
 function gtDraw(t) {
-  const who = [...new Set(t.ms.flatMap(m => [m.from, m.to]))].filter(n => n !== 'Clauracle');
-  t.el.querySelector('.gth').innerHTML = `<span class="gtav">${['Clauracle', ...who].map(gtAv).join('')}</span><b>${esc(['Clauracle', ...who].map(gtName).join(', '))}</b>`
+  const who = [...new Set(t.ms.flatMap(m => [m.from, m.to]))].filter(n => n !== 'Pubbi');
+  t.el.querySelector('.gth').innerHTML = `<span class="gtav">${['Pubbi', ...who].map(gtAv).join('')}</span><b>${esc(['Pubbi', ...who].map(gtName).join(', '))}</b>`
     + `<span class="pill dim">${t.ms.length} message${t.ms.length === 1 ? '' : 's'}</span>${icon('chev')}`;
-  t.el.querySelector('.gml').innerHTML = t.ms.map(m => `<div class="gm${m.err ? ' err' : ''}">${m.from === 'Clauracle' ? gtAv(m.from) : `<span data-ag="${esc(m.from)}">${gtAv(m.from)}</span>`}<div class="grow"><div class="cm"><b${m.from === 'Clauracle' ? '' : ` data-ag="${esc(m.from)}"`}>${esc(gtName(m.from))}</b><span>${esc(tm(m.ts))}</span></div>`
+  t.el.querySelector('.gml').innerHTML = t.ms.map(m => `<div class="gm${m.err ? ' err' : ''}">${m.from === 'Pubbi' ? gtAv(m.from) : `<span data-ag="${esc(m.from)}">${gtAv(m.from)}</span>`}<div class="grow"><div class="cm"><b${m.from === 'Pubbi' ? '' : ` data-ag="${esc(m.from)}"`}>${esc(gtName(m.from))}</b><span>${esc(tm(m.ts))}</span></div>`
     + `<div class="gmt" onclick="event.target.closest('a,button') || getSelection().toString() || this.classList.toggle('full')"><span class="at">@${esc(gtName(m.to))}</span> ${md(m.text)}</div></div></div>`).join('');
-  t.el.querySelector('.gtat').innerHTML = ['Clauracle', ...who].map(n => `<button class="btn ghost sm" onclick="gtAt(this, '${esc(gtName(n))}')">@${esc(gtName(n))}</button>`).join('');
+  t.el.querySelector('.gtat').innerHTML = ['Pubbi', ...who].map(n => `<button class="btn ghost sm" onclick="gtAt(this, '${esc(gtName(n))}')">@${esc(gtName(n))}</button>`).join('');
 }
 const gtAt = (b, n) => { const i = b.closest('.gtb').querySelector('input'); const o = gtNames().map(x => x[0]).find(r => i.value.startsWith('@' + r + ' '));
   i.value = '@' + n + ' ' + (o ? i.value.slice(o.length + 2) : i.value); i.focus(); };
-// a reply goes through the normal send path (filing, queue, mid-turn); "@Agent text" asks Clauracle to pass it on
+// a reply goes through the normal send path (filing, queue, mid-turn); "@Agent text" asks Pubbi to pass it on
 function gtSend(inp) {
   let v = inp.value.trim(); if (!v) return;
   const m = gtNames().find(([r]) => v.toLowerCase().startsWith('@' + r.toLowerCase()));
@@ -424,7 +424,7 @@ const shotUrl = f => SHOTS.get(f) || (SHOTS.set(f, call('read_image', {path: f})
 const TICON = {Edit: 'new', MultiEdit: 'new', Write: 'file', NotebookEdit: 'new', Read: 'doc', Grep: 'search', Glob: 'search', LS: 'folder'};
 // inside the project → relative; elsewhere the full path
 const shortPath = f => { const r = (P()?.path || '').replace(/[\\/]+$/, ''); return r && f.toLowerCase().startsWith(r.toLowerCase()) ? f.slice(r.length + 1) : f; };
-// Clauracle's own process: handover files and its MCP tools (shown as the pill instead)
+// Pubbi's own process: handover files and its MCP tools (shown as the pill instead)
 const isProcess = e => e.kind === 'tool' && (/^mcp__clauracle__/.test(e.text) || /(^|[\\/])(HANDOVER|CHANGES|PLAN)\.md$/i.test(e.detail?.file_path || ''));
 function entry(e) {
   if (e.kind === 'ask') return askCard(e);
@@ -474,15 +474,15 @@ function entry(e) {
 }
 // note buttons (#170 Built! / Build failed): label, handler (cur = the project shown)
 const NOTEACT = {run: [icon('play') + 'Run', "call('run_step', {pid: cur, step: 'run'})"], restart: ['Restart into it', "call('restart_into', {pid: cur})"], rep: [icon('list') + 'See report', 'repOpen(this.parentElement.dataset.rid)'], out: ['See output', "rightTab('build'); setTimeout(() => $('buildOut')?.scrollIntoView({block: 'nearest'}))"]};
-// chat look: avatar (Clauracle's icon | your GitHub picture) + name | time over the bubble
+// chat look: avatar (Pubbi's icon | your GitHub picture) + name | time over the bubble
 const tm = ts => { const d = ts ? new Date(ts) : null; if (!d || isNaN(d)) return '';
   const t = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
   return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ', ' + t; };
-// #316 terminal view: header line [HH:MM] <@you>:/<Clauracle>: then the text below (@ = you're the channel admin)
+// #316 terminal view: header line [HH:MM] <@you>:/<Pubbi>: then the text below (@ = you're the channel admin)
 function ircRow(e, d) {
   const w = document.createElement('div'), t = e.ts && new Date(e.ts), u = e.kind === 'user';
   w.className = 'irc ' + e.kind;
-  w.innerHTML = `<div class="ih">${t && !isNaN(t) ? '<span class="its">[' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) + ']</span>' : ''}<span class="nk">&lt;${u ? '@' + esc(S.you?.nick || P()?.gh || 'You') : 'Clauracle'}&gt;:</span></div>`;
+  w.innerHTML = `<div class="ih">${t && !isNaN(t) ? '<span class="its">[' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) + ']</span>' : ''}<span class="nk">&lt;${u ? '@' + esc(S.you?.nick || P()?.gh || 'You') : 'Pubbi'}&gt;:</span></div>`;
   w.append(d); return w;
 }
 // #418 message ID = 4 base36 chars of FNV-1a(ts + kind): stable across reloads (log keeps ts), no stored field. ponytail: 1.7M space, collisions per project ≈ never
@@ -499,7 +499,7 @@ function chatRow(kind, inner, ts) {
   const w = document.createElement('div'), me = P()?.gh, id = ts && mid(ts, kind);
   w.className = 'crow ' + kind; if (id) w.dataset.mid = id;
   w.innerHTML = (kind === 'claude' ? '<svg class="av"><use href="#i-logo"/></svg>' : me ? avGh(me) : `<span class="av" style="background:var(--accent)">${icon('user')}</span>`)
-    + `<div class="cb"><div class="cm"><b>${kind === 'claude' ? 'Clauracle' : esc(S.you?.nick || me || 'You')}</b>${ts ? `<span>${esc(tm(ts))}</span>` : ''}${id ? `<button class="mid" data-tip="Reply to this message (adds #[${id}] to your message)" onclick="midRef('${id}')">#${id}</button>` : ''}</div></div>`;
+    + `<div class="cb"><div class="cm"><b>${kind === 'claude' ? 'Pubbi' : esc(S.you?.nick || me || 'You')}</b>${ts ? `<span>${esc(tm(ts))}</span>` : ''}${id ? `<button class="mid" data-tip="Reply to this message (adds #[${id}] to your message)" onclick="midRef('${id}')">#${id}</button>` : ''}</div></div>`;
   w.querySelector('.cb').append(inner);
   return w;
 }
@@ -624,7 +624,7 @@ async function repOpen(rid, tb = 'done') {
       ${Object.keys(counts).length ? `<p class="faint" style="margin:6px 0">${Object.entries(counts).map(([t, n]) => `${esc(t)} ×${n}`).join(' | ')}</p>` : ''}
       ${Object.keys(files).length ? `<h3>Files touched</h3><div class="rfiles">${Object.entries(files).map(([f, x]) => `<button class="btn sm" data-rf="${esc(f)}">${icon(x.w ? 'file' : 'new')}${esc(f.split('/').pop())}${x.n > 1 ? ` <span class="pill">×${x.n}</span>` : ''}</button>`).join('')}</div><div id="rdiff"></div>` : ''}`
     : tb === 'fail' ? bad.map((o, k) => { const m = missOf(o.err); return `<div class="rfail">${icon('warn')}<div class="grow" style="min-width:0"><code>${esc((o.cmd || o.text).split('\n')[0])}</code>
-        <pre class="diff errout">${esc(o.err.trim().split('\n').slice(-6).join('\n'))}</pre><div class="row" style="gap:6px;justify-content:flex-end;margin-top:10px">${m ? `<button class="btn sm primary" data-fix="${k}">${esc(m.label)}</button>` : ''}<button class="btn sm" data-ask="${k}">${icon('chat')}Ask Clauracle to fix</button></div></div></div>`; }).join('') || `<p class="dim">${icon('check')} Nothing failed.</p>`
+        <pre class="diff errout">${esc(o.err.trim().split('\n').slice(-6).join('\n'))}</pre><div class="row" style="gap:6px;justify-content:flex-end;margin-top:10px">${m ? `<button class="btn sm primary" data-fix="${k}">${esc(m.label)}</button>` : ''}<button class="btn sm" data-ask="${k}">${icon('chat')}Ask Pubbi to fix</button></div></div></div>`; }).join('') || `<p class="dim">${icon('check')} Nothing failed.</p>`
     : `<div class="rtl">${[...r.segs.map(s => [s.ts, `<div class="rstep"><small class="mono faint">${tm(s.ts)}</small><i></i><div class="grow" style="min-width:0"><b>${esc(s.title)}</b>
         <div class="faint" style="font-size:var(--fs-sm)">${s.n} steps | ${s.files} files${s.closed.map(n => ` | <span class="pill dim">closed #${n}</span>`).join('')}${s.filed.map(n => ` | <span class="pill dim">filed #${n}</span>`).join('')}</div></div><small>${dur(s.ms)}</small></div>`]),
         ...(r.notes || []).map(n => [n.ts, `<div class="rstep"><small class="mono faint">${tm(n.ts)}</small><i></i><span class="grow dim" style="font-size:var(--fs-sm)">${esc(n.text)}</span></div>`])] /* #363 status notes */

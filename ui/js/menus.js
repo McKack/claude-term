@@ -133,7 +133,7 @@ document.addEventListener('contextmenu', e => {
   else if (proj) { const id = proj.dataset.id;
     items = [{icon: 'folder', label: 'Open', run: () => openProject(id)}, {icon: 'gear', label: 'Settings', run: () => openManager(id)},
       {icon: 'folder', label: 'Show in folder', run: () => T.opener.revealItemInDir(P(id).path).catch(alert)}, '-',
-      {icon: 'x', label: 'Remove from Clauracle', run: () => { mp = id; removeProject(); }}]; }
+      {icon: 'x', label: 'Remove from Pubbi', run: () => { mp = id; removeProject(); }}]; }
   if (!items && sel) items = [{icon: 'copy', label: 'Copy', run: () => copy(sel)}];
   // #404 empty space in a tab body → that tab's menu (same as its tab button / … button)
   if (!items && !media.length) items = t.closest('#rbody') && cur && TABREF[tab] ? tabItems(tab) : t.closest('#files') ? sideItems()
@@ -153,7 +153,7 @@ async function makeLocal() {
   try { const p = await call('new_local', {name: $('nlName').value}); closeDlg(); await refresh(); await openProject(p.id); askProject(P(p.id)); }
   catch (e) { $('nlMsg').textContent = e; }
 }
-/* Composer › Skills: Clauracle's own picks on top (Ponytail = the project's switch; Impeccable = one-click install from its
+/* Composer › Skills: Pubbi's own picks on top (Ponytail = the project's switch; Impeccable = one-click install from its
    source, Apache-2.0 by Paul Bakaus, so it stays current), then one folder per source for every other skill.
    A tick = on for this project. Own skills with a shared first word (hyperframes-…) get a folder of their own. */
 // kind + name = how the catalog lists it; a, b = ext_add arguments (skill: repo, skill id; mcp: server name, npm package).
@@ -190,7 +190,7 @@ function skillItems() { const p = P(), last = i => i.label.split(':').pop(), sk 
   const rest = sk.filter(i => !builtin(i.id) && !APPSKILLS.some(a => a.kind === 'skill' && last(i) === a.name)), stem = i => i.label.split('-')[0];
   const folder = i => i.label.includes(':') ? i.label.split(':')[0] : rest.filter(x => !x.label.includes(':') && stem(x) === stem(i)).length > 1 ? stem(i) : 'Your skills';
   const groups = {}; rest.forEach(i => (groups[folder(i)] ||= []).push(i));
-  return [{title: 'Clauracle'}, ...own, ...(rest.length ? ['-'] : []),
+  return [{title: 'Pubbi'}, ...own, ...(rest.length ? ['-'] : []),
     ...Object.keys(groups).sort((a, b) => (a === 'Your skills') - (b === 'Your skills') || a.localeCompare(b))
       .map(k => { const n = groups[k].filter(i => skillOn(p, i.id)).length; return {check: n > 0, icon: 'folder', label: k, hint: `${n} of ${groups[k].length} on`, hot: n > 0, items: groups[k].map(row)}; }),
     '-', {check: false, icon: 'search', label: 'Find more skills…', run: () => openSettings('cx').then(() => jumpTo('[data-f=g-find]'))}]; }
@@ -231,7 +231,7 @@ function drawHome() {
   const box = $('log').querySelector('.col'), act = recent().filter(isActive);
   $('skel').hidden = true; // the Working… skeleton belongs to an open project, not home
   clearTimeout(drawHome.t); if (act.some(p => !busy[p.id])) drawHome.t = setTimeout(() => !cur && drawHome(), 5000);
-  box.innerHTML = `<div id="empty">${CRAB}<h2 class="brandname" style="color:var(--text);margin:0 0 6px;font-size:30px">Claur<span style="color:var(--accent)">acle</span></h2>
+  box.innerHTML = `<div id="empty">${CRAB}<h2 class="brandname" style="color:var(--text);margin:0 0 6px;font-size:30px">Pub<span style="color:var(--accent)">bi</span></h2>
     <p>${S.projects.length ? 'Pick up where you left off, or start something new.' : 'Open a folder or clone a GitHub repo. Each project keeps its own GitHub account, AI account, connections, build and .env.'}</p>
     <p class="row" style="justify-content:center"><button class="btn primary" onclick="newLocal()">${icon('plus')}New project</button><button class="btn" onclick="addProject()">${icon('folder')}Open folder</button><button class="btn" onclick="openClone()">${icon('gh')}Clone from GitHub</button></p>
     ${act.length ? `<div class="recent"><div class="label">Active</div>${act.map(actRow).join('')}</div>` : ''}

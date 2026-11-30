@@ -247,7 +247,7 @@ pub fn task_do(dir: &str, user: &str, action: &str, arg: &str) -> Result<String,
     let gh = |a: &[&str]| { let o = run("gh", a, Some(dir), &env); if o.ok { Ok(o.stdout.trim().to_string()) } else { Err(o.stderr.trim().to_string()) } };
     match action {
         "new" => {
-            let _ = gh(&["label", "create", OUR_LABEL, "--color", "D77655", "--description", "Tracked in Clauracle"]);
+            let _ = gh(&["label", "create", OUR_LABEL, "--color", "D77655", "--description", "Tracked in Pubbi"]);
             let (title, body) = split_task(arg);
             let mut a = vec!["issue", "create", "--title", &title, "--body", &body, "--label", OUR_LABEL, "--label", TASK_LABEL];
             let tags = hash_tags(arg); // #71: written #Tags → labels (made if missing; color = gh default)

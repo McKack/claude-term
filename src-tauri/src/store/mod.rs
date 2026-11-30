@@ -73,7 +73,7 @@ pub struct Question {
     pub blocking: bool,
 }
 
-/// Build steps Clauracle runs itself (plain code, no tokens). after (#182): "" | <build|smart>[_run][_deploy];
+/// Build steps Pubbi runs itself (plain code, no tokens). after (#182): "" | <build|smart>[_run][_deploy];
 /// "smart_build" = smart, nothing after; legacy "smart" = smart_run
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
@@ -973,7 +973,7 @@ mod tests {
         let mine = ["x".to_string()];
         assert_eq!(super::claude_clean(&h, &mine, &[], false), 0); // drive fine → transcripts stay
         assert_eq!(super::claude_clean(&h, &mine, &["kept".into()], true), 3); // gone.jsonl (2) + gone/sub (1)
-        assert!(other.join("gone.jsonl").exists()); // not a Clauracle project's folder → left alone
+        assert!(other.join("gone.jsonl").exists()); // not a Pubbi project's folder → left alone
         assert!(!pj.join("gone").exists() && pj.join("kept.jsonl").exists() && pj.join("fresh.jsonl").exists());
         // temp folder: old loose file and old session go; kept session, fresh session and a session with one fresh file stay
         let t = d.join("tmp"); let h16 = t.join("0123456789abcdef");
@@ -1233,7 +1233,7 @@ tools: mcp__clauracle__delegate
         cfg.catalog = ["skill:a", "skill:clauracle:ponytail", "mcp:rea", "mcp:gh"].iter()
             .map(|i| Item { id: i.to_string(), kind: if i.starts_with("mcp") { "mcp" } else { "skill" }.into(), ..Default::default() }).collect();
         let mut p = Project { hide_env: false, on: Some(vec![]), ..Default::default() };
-        // nothing picked: every server denied, only Clauracle's own skills
+        // nothing picked: every server denied, only Pubbi's own skills
         assert_eq!(restrictions(&cfg, &p), (vec!["mcp__gh".to_string(), "mcp__rea".to_string()], Some(vec!["clauracle:ponytail".to_string()])));
         p.on = Some(vec!["mcp:gh".into(), "skill:a".into()]);
         cfg.off = vec!["skill:a".into()]; // switched off globally wins over a pick
@@ -1263,7 +1263,7 @@ tools: mcp__clauracle__delegate
         assert_eq!(s["permissions"]["allow"], serde_json::json!(["Bash(gh issue close:*)", "Read"]), "expired 24 h rule dropped, live one without its expiry");
         assert_eq!(s["deniedMcpServers"], serde_json::json!([{"serverName": "claude.ai Gmail"}]), "claude.ai connectors by their listed name");
         assert_eq!(s["enabledPlugins"], serde_json::json!({"ponytail@ponytail": false, "unreal@x": false}),
-                   "picked mod stays; a plugin with a picked skill stays; Clauracle's Ponytail replaces the plugin");
+                   "picked mod stays; a plugin with a picked skill stays; Pubbi's Ponytail replaces the plugin");
     }
 
     #[test]

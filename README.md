@@ -1,4 +1,4 @@
-# Clauracle
+# Pubbi
 
 **Make the thing. Skip the paperwork.** One tool, every AI: it sets up all your apps, web apps and games for you, even
 the boring parts you used to fill out yourself (developer accounts, signing, domains, privacy pages, releases).
@@ -6,7 +6,7 @@ the boring parts you used to fill out yourself (developer accounts, signing, dom
 A small, project-first desktop app around your installed **Claude Code** and **GitHub CLI**, built with Tauri 2:
 one codebase, native installers for Windows (`.exe`), macOS (`.app`/`.dmg`) and Linux (`.AppImage`/`.deb`), ~5 MB.
 It drives `claude` and `gh` in the background, so your commands, skills, MCP servers, hooks and settings stay the CLIs' own.
-Nothing else to install: if `claude` or `gh` is missing, Clauracle offers to install it.
+Nothing else to install: if `claude` or `gh` is missing, Pubbi offers to install it.
 
 - **Projects first.** Each project keeps its own Claude session, AI account, GitHub account, model, permissions,
   connections, skills, build commands and `.env`. Projects run side by side; switching never logs anyone out.

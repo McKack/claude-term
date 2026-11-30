@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Clauracle",
+  "productName": "Pubbi",
   "version": "0.1.9",
   "identifier": "no.arctim.clauracle",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Clauracle", "width": 1280, "height": 820, "minWidth": 900, "minHeight": 560 }],
+    "windows": [{ "title": "Pubbi", "width": 1280, "height": 820, "minWidth": 900, "minHeight": 560 }],
     "security": { "csp": null }
   },
   "bundle": {
@@ -16,6 +16,6 @@
     "targets": ["nsis", "app", "dmg", "appimage", "deb"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "resources": { "../plugin/": "plugin/" },
-    "windows": { "webviewInstallMode": { "type": "embedBootstrapper" } }
+    "windows": { "webviewInstallMode": { "type": "embedBootstrapper" }, "nsis": { "installerHooks": "installer.nsh" } }
   }
 }

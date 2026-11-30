@@ -246,7 +246,7 @@ pub(crate) async fn avatar(login: String) -> R<tauri::ipc::Response> {
     let fresh = std::fs::metadata(&f).and_then(|m| m.modified()).ok()
         .and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 86400);
     if !fresh {
-        let got = ureq::get(&format!("https://github.com/{login}.png?size=88")).set("User-Agent", "Clauracle").timeout(std::time::Duration::from_secs(10)).call()
+        let got = ureq::get(&format!("https://github.com/{login}.png?size=88")).set("User-Agent", "Pubbi").timeout(std::time::Duration::from_secs(10)).call()
             .map_err(|e| e.to_string()).and_then(|r| { let mut b = vec![]; std::io::Read::read_to_end(&mut r.into_reader(), &mut b).map_err(|e| e.to_string())?; Ok(b) });
         match got {
             Ok(b) => { let _ = std::fs::create_dir_all(f.parent().unwrap()); let _ = std::fs::write(&f, &b); return Ok(tauri::ipc::Response::new(b)); }
