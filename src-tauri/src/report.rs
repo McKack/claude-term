@@ -143,9 +143,9 @@ pub(crate) fn report_pdf(st: St, pid: String, rep: Option<Value>) -> R<String> {
     let date = chrono_ish();
     let html = format!(r#"<!doctype html><meta charset="utf-8"><title>{n} report</title><style>
 @page{{margin:18mm}}body{{font:11pt/1.5 "Segoe UI",system-ui,sans-serif;color:#222;max-width:720px;margin:auto}}
-header{{display:flex;gap:14px;align-items:center;border-bottom:3px solid #D77655;padding-bottom:12px;margin-bottom:8px}}
+header{{display:flex;gap:14px;align-items:center;border-bottom:3px solid #4f5bd5;padding-bottom:12px;margin-bottom:8px}}
 header svg{{width:48px;height:48px}}h1{{margin:0;font-size:20pt}}header small{{color:#777}}
-h2{{color:#D77655;font-size:13pt;margin:20px 0 6px}}h3{{font-size:11.5pt;margin:12px 0 2px}}table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}}
+h2{{color:#4f5bd5;font-size:13pt;margin:20px 0 6px}}h3{{font-size:11.5pt;margin:12px 0 2px}}table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}}
 code{{background:#f4f1ef;padding:0 4px;border-radius:3px}}</style>
 <header>{logo}<div><small>Clauracle | {kind}</small><h1>{n}</h1><small>{date}</small></div></header>{body}"#,
         n = html_esc(&p.name), kind = if week { "7-day report" } else { "Task report" });

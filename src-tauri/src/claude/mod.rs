@@ -131,7 +131,9 @@ real interface with made-up data rather than drawing a mock-up; a site or game s
 small features, drop what nobody would choose the product for
 4. then the facts: install or start, price, privacy.
 Only claim and show what the product really does today; no invented users, quotes or numbers. Black and white (light and
-dark), minimal, generous space, an Apple Liquid Glass look only on floating parts (header, buttons). No template filler.";
+dark) plus one accent, the product's own colour (its theme's default, readable on both backgrounds, 4.5:1): on the phrases that
+sell (half the headline, the strong half of each selling point), the main button, the logo and a soft glow round the first
+screenshot, which shows the same accent; body text stays plain. Minimal, generous space, an Apple Liquid Glass look only on floating parts (header, buttons). No template filler.";
 
 const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
 

@@ -3,6 +3,8 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Landing pages Clauracle makes highlight the phrases that sell in the product's own accent colour.
+- The app icon is Indigo, like the default accent.
 - Screenshots on landing pages Clauracle makes scale: sized in the page itself, with a readable crop for phones.
 - Fixed the Plan panel stopping with an error in projects whose tasks are GitHub issues and that also have plan files.
 - Unslop is built in (unslop-anything by erKam Yaman, MIT, installed from its source): after UI work Clauracle finds what looks AI-made. Choose per project in Skills or Options: Off, Scan, Review, Treat, or Treat in one of four styles. Off until you pick a level.
