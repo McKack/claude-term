@@ -29,7 +29,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   const broken = new Set(); // a page script that failed to load: say so, else every check fails for an unclear reason
   ws.onmessage = m => { const d = JSON.parse(m.data), x = d.method === 'Runtime.exceptionThrown' && d.params.exceptionDetails; wait[d.id]?.(d.result);
-    if (x && /SyntaxError/.test(x.exception?.description || x.text) && x.url) broken.add(`${x.url.split('/').pop()}: ${(x.exception?.description || x.text).slice(0, 90)}`); };
+    if (x && /SyntaxError|ReferenceError/.test(x.exception?.description || x.text) && /\/js\//.test(x.url || '')) broken.add(`${x.url.split('/').pop()}: ${(x.exception?.description || x.text).slice(0, 90)}`); };
   ws.send(JSON.stringify({id: 9999, method: 'Runtime.enable'}));
   const run = (id, expression) => new Promise(ok => { wait[id] = ok;
     ws.send(JSON.stringify({id, method: 'Runtime.evaluate', params: {expression, awaitPromise: true, returnByValue: true}})); });

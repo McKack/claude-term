@@ -108,7 +108,7 @@ function projectsPage() {
   const p = P(mp);
   const items = kind => cxList(kind, 'project:' + p.id, p);
   setTimeout(placeFill); setTimeout(availFill); if (mp === cur) setTimeout(drawServices);
-  return root + `<div class="split ptab"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="closeDlg(); menuAt($('projects'), addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
+  return root + `<div class="split ptab"><div class="plist">${stHead('Active projects', `<button class="ib" title="Add project" onclick="menuAt(this, addItems())">${icon('plus')}</button>`)}${recent().map(x => `<button class="${x.id === mp ? 'on' : ''}" onclick="openManager('${x.id}')">${icon(x.shared ? 'gh' : 'folder')}<span>${esc(x.name)}</span></button>`).join('')}<div id="availBox"></div></div>
     <div><div class="row"><input value="${esc(p.name)}" onchange="this.value.trim() ? setM({name:this.value.trim()}) : (this.value = this.defaultValue)" title="Display name in Pubbi only; the folder and repo keep their names" placeholder="Project name" style="font-size:var(--fs-lg);font-weight:600" class="grow"></div>
     <div id="placeBox" class="row" style="gap:6px;margin:6px 0 0;min-height:30px"><small class="dim sel mono grow">${esc(p.path)}</small></div>
     ${projSteps(p)}

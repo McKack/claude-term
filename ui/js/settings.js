@@ -18,7 +18,7 @@ async function openSettings(p) {
       <button class="ib x" title="Close" onclick="closeDlg()">${icon('x')}</button></div>
     <div class="body"><div class="row stitle"><h2 class="grow">${PAGES[page][1]}</h2><input type="search" class="ssearch" placeholder="Search settings" onfocus="sidxFill()" oninput="sSug(this)" onkeydown="if (event.key === 'Enter') document.querySelector('.menu [data-i]')?.click()"><datalist id="sidx"></datalist></div>
     ${SPG[page]()}</div>
-    <div class="sfoot"><select id="sjump" title="Jump to a section" onchange="sjumpGo(this)"></select><span class="row grow">${(FOOT[page] || (() => ''))()}</span><button class="btn ghost" onclick="closeDlg()">Done</button></div>`, 'prefs');
+    <div class="sfoot"><button class="ib" title="Restart Pubbi: sessions, running turns and unsent input all come back" onclick="call('restart')">${icon('loop')}</button><button class="ib" title="Shut down Pubbi" onclick="call('quit')">${icon('power')}</button><select id="sjump" title="Jump to a section" onchange="sjumpGo(this)"></select><span class="row grow">${(FOOT[page] || (() => ''))()}</span><button class="btn ghost" onclick="closeDlg()">Done</button></div>`, 'prefs');
   if (same && scroll) $('dlg').querySelector('.body').scrollTop = scroll;
   if (page === 'ai') relaySort();
   sjumpFill(); setTimeout(sjumpFill, 1500); // ponytail: 2nd pass ∵ some pages fill sections async
@@ -390,9 +390,16 @@ const MINPICK = 65, isLocal = a => !!prov(a).local || a.provider === 'ollama' &&
 // Recent rows: {v, m, e} (m/e = model and effort used with a Claude account); older entries were plain values
 const aiRecent = () => { try { return JSON.parse(localStorage.aiRecent || '[]').map(r => typeof r === 'string' ? {v: r} : r); } catch { return []; } };
 const aiUsed = (v, x = {}) => { try { localStorage.aiRecent = JSON.stringify([{v, ...x}, ...aiRecent().filter(r => r.v !== v)].slice(0, 3)); } catch {} };
-// local_models scans disks and the GPU: once per run; localList refreshes it after a download
-let LOCALC = null;
-const localModels = () => LOCALC ??= call('local_models').catch(() => (LOCALC = null, {models: []}));
+// slow lists (what providers offer, what is on this computer): the last answer is used at once, also after a restart, and renewed behind it when older than age
+const SWR = {}, swrPut = (k, v) => { Object.assign(SWR[k] ||= {}, {v, at: Date.now()}); try { localStorage['swr:' + k] = JSON.stringify({v, at: SWR[k].at}); } catch {} return v; };
+function swr(k, fn, age = 36e5) { let c = SWR[k]; if (!c) { try { c = JSON.parse(localStorage['swr:' + k]); } catch {} c = SWR[k] = c || {}; }
+  if (!c.p && (c.v === undefined || Date.now() - c.at > age)) c.p = fn().then(v => swrPut(k, v)).finally(() => c.p = null);
+  if (c.v === undefined) return c.p; c.p?.catch(() => {}); return Promise.resolve(c.v); }
+// without the drives: asking every drive wakes sleeping disks (seconds)
+const localModels = () => swr('local', () => call('local_models', {drives: false})).catch(() => ({models: []}));
+// all of the picker's lists, ahead of time: well after startup, then now and then
+const aiWarm = () => { if (S.check) return; localModels(); for (const k of new Set(S.accounts.map(a => a.provider))) modelsFor(k).catch(() => {}); };
+setTimeout(aiWarm, 12000); setInterval(aiWarm, 18e5);
 async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase(); const tiers = o.tiers || [], mine = a => o.only ? o.only.includes(a.id) : !o.solo || !a.relay;
   // a downloaded local model is added as an account when picked (instant: the file is there)
   const go = (v, r) => v.startsWith('local:') ? call('local_add', {nick: v.split(':')[2], model: v.split(':')[1]}).then(a => refresh().then(() => go('acct:' + a.id)), e => sure(String(e), 'OK', ''))
@@ -415,7 +422,8 @@ async function aiMenu(b, cur, pick, o = {}, q = '') { q = q.trim().toLowerCase()
   const hits = q && all.map(x => [x, fuzzy(q, (x.label + ' ' + (x.hint || '')).toLowerCase())]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).map(x => x[0]);
   const recent = aiRecent().map(r => { const x = all.find(y => y.v === r.v); return x && (r.m == null ? x
     : {...x, hint: [mName(r.m), r.e && EFFORTS[r.e], x.hint].filter(Boolean).join(' | '), check: false, run: () => go(r.v, r)}); }).filter(Boolean);
-  MENU_T = 0; menuAt(b, [{search: 'Search accounts and models', value: q, input: v => aiMenu(b, cur, pick, o, v)}, '-', ...(q ? (hits.length ? hits : [{title: 'No match'}])
+  if (o.side) b = $('aisel') || b; // redrawn meanwhile
+  MENU_T = 0; menuAt(b, [...(o.side ? [{side: aiSide}] : []), {search: 'Search accounts and models', value: q, input: v => aiMenu(b, cur, pick, o, v)}, '-', ...(q ? (hits.length ? hits : [{title: 'No match'}])
     : [...(recent.length ? [{title: 'Recent'}, ...recent, '-'] : []), ...sub('Accounts', accts), ...sub('Groups', relays),
        ...sub('Cloud', provs, {check: provs.some(p => p.items.some(x => x.check))}), ...sub('Local', locals), ...(o.tail || [])])]);
   const s = document.querySelector('.menu .msearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
@@ -558,6 +566,7 @@ const DEVK = {
   vercel: {name: 'Vercel', ic: 'cloud', svc: ['vercel'], url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], hint: 'Hosting'},
   supabase: {name: 'Supabase', ic: 'layers', svc: ['supabase'], url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], hint: 'Database'},
   stripe: {name: 'Stripe', ic: 'shield', svc: ['stripe'], url: 'https://dashboard.stripe.com/apikeys', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_AGENT_KEY'], hint: 'Payments'},
+  resend: {name: 'Resend', ic: 'chat', svc: ['resend'], url: 'https://resend.com/api-keys', keys: ['RESEND_AGENT_KEY'], hint: 'Email'},
   // web hosting over the DirectAdmin API (Login Key); DNS on Cloudflare is its own service (#602)
   directadmin: {name: 'DirectAdmin', ic: 'globe', svc: ['website'], url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_URL', 'DA_USER', 'DA_KEY'], hint: 'Web hosting'},
   cloudflare: {name: 'Cloudflare', ic: 'cloud', svc: ['dns'], url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], hint: 'DNS'},
@@ -589,6 +598,7 @@ const DEVGUIDE = {
   stripe: [{t: 'Open your API keys', how: 'Sign in to the Stripe dashboard. The <b>Test mode</b> switch at the top picks test or live keys.', url: 'https://dashboard.stripe.com/apikeys'},
     {t: 'Copy both keys', how: 'Copy the <b>Publishable key</b> (<span class="mono">pk_</span>), then click Reveal on the <b>Secret key</b> (<span class="mono">sk_</span>) and copy it.', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY'], check: 1},
     {t: 'Agent key (optional)', how: 'Lets the AI make products, prices and links. <b>Create restricted key</b>, choose access for an AI agent, then copy the key that starts with <span class="mono">rk_</span>. Kept in the keychain, never in a project.', keys: ['STRIPE_AGENT_KEY']}],
+  resend: [{t: 'Make a key for Pubbi', how: 'Click <b>Create API Key</b>, name it Pubbi, choose <b>Full access</b>, then copy it (shown once). Kept in the keychain; each app gets its own key that can only send.', url: 'https://resend.com/api-keys', keys: ['RESEND_AGENT_KEY'], check: 1}],
   directadmin: [{t: 'Your panel', how: 'The address you sign in to DirectAdmin at, with its port (e.g. <span class="mono">https://server.example.com:2222</span>), and your user name.', keys: ['DA_URL', 'DA_USER']},
     {t: 'Make a Login Key', how: 'In the panel: Account Manager › <b>Login Keys</b> › Create, allow the <span class="mono">CMD_API_*</span> commands, then copy the key.', url: 'https://docs.directadmin.com/directadmin/customizing-workflow/api-all-about.html#creating-a-login-key', keys: ['DA_KEY']}],
   cloudflare: [{t: 'Make a DNS token', how: 'The page opens with DNS edit rights filled in: click <b>Continue to summary</b>, then <b>Create Token</b> and copy it (shown once).', url: CF_TOKEN_URL, keys: ['CLOUDFLARE_API_TOKEN'], check: 1}],
@@ -598,7 +608,7 @@ const DEVGUIDE = {
 for (const [id, k] of Object.entries(DEVK)) if (k.cloud) DEVGUIDE[id] = [{t: `Switch ${k.name} on for GitHub`, how: `Sign in with GitHub and install ${k.name}'s GitHub App where your projects are. ${k.cloud}`, url: k.url},
   {t: 'Where it is on', how: 'The GitHub organization (or account) you installed it for.', keys: k.keys}];
 // no account yet: where to make one (shown first in the account dialog)
-const DEVNEW = {stripe: 'https://dashboard.stripe.com/register', vercel: 'https://vercel.com/signup', supabase: 'https://supabase.com/dashboard/sign-up', cloudflare: 'https://dash.cloudflare.com/sign-up',
+const DEVNEW = {stripe: 'https://dashboard.stripe.com/register', vercel: 'https://vercel.com/signup', supabase: 'https://supabase.com/dashboard/sign-up', cloudflare: 'https://dash.cloudflare.com/sign-up', resend: 'https://resend.com/signup',
   play: 'https://play.google.com/console/signup', apple: 'https://developer.apple.com/programs/enroll/', steam: 'https://partner.steamgames.com/newpartner/'};
 // a step's number turns into a check once all its fields are filled
 const devTick = () => document.querySelectorAll('#dlg2 .stepper > li[data-keys]').forEach((li, i) => { const ks = li.dataset.keys.split(' ').filter(Boolean);
@@ -931,12 +941,12 @@ async function onbNotify() {
 // a refused prompt still counts as answered: the gate waits for an answer, not a yes
 async function onbPerms() { await call('os_perms').catch(() => false); OPERM = true; onbDraw(); }
 // Appearance: per computer (localStorage), applied before anything draws
-const ACCENTS = {Mono: ['#000000', '#ffffff'], Indigo:['#4f5bd5', '#8b93ff'], Blue: ['#2563eb', '#6ea8fe'], Teal: ['#0f8b80', '#3cc9b9'], Green: ['#2b8a3e', '#69db7c'],
+const ACCENTS = {Pubbi: ['#c93f74', '#f66994'], Mono: ['#000000', '#ffffff'], Indigo:['#4f5bd5', '#8b93ff'], Blue: ['#2563eb', '#6ea8fe'], Teal: ['#0f8b80', '#3cc9b9'], Green: ['#2b8a3e', '#69db7c'],
   Orange: ['#c8613f', '#e8916f'], Pink: ['#c2255c', '#f783ac'], Graphite: ['#4a4a50', '#b8b8c0']};
-let LOOK = {theme: 'system', accent: 'Indigo', tint: '', tintPct: 30, corners: 'soft', font: 'sans-serif', scale: 110, glass: true, motion: true, bot: true};
+let LOOK = {theme: 'system', accent: 'Pubbi', tint: '', tintPct: 30, corners: 'soft', font: 'sans-serif', scale: 110, glass: true, motion: true, bot: true};
 // the stylesheet's surface colours per theme (light, dark), the base the tint mixes into; keep in sync with :root
-const SURF = [{'--bg': '#ffffff', '--side': '#f7f7f8', '--card': '#ffffff', '--line': '#ececee', '--line2': '#dcdce0', '--hover': '#f0f0f2', '--code': '#f6f6f7', '--text': '#1d1d1f', '--dim': '#6e6e76', '--faint': '#a1a1a8'},
-  {'--bg': '#161618', '--side': '#1c1c1f', '--card': '#232326', '--line': '#2c2c30', '--line2': '#3a3a3f', '--hover': '#2a2a2e', '--code': '#1c1c1f', '--text': '#ededef', '--dim': '#a0a0a8', '--faint': '#6c6c74'}];
+const SURF = [{'--bg': '#faf2e5', '--side': '#f4eadb', '--card': '#fffdf8', '--line': '#e6dccb', '--line2': '#d6cab6', '--hover': '#f1e7d6', '--code': '#f4ebdd', '--text': '#1a1a1a', '--dim': '#6d6460', '--faint': '#a39a92'},
+  {'--bg': '#1c1920', '--side': '#211d25', '--card': '#26222b', '--line': '#3a3440', '--line2': '#4a4350', '--hover': '#2f2a35', '--code': '#211d25', '--text': '#f3ece2', '--dim': '#b5aba2', '--faint': '#7d746e'}];
 const MONO = [{'--bg': '#fff', '--side': '#fff', '--card': '#fff', '--line': '#bbb', '--line2': '#000', '--hover': '#e8e8e8', '--code': '#f2f2f2', '--text': '#000', '--dim': '#222', '--faint': '#555'},
   {'--bg': '#000', '--side': '#000', '--card': '#000', '--line': '#444', '--line2': '#fff', '--hover': '#1c1c1c', '--code': '#0d0d0d', '--text': '#fff', '--dim': '#ddd', '--faint': '#aaa'}];
 // tint weight per colour: dark theme = contrast-like (darks stay dark, lines + text take the colour); light = surfaces
@@ -945,7 +955,7 @@ const TINT_W = [{'--text': .25, '--dim': .4, '--faint': .5},
 // presets (LOOKS) = theme + accent + tint only (scale/glass/motion stay per computer); user's own in localStorage.presets
 const PRESET_KEYS = ['theme', 'accent', 'tint', 'tintPct', 'corners', 'font'];
 const PRE_DEF = {corners: 'soft', font: 'sans-serif'}; // key missing in a preset → this
-const LOOKS = {Default: {theme: 'system', accent: 'Indigo', tint: '', tintPct: 30, corners: 'soft'},
+const LOOKS = {Default: {theme: 'system', accent: 'Pubbi', tint: '', tintPct: 30, corners: 'soft'},
   'Classic Claude': {theme: 'system', accent: 'Orange', tint: 'Orange', tintPct: 25, corners: 'soft', font: 'serif'},
   'The Matrix': {theme: 'dark', accent: 'Mono', tint: 'Green', tintPct: 100, corners: 'square', font: 'monospace'},
   Paper: {theme: 'light', accent: 'Mono', tint: '', tintPct: 30, corners: 'square'}, Midnight: {theme: 'dark', accent: 'Indigo', tint: 'Indigo', tintPct: 60, corners: 'soft'},
@@ -956,7 +966,7 @@ const savePre = () => { try { localStorage.presets = JSON.stringify(MYPRE); } ca
 const preMatch = () => Object.entries({...LOOKS, ...MYPRE}).find(([, v]) => PRESET_KEYS.every(k => (k === 'tintPct' && !v.tint) || (v[k] ?? PRE_DEF[k] ?? '') === (LOOK[k] ?? '')))?.[0]; // no tint → amount irrelevant
 function presetItems() {
   const m = preMatch(), item = ([n, v]) => ({check: m === n, label: n, run: () => setLook({...PRE_DEF, ...v, preset: n})});
-  const mine = Object.entries(MYPRE).map(([n, v]) => ({...item([n, v]), acts: [{icon: 'x', tip: 'Delete', items: [{label: `Delete ${n}`, run: () => { delete MYPRE[n]; savePre(); openSettings('look'); }}]}]}));
+  const mine = Object.entries(MYPRE).map(([n, v]) => ({...item([n, v]), acts: [{icon: 'x', tip: 'Delete', items: [{label: `Delete ${n}`, run: () => { delete MYPRE[n]; savePre(); inPart() ? partsDraw() : openSettings('look'); }}]}]}));
   return [{title: 'Presets'}, ...Object.entries(LOOKS).map(item), ...(mine.length ? ['-', {title: 'Yours'}, ...mine] : []),
     ...(!m && MYPRE[LOOK.preset] ? ['-', {icon: 'plus', label: 'Save as new preset…', run: presetSave}] : [])];
 }
@@ -971,14 +981,15 @@ function preOk() { const n = $('preName').value.trim();
   closeDlg(); presetSave(n); }
 const TINT_MAX = 40; // ponytail: 40% real mix at the slider's 100%; raise if people want louder tints
 try { Object.assign(LOOK, JSON.parse(localStorage.look || '{}')); } catch {}
+if ((LOOK.v || 0) < 2) { Object.assign(LOOK, {v: 2, accent: 'Pubbi', tint: '', font: 'sans-serif', corners: 'soft', preset: 'Default'}); try { localStorage.look = JSON.stringify(LOOK); } catch {} } // the new look, once
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
 function applyLook() {
   const h = document.documentElement, dark = LOOK.theme === 'dark' || (LOOK.theme === 'system' && darkMq.matches);
   h.dataset.theme = dark ? 'dark' : 'light';
   const a = ACCENTS[LOOK.accent]?.[dark ? 1 : 0];
-  for (const [k, v] of Object.entries(LOOK.accent === 'Indigo' || !a ? {} : {'--accent': a, '--accent2': `color-mix(in srgb, ${a} 85%, ${dark ? '#fff' : '#000'})`,
+  for (const [k, v] of Object.entries(LOOK.accent === 'Pubbi' || !a ? {} : {'--accent': a, '--accent2': `color-mix(in srgb, ${a} 85%, ${dark ? '#fff' : '#000'})`,
     '--soft': `color-mix(in srgb, ${a} ${dark ? 22 : 10}%, var(--bg))`})) h.style.setProperty(k, v);
-  if (LOOK.accent === 'Indigo') ['--accent', '--accent2', '--soft'].forEach(k => h.style.removeProperty(k));
+  if (LOOK.accent === 'Pubbi') ['--accent', '--accent2', '--soft'].forEach(k => h.style.removeProperty(k));
   const mono = LOOK.accent === 'Mono'; h.classList.toggle('mono', mono);
   ['square', 'round'].forEach(c => h.classList.toggle('c-' + c, LOOK.corners === c));
   h.classList.toggle('f-serif', LOOK.font === 'serif'); h.classList.toggle('f-mono', LOOK.font === 'monospace');
@@ -992,7 +1003,7 @@ function applyLook() {
 }
 // on top of the OS display scaling (CSS px are already DPI-independent), so 110% looks the same on any screen
 const zoom = pct => call('set_zoom', {scale: pct / 100}).catch(() => {});
-function setLook(c) { Object.assign(LOOK, c); try { localStorage.look = JSON.stringify(LOOK); } catch {} applyLook(); openSettings('look'); }
+function setLook(c) { Object.assign(LOOK, c); try { localStorage.look = JSON.stringify(LOOK); } catch {} applyLook(); bubsDraw(); inPart() ? partsDraw() : openSettings('look'); }
 darkMq.addEventListener('change', applyLook);
 const choice = (key, opts) => `<span class="seg">${opts.map(o => `<button class="${LOOK[key] === o ? 'on' : ''}" onclick="setLook({${key}:'${o}'})">${o[0].toUpperCase() + o.slice(1)}</button>`).join('')}</span>`;
 function lookPage() {
@@ -1021,9 +1032,9 @@ function notifyPage() {
       <button class="btn sm" onclick="$('topic').value='clauracle-'+crypto.randomUUID().slice(0,13); saveNotify({ntfy:$('topic').value})">Generate</button>
       <button class="btn sm" onclick="call('test_notify')">${icon('bell')}Send a test</button></div>
       <p class="hint">Get the app at <a href="#" data-url="https://ntfy.sh" style="color:var(--accent)">ntfy.sh</a>.</p>`)
-    + sec('Updates', `<div class="box">${optRow('Check for updates', S.update_at ? `Last checked ${gago(S.update_at * 1e3)}` : 'Not checked yet',
-      `<span class="row" style="gap:6px"><span class="seg">${[[0, 'Never'], [24, 'Every 24h'], [168, 'Weekly'], [720, 'Monthly']].map(([h, t]) => `<button class="${S.update_every === h ? 'on' : ''}" onclick="call('set_update_every', {hours: ${h}}).then(() => openSettings())">${t}</button>`).join('')}</span>
-      <button class="btn sm" onclick="this.disabled = true; checkUpdate(true).then(() => openSettings())">Check now</button></span>`)}</div>`);
+    + sec('Updates', `<div class="box">${optRow('Check for updates', (APPVER ? `You have ${APPVER}. ` : '') + (S.update_at ? `Last checked ${gago(S.update_at * 1e3)}` : 'Not checked yet'),
+      `<span class="row" style="gap:6px"><span class="seg">${[[0, 'Never'], [24, 'Every 24h'], [168, 'Weekly'], [720, 'Monthly']].map(([h, t]) => `<button class="${S.update_every === h ? 'on' : ''}" onclick="call('set_update_every', {hours: ${h}}).then(refresh).then(() => inPart() ? partsDraw() : openSettings())">${t}</button>`).join('')}</span>
+      <button class="btn sm" onclick="this.disabled = true; checkUpdate(true).then(() => inPart() ? partsDraw() : openSettings())">Check now</button></span>`)}</div>`);
 }
 const saveNotify = c => call('set_notify', {notify: {...S.notify, ...c}}).then(refresh);
 // Claude Code settings files (user / project / project-local): permissions lists, defaultMode, env; raw JSON fallback.
@@ -1090,7 +1101,7 @@ function addAcctDlg() {
   dlgShell(d.firstElementChild); provPick('claude'); d.showModal(); $('nick').focus(); // opened after Settings → the topmost modal, so it's the active one
 }
 async function addOpenCode() { try { await call('claude_add_token', {nick: $('nick').value, token: '', provider: 'opencode'}); $('dlg2').close(); await askNewAccount(); } catch (e) { $('loginMsg').textContent = e; } }
-let PV = '', ORFREE = null; // picked provider; OpenRouter's models with tool use, fetched once per run
+let PV = ''; // picked provider
 function provPick(k) { PV = k; $('loginMsg').textContent = '';
   const b = $('pvBox'), full = 'style="width:100%;justify-content:center"';
   if (k === 'claude') return b.innerHTML = `<button class="btn primary" ${full} onclick="addClaude()">Sign in with Claude</button>`;
@@ -1127,10 +1138,10 @@ function mscore(id) { const n = id.toLowerCase(), r = MSCORE.find(([p]) => p.tes
    OpenRouter: every tool model, free/paid; others: OpenRouter's list under their vendor prefix. Cloud models at or below MINSCORE are hidden from browsing, not from search. */
 function modelsFor(k) { const x = PROVS[k] || {};
   if (k === 'opencode') return ocModels().then(ms => ms.map(m => ({v: m.v, l: m.free ? 'free' : m.v.split('/')[0], g: m.v.split('/')[0], s: 100})));
-  if (k === 'ollama') return call('ollama_models').then(ms => ms.map(([n, c]) => { const m = mscore(n); return {v: n, l: c ? 'cloud' : 'local', s: m.s, g: c ? m.g : 'Local', hide: c && m.s <= MINSCORE}; }));
+  if (k === 'ollama') return swr('ollama', () => call('ollama_models'), 6e5).then(ms => ms.map(([n, c]) => { const m = mscore(n); return {v: n, l: c ? 'cloud' : 'local', s: m.s, g: c ? m.g : 'Local', hide: c && m.s <= MINSCORE}; }));
   if (!x.or) return Promise.resolve([]);
   // ':batch', image and audio variants aren't for coding chat
-  return (ORFREE ||= fetch('https://openrouter.ai/api/v1/models').then(r => r.json()).then(j => j.data.filter(m => m.supported_parameters?.includes('tools') && !/:batch$|-(image|audio|tts)/.test(m.id)).sort((a, b) => b.created - a.created).map(m => ({id: m.id, free: m.id.endsWith(':free') || +m.pricing?.prompt === 0 && +m.pricing?.completion === 0}))).catch(() => (ORFREE = null, [])))
+  return swr('or', () => fetch('https://openrouter.ai/api/v1/models').then(r => r.json()).then(j => j.data.filter(m => m.supported_parameters?.includes('tools') && !/:batch$|-(image|audio|tts)/.test(m.id)).sort((a, b) => b.created - a.created).map(m => ({id: m.id, free: m.id.endsWith(':free') || +m.pricing?.prompt === 0 && +m.pricing?.completion === 0}))), 216e5).catch(() => [])
     // newest first, so the 3 newest of a family (one MSCORE row, free and paid apart) are browsed; older ones only through search
     .then(all => { const seen = {}; return (x.or[0] === ':' ? all : all.filter(m => m.id.startsWith(x.or))).map(m => { const s = mscore(m.id), n = seen[s.f + '' + m.free] = (seen[s.f + '' + m.free] || 0) + 1;
       return {v: x.oai ? m.id.split('/').pop() : m.id, l: x.or[0] === ':' ? (m.free ? 'free' : 'paid') : '', g: s.g, s: s.s, free: m.free, hide: s.s <= MINSCORE || s.f >= 0 && n > 3}; }); }); }
@@ -1141,15 +1152,14 @@ const ollamaReady = (k, m) => k === 'ollama' && /[:-]cloud$/.test(m) ? call('oll
 function acctModels(i, k) { const dl = $(i.dataset.list); if (dl.options.length) return; modelsFor(k).then(ms => { dl.innerHTML = modelOpts(ms); if (document.activeElement === i) listMenu(i); }); }
 /* OpenCode accounts: model and effort from OpenCode's own list (a model's variants are its effort levels), kept on the account.
    Returns the Model › and Effort › menu items; done() redraws whatever showed them. */
-let OCM = null;
 // OpenCode's own (free) models first, then the providers it is signed in to; best score first in both (Rust model_list)
 const ocHint = x => [x.s && 'score ' + x.s, x.free ? 'free' : x.v.split('/')[0]].filter(Boolean).join(' | ');
-const ocModels = () => OCM ||= call('opencode_models').then(ms => ms.sort((a, b) => b.v.startsWith('opencode/') - a.v.startsWith('opencode/'))).catch(() => (OCM = null, []));
+const ocModels = () => swr('oc', () => call('opencode_models').then(ms => ms.sort((a, b) => b.v.startsWith('opencode/') - a.v.startsWith('opencode/'))), 216e5).catch(() => []);
 async function ocItems(id, done, hot) { const a = S.accounts.find(x => x.id === id), ms = await ocModels(), m = a.model || OCDEF, ef = a.effort || '';
   const set = ch => call('update_account', {id, changes: ch}).then(refresh).then(done), lv = ms.find(x => x.v === m)?.e || [];
   return [{icon: 'sparkle', label: 'Model', hint: ms.find(x => x.v === m)?.l || m.split('/').pop(), hot, items: ms.length ? ms.map(x => ({check: x.v === m, label: x.l, hint: ocHint(x),
       run: () => set({model: x.v === OCDEF ? '' : x.v, ...(ef && !x.e.includes(ef) ? {effort: ''} : {})})})) : [{title: 'OpenCode did not list its models'}]},
-    {icon: 'brain', label: 'Effort', hint: ef ? effName(ef) : 'Default', hot, items: lv.length ? ['', ...lv].map(k => ({check: ef === k, label: k ? effName(k) : 'Default', run: () => set({effort: k})}))
+    {icon: 'brain', label: 'Effort', hint: EFF_S[ef] || effName(ef), hot, items: lv.length ? ['', ...lv].map(k => ({check: ef === k, label: k ? effName(k) : 'Default', run: () => set({effort: k})}))
       : [{title: 'This model has one effort level'}]}];
 }
 const ocCard = async (b, id) => menuAt(b, await ocItems(id, () => openSettings()));
@@ -1157,7 +1167,7 @@ const acctModel = (id, k, m) => ollamaReady(k, m).then(() => acct(id, {model: m}
 // Built-in local models: the ones this computer runs first, highest score first, too-big ones dimmed below;
 // suggested = highest score that fits the GPU (fast), else RAM
 async function localList() {
-  const r = await (LOCALC = call('local_models')), fast = r.models.filter(m => m.need <= (r.vram || r.ram));
+  const r = swrPut('local', await call('local_models', {drives: true})), fast = r.models.filter(m => m.need <= (r.vram || r.ram));
   const best = fast.reduce((a, m) => !a || m.score > a.score ? m : a, null)?.id;
   r.models.sort((a, b) => (b.id === best) - (a.id === best) || b.fits - a.fits || (a.fits ? b.score - a.score : a.need - b.need));
   if (!$('pvLocal')) return; // another method was picked meanwhile

@@ -179,6 +179,7 @@ pub(crate) fn shell_open(app: AppHandle, st: St, pid: String, cols: u16, rows: u
     for (k, v) in store::gh_env(&p.gh).into_iter().chain(store::gcloud_env(&p.gaccount, &p.gcp)) { cmd.env(k, v); }
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
+    #[cfg(windows)] if let Some(h) = child.as_raw_handle() { adopt_raw(h as usize); } // ends with Pubbi, also after a crash
     if let Some(id) = child.process_id() { track(id); } // exit cleanup + orphan check
     let mut r = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let w = pair.master.take_writer().map_err(|e| e.to_string())?;

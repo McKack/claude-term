@@ -14,7 +14,7 @@ const SERVICES = {
   auth0: {name: 'Auth0', note: 'Hosted sign-in', keys: ['AUTH0_DOMAIN', 'AUTH0_CLIENT_ID', 'AUTH0_CLIENT_SECRET'], links: [['Dashboard', 'https://manage.auth0.com/']]},
   clerk: {name: 'Clerk', note: 'Hosted sign-in', keys: ['CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY'], links: [['Dashboard', 'https://dashboard.clerk.com/']]},
   supabase: {name: 'Supabase', note: 'Database, auth, storage', keys: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'],
-    steps: ['Project|Make a project (pick the one to use by filling **SUPABASE_URL** if you have several)', devStep('supabase', 'SUPABASE_ACCESS_TOKEN', 'Supabase', 'access token'),
+    steps: ['Project|Make a project (pick the one to use by filling **SUPABASE_URL** if you have several)', devStep('supabase', '', 'Supabase', 'access token'),
       autoStep('supabase', 'Pubbi reads the URL and keys with that token', 'Fill URL & keys', 'SUPABASE_SERVICE_ROLE_KEY', 'supabase')],
     links: [['Projects', 'https://supabase.com/dashboard/projects'], ['Access tokens', 'https://supabase.com/dashboard/account/tokens']]},
   firebase: {name: 'Firebase', note: 'Auth, Firestore, hosting', keys: ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID'],
@@ -23,9 +23,9 @@ const SERVICES = {
   stripe: {name: 'Stripe', note: 'Payments', keys: ['STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'],
     steps: [devStep('stripe', 'STRIPE_SECRET_KEY', 'Stripe', 'API key pair'),
       autoStep('stripe', 'Pubbi adds a webhook endpoint at **your website address**/api/stripe/webhook and fills its signing secret', 'Make webhook', 'STRIPE_WEBHOOK_SECRET', 'stripe')], links: [['API keys', 'https://dashboard.stripe.com/apikeys'], ['Webhooks', 'https://dashboard.stripe.com/webhooks']]},
-  resend: {name: 'Resend', note: 'Email', keys: ['RESEND_API_KEY'], steps: ['Domain|Verify your domain', 'API key|Make an API key'], links: [['Domains', 'https://resend.com/domains'], ['API keys', 'https://resend.com/api-keys']]},
+  resend: {name: 'Resend', note: 'Email', keys: ['RESEND_API_KEY'], steps: [devStep('resend', '', 'Resend', 'key'), 'Domain|Verify your domain (Pubbi can do it: ask for it in the chat)'], links: [['Domains', 'https://resend.com/domains'], ['API keys', 'https://resend.com/api-keys']]},
   sentry: {name: 'Sentry', note: 'Error tracking', keys: ['SENTRY_DSN'], links: [['Projects', 'https://sentry.io/organizations/']]},
-  vercel: {name: 'Vercel', note: 'Hosting', keys: ['VERCEL_TOKEN'], links: [['Tokens', 'https://vercel.com/account/tokens'], ['Dashboard', 'https://vercel.com/dashboard']]},
+  vercel: {name: 'Vercel', note: 'Hosting', keys: ['VERCEL_TOKEN'], steps: [devStep('vercel', 'VERCEL_TOKEN', 'Vercel', 'token')], links: [['Tokens', 'https://vercel.com/account/tokens'], ['Dashboard', 'https://vercel.com/dashboard']]},
   // steps: string | {t, a: () => action html}; **x** = UI name on the other site (bold)
   // Mac signing is no service: the project's Apple Developer card is the whole setup (appleOf, release checklist sign row)
   appstore: {name: 'App Store Connect', note: 'iOS / macOS releases', keys: ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY'],
@@ -286,7 +286,8 @@ function stepAuto(id) {
   if (SERVICES[id].keys.every(h) && id !== 'website' && id !== 'dns') return stepReq(st);
   // a step's own key set means that step is done; DNS and HTTPS are done once the address answers (however that was set up)
   const live = siteOk(), up = Object.fromEntries(SITEUP.map(([h, n]) => [h, live?.up[n]]));
-  return st.flatMap((x, i) => x.k && h(x.k) || up[x.h] ? [i] : []);
+  const acc = x => x.dev && (S.devs || []).some(d => d.kind === x.dev && (P(cur).devs || []).includes(d.id)); // its key is in the keychain, not in .env
+  return st.flatMap((x, i) => x.k && h(x.k) || up[x.h] || acc(x) ? [i] : []);
 }
 // steps a working address ticks → which entry of site_live's `up`
 const SITEUP = [...['cfdns', 'dadns', 'dnsman'].flatMap(h => [[h, 0], [h + '2', 2]]), ['dassl', 1], ['ghpages2', 3]];

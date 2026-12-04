@@ -1,4 +1,5 @@
 // Own window bar where the native title bar is off (tauri.windows.conf.json). ponytail: Windows only; macOS and Linux keep theirs.
+let APPVER = ''; window.__TAURI__?.app.getVersion().then(v => { APPVER = v; }).catch(() => {});
 const WIN = () => window.__TAURI__.window.getCurrentWindow();
 if (/Windows/.test(navigator.userAgent)) { const wb = document.getElementById('wbar'), mx = document.getElementById('wmax'); wb.hidden = false; let t;
   const sync = async () => { const m = await WIN().isMaximized(); if (m === wb.classList.contains('max')) return; wb.classList.toggle('max', m);
@@ -18,7 +19,7 @@ if (/Windows/.test(navigator.userAgent)) { const wb = document.getElementById('w
       {label: 'Move', off: m, run: () => call('win_sys', {size: false})}, {label: 'Size', off: m, run: () => call('win_sys', {size: true})},
       {label: 'Minimize', run: () => w.minimize()}, {label: 'Maximize', off: m, run: () => w.maximize()}, '-',
       {label: 'Close', hint: 'Alt+F4', run: () => w.close()}]); }; }
-const T = window.__TAURI__, call = (cmd, args) => T.core.invoke(cmd, args);
+const T = window.__TAURI__, call = (cmd, args) => { const t = performance.now(), r = T.core.invoke(cmd, args); if (/^(state|open_project|use_project)$/.test(cmd)) r.then(() => { const ms = Math.round(performance.now() - t); if (ms > 1500) T.core.invoke('slow_note', {cmd, ms}); }, () => {}); return r; }; // a slow start leaves a line in stalls.log
 let S = {projects: [], accounts: [], usage: {}, busy: []}, cur = null, ghUsers = [], SET = null, tab = 'gh', page = 'ai', mp = null;
 const ctx = (() => { try { return JSON.parse(localStorage.ctx || '{}'); } catch { return {}; } })();
 const saveCtx = () => { try { localStorage.ctx = JSON.stringify(ctx); localStorage.tok = JSON.stringify(TOK); } catch {} };
@@ -75,10 +76,10 @@ const mName = k => mList().find(x => x[0] === (k || ''))?.[1] || MODELS[k] || k;
 const localUse = u => u.day_k == null ? '' : `${u.day_k}k tokens in 24 h | ${u.week_k}k in 7 days`;
 const OCDEF = 'opencode/big-pickle', effName = k => EFFORTS[k] || k.replace(/^./, c => c.toUpperCase());
 const ownModel = p => { const a = S.accounts.find(a => a.id === p.account), m = a?.model || (a?.provider === 'opencode' ? OCDEF : '');
-  return m ? m.split('/').pop() + (a.effort ? ' | ' + effName(a.effort) : '') : null; };
+  return m ? m.split('/').pop() + (a.effort ? ' | ' + (EFF_S[a.effort] || effName(a.effort)) : '') : null; };
 const effOf = k => ['', ...(mList().find(x => x[0] === (k || ''))?.[3] || Object.keys(EFFORTS).filter(Boolean))];
 // short forms for the status row; full names in the menus. PERMS order = level 1..4 (least → most freedom)
-const EFF_S = {low: 'L', medium: 'M', high: 'H', xhigh: 'XH', max: 'Max'};
+const EFF_S = {'': 'Def', low: 'Low', medium: 'Med', high: 'Hi', xhigh: 'Hi+', max: 'Max'};
 const PERMS = {plan: 'Plan only', default: 'Ask first', acceptEdits: 'Accept edits', auto: 'Auto (classifier)', bypassPermissions: 'Bypass'};
 const permN = m => Object.keys(PERMS).indexOf(m) + 1 || '?';
 const PERM_C = ['', '#4ade80', '#60a5fa', '#c084fc', '#fb923c']; // #300 RPG rarity by level 1–5: common grey (default) → uncommon green → rare blue → epic purple → legendary orange
@@ -89,6 +90,7 @@ function md(src) {
   return src.split(/```([^\n]*)\n?/).map((part, i, a) => i % 2 ? '' /* fence lang */ : i % 4 ? (a[i - 1].trim() === 'tasks' ? sugCards(part) : `<pre><code>${esc(part)}</code></pre>`) :
     esc(part).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="#" data-url="$2">$1</a>')
+      .replace(/\[([^\]\n]+)\]\(((?![a-z]+:\/\/)[^)\s<>"&]+\.\w+(?::\d+)?)\)/gi, '<code data-f="$2">$1</code>')
       .replace(/^#{1,4} (.*)$/gm, '<b>$1</b>')
       .replace(/(?:^[ \t]*(?:[-*]|\d+[.)]) .*(?:\n|$))+/gm, l => `<div class="tlist">${l.trim().split('\n').map(x => tli(x.replace(/^\s*(?:[-*]|\d+[.)]) /, ''))).join('')}</div>\n`)
       .split(/\n{2,}/).map(p => p.trim() && (p.startsWith('<div class="tlist"') ? p : `<p>${p.trim().replace(/\n/g, '<br>')}</p>`)).join('')).join('');

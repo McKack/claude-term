@@ -35,11 +35,10 @@ async function clone(repo) {
 
 // ---- panels: drag to resize (no minimum); under SNAP px a panel collapses to a rail ----
 const RC = () => $('right').classList.contains('rail'), LC = () => $('side').classList.contains('rail'); // #387 shown state (layout may rail a panel the user left open)
-const RAIL = 52, SNAP = 140, MAINW = 480; // ponytail: fixed guess of the header's need; measure #head if it drifts
-const rMin = () => 240 + RAIL, lMin = () => 180 + RAIL; // #421 widths include the icon bar
-let UI = {lw: 252, rw: 380, lc: false, rc: true, st: 'projects'};
+const SNAP = 140, MAINW = 480; // ponytail: fixed guess of the header's need; measure #head if it drifts
+const rMin = () => 292, lMin = () => 232;
+let UI = {lw: 252, rw: 380, lc: false, rc: true, st: 'files'};
 try { Object.assign(UI, JSON.parse(localStorage.ui || '{}')); } catch {}
-if (!UI.drawn) { UI.drawn = UI.simple = true; view = 'chat'; } // the drawn view is the normal one: everybody starts in it once
 UI.ew ??= true; // #386 Edit view word wrap on by default
 if (UI.tab) tab = {tasks: 'gh', env: 'gh', svc: 'gh'}[UI.tab] || UI.tab; // old Plan, .env and Services tabs → GitHub
 applyLook();
@@ -48,36 +47,34 @@ function layout(keep) {
   if (keep) KEEP = keep;
   try { localStorage.ui = JSON.stringify(UI); } catch {}
   // #387 main keeps MAINW (header: switcher + branch + Edit menu bar): shrink panels to their mins → rail the not-KEEP one → the other; display only ∴ UI.lw/rw/lc/rc untouched, widening restores
-  const sim = document.body.classList.contains('simple'), dock = sim && ['code', 'web'].includes(tab) /* web = only a remembered tab, drawn in the chat */; $('right').classList.toggle('dock', dock);
-  const rail = sim ? 0 : RAIL; // simple view: closed = gone
-  let lc = UI.lc, rc = UI.rc, lw = lc ? rail : Math.max(UI.lw, lMin()), rw = rc ? rail : Math.max(UI.rw, rMin());
-  const room = () => innerWidth - (rail ? MAINW : 600) - (sim ? 0 : lw) - (sim && !dock ? 0 : rw); // simple view: the header holds the tab icons too
+  const sim = document.body.classList.contains('simple'), dock = sim && tab === 'web' /* web = only a remembered tab, drawn in the chat */; $('right').classList.toggle('dock', dock);
+  let lc = UI.lc || !cur, rc = UI.rc || !cur, lw = lc ? 0 : Math.max(UI.lw, lMin()), rw = rc ? 0 : Math.max(UI.rw, rMin());
+  // simple view: floating panels; both open and no room for the chat between them = the one opened last stays, the other closes
+  if (sim && !lc && !rc && innerWidth - lw - rw < 520) { if (KEEP === 'r') { UI.lc = lc = true; lw = 0; } else { UI.rc = rc = true; rw = 0; } }
+  const room = () => sim ? 0 : innerWidth - MAINW - lw - rw;
   if (room() < 0 && !rc) rw = Math.max(rMin(), rw + room());
   if (room() < 0 && !lc) lw = Math.max(lMin(), lw + room());
-  for (const s of KEEP === 'r' ? 'lr' : 'rl') if (room() < 0) s === 'r' ? (rc || (rc = true, rw = rail)) : (lc || (lc = true, lw = rail));
+  for (const s of KEEP === 'r' ? 'lr' : 'rl') if (room() < 0) s === 'r' ? (rc || (rc = true, rw = 0)) : (lc || (lc = true, lw = 0));
   const fold = $('right').classList.contains('rail') !== rc;
   $('side').classList.toggle('rail', lc); $('side').style.width = lw + 'px';
   $('right').classList.toggle('rail', rc); $('right').style.width = rw + 'px';
-  const pad = (k, w) => document.body.style.setProperty(k, sim && innerWidth - (lc ? 0 : lw) - (rc ? 0 : rw) > 640 ? w + 'px' : '0px'); pad('--pl', lc ? 0 : lw - 24); pad('--pr', rc || dock ? 0 : rw - 10); // the chat makes room for floating panels
+  const fits = innerWidth - (lc ? 0 : lw) - (rc ? 0 : rw) >= 520; document.body.classList.toggle('over', sim && !(lc && rc) && !fits); // no room at all: the chat steps back behind the panel
+  const pad = (k, w) => document.body.style.setProperty(k, sim && fits ? w + 'px' : '0px'); pad('--pl', lc ? 0 : lw - 24); pad('--pr', rc || dock ? 0 : rw - 10); // the chat makes room for floating panels
   drawRails(); if (fold) drawRight();
 }
 addEventListener('resize', () => layout());
-// Simple view = the chat view without sidebars: their tab icons move into the header (same elements, so dots, menus and jumps keep
-// working) and open a panel beside the chat. UI.full = the panels of the full view, back on leaving it.
+$('log').addEventListener('click', () => { if (document.body.classList.contains('over')) { UI.lc = UI.rc = true; layout(); drawRight(); } }); // the dimmed chat: back to it
+// The chat view floats its panels over the sides of the chat (body.simple); Edit has them as columns. UI.full = the panels of Edit, back on entering it.
 function simLay() {
-  const on = !!UI.simple && view === 'chat' && !!cur; if (on === document.body.classList.contains('simple') && on === !!UI.full) return;
+  document.body.classList.toggle('home', !cur);
+  const wb = $('wbar'), hd = $('head'), bar = !wb.hidden; // Windows: the header and the window bar are one
+  if (bar !== (hd.parentNode === wb)) { bar ? wb.insertBefore(hd, wb.querySelector(':scope > button')) : $('main').prepend(hd); for (const x of [hd, hd.querySelector(':scope > .grow')]) x.toggleAttribute('data-tauri-drag-region', bar); }
+  const on = view === 'chat' && !!cur; if (on === document.body.classList.contains('simple') && on === !!UI.full) return;
   document.body.classList.toggle('simple', on);
   if (on && !UI.full) { UI.full = {lc: UI.lc, rc: UI.rc}; UI.lc = UI.rc = true; }
   if (!on && UI.full) { Object.assign(UI, UI.full); delete UI.full; }
-  if (on) { $('head').prepend(document.querySelector('.vhome'), $('stabs')); $('simMenu').before($('rtabs')); }
-  else { $('lbar').prepend(document.querySelector('.vhome')); $('lrail').before($('stabs')); $('rbar').prepend($('rtabs')); }
-  const wb = $('wbar'), hd = $('head'), bar = on && !wb.hidden; // Windows: the header and the window bar are one
-  if (bar) wb.insertBefore(hd, wb.querySelector(':scope > button')); else if (hd.parentNode === wb) $('main').prepend(hd);
-  for (const x of [hd, $('pname'), hd.querySelector(':scope > .grow')]) x.toggleAttribute('data-tauri-drag-region', bar);
-  layout(); drawSide(); drawRight();
+  layout(); drawSide(); drawRight(); bubsDraw();
 }
-const viewItems = () => [['Simple', () => { UI.simple = true; setView('chat'); }, !!UI.simple && view === 'chat'], ['Chat', () => { UI.simple = false; setView('chat'); }, !UI.simple && view === 'chat'], ['Editor', () => setView('edit'), view === 'edit'], ['Terminal', () => setView('term'), view === 'term']]
-  .map(([label, run, check]) => ({label, run, check}));
 // simple view: everything before the newest question steps back, until the user scrolls up to read it
 setInterval(() => { const on = document.body.classList.contains('simple') && cur && atEnd(), c = $('log').firstElementChild;
   $('log').classList.toggle('fade', !!on); if (!on) return;
@@ -215,7 +212,7 @@ function agentIdle(ag = []) {
   return sect('ag-cc', 'Pubbi agents', ccOn.length > 0, ccOn.length ? 'Switch Pubbi agents off' : 'Switch Pubbi agents on', 'agentsCc(this.checked)',
       ccG.map(row).join(''), nRun(ccG), ccG.length || agGroups(cc).length,
       empty(cc.length ? 'Pubbi agents are off' : 'Listed once a project\'s session has started'))
-    + sect('ag-own', 'Custom agents', on && AGENTS.length > 0, !AGENTS.length ? 'Add a custom agent first' : on ? 'Switch custom agents off' : 'Switch custom agents on', "call('set_agents', {agents: AGENTS, on: this.checked}).then(refresh)",
+    + sect('ag-own', 'Your own agents', on && AGENTS.length > 0, !AGENTS.length ? 'Add a custom agent first' : on ? 'Switch custom agents off' : 'Switch custom agents on', "call('set_agents', {agents: AGENTS, on: this.checked}).then(refresh)",
       own.map(a => on ? row(a) : `<div class="agoff" style="opacity:.5">${row(a)}</div>`).join(''), on ? nRun(own.map(a => [a])) : 0, own.length || AGENTS.length,
       empty('No custom agents yet', `<button class="btn sm" onclick="openSettings('agents').then(() => jumpTo('[data-f=g-own]'))">${icon('plus')}Add custom agents</button>`), !AGENTS.length);
 }
@@ -277,7 +274,7 @@ function drawAtp() {
         + (iq ? issuesRest(tab === 'gh' ? thenRow(P()) : '') : '')
         + (iq ? pl : []).slice(1).map(o => stHead(`${esc(o.file)}${iq ? ' | not issues yet' : ''}`) + L(o.items.map(x => tli(esc(x), {tip: x})))).join('') : '')
     + (iq && dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
-    || empty(`Pubbi's task list and ${iq ? 'open task issues' : "TASKS.md's queue"} show here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Pubbi</button>`)
+    || empty(`What you ask Pubbi for shows up here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Pubbi</button>`)
     + (iq || pl.some(o => o.items.length) ? '' : addIn);
   const agents = tab === 'agents' ? agentIdle(ag) : '';
   const h = (tab === 'agents' ? agents : iq && tab === 'gh' ? ghSteps(iq, qRows, t, open, fin, dn) : tasks);
@@ -382,24 +379,8 @@ async function queueToTeam(btn) {
 }
 function drawRails() {
   drawAtp();
-  const st = ['files', 'notes'].includes(UI.st) ? UI.st : 'projects'; document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', !LC() && b.dataset.s === st)); // #421 every layout() (grip drag/dblclick too)
-  if (LC()) {
-    const p = P(), pid = cur;
-    if (p && !HEAT[pid]) { HEAT[pid] = {t: 0, d: {files: []}}; call('file_heat', {pid}).then(d => { HEAT[pid] = {t: Date.now(), d}; pid === cur && drawRails(); }, () => {}); } // git heat fills the rail past the chat log; t:0 → Graph still rescans
-    $('lrail').innerHTML = `<i class="rsep"></i><button class="ib" title="Add a project" onclick="menuAt(this, addItems())">${icon('plus')}</button>`
-      + (p ? `<div class="tile on" title="${esc(p.name)} (open)">${initials(p.name)}<span class="dot ${dotOf(p)}"></span></div>`
-        + recentFiles().slice(0, 5).map(f => `<button class="ib" title="${esc(f)}" data-p="${esc(f)}" onclick="previewFile(this.dataset.p)">${ftIcon(f)}</button>`).join('') + '<i class="rsep"></i>' : '') // #291 = Code tab's "Recently worked on"; redrawn per tool entry
-      + recent().filter(x => x.id !== cur).map(x => `<div class="tile" title="${esc(x.name)}" onclick="openProject('${x.id}')">${initials(x.name)}<span class="dot ${dotOf(x)}"></span>
-          ${x.questions.length ? '<span class="pill" style="position:absolute;top:-6px;right:-8px;padding:0 4px;font-size:var(--fs-xs)">' + x.questions.length + '</span>' : ''}</div>`).join('')
-      + `<span class="grow"></span><button class="ib racct" title="Pubbi menu: search, tabs, settings" onclick="startMenu($('acctBtn'))">${(() => { const a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0]; return p?.gh ? avGh(p.gh) : a ? avAI(a) : icon('user'); })()}<span class="sdot">${icon('search')}</span></button>`; /* #305 profile pic (project's GitHub, else AI account = drawAcct's pick) + search dot */
-    railHide();
-  }
+  document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', !LC() && b.dataset.s === sideTab())); // #421 every layout() (grip drag/dblclick too)
 }
-function railHide() { // #456 rail items under the sticky .racct (incl. its search dot + bar's bottom padding) → hidden + inert; visibility:hidden blocks click/hover/drag
-  const r = $('lrail'), a = r?.querySelector('.racct'); if (!a) return; const top = a.getBoundingClientRect().top - 8;
-  for (const el of r.children) if (el !== a) el.classList.toggle('under', el.getBoundingClientRect().bottom > top);
-}
-$('lbar').addEventListener('scroll', railHide, {passive: true}); addEventListener('resize', railHide);
 function expandRight(t) { if (t === 'web' && webSimple()) return webShow(); tab = t; UI.rc = false; layout('r'); drawRight(); }
 function openFile(abs) {
   const base = P().path.replace(/\\/g, '/').replace(/\/$/, ''), f = abs.replace(/\\/g, '/');
@@ -407,10 +388,12 @@ function openFile(abs) {
   const rel = f.slice(base.length + 1); // #427 files → always the File viewer (was Code tab)
   call('read_file', {pid: cur, rel}).then(text => fileView({name: rel.split('/').pop(), path: f, text, html: docHtml(text, rel, !!UI.ew)}), e => toast(String(e), 'err'));
 }
+setTimeout(() => { if (draftsLoaded || S.projects.length) return; try { const c = JSON.parse(localStorage.state); if (c?.projects?.length) { S = c; drawProjects(); } } catch {} }, 200); // a slow start: last time's list meanwhile
+(READY = refresh()).then(() => { if (cur) return; S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => onbOpen()) : onbOpen(); /* needs bot.js */ });
+// the projects are asked for above: an error while drawing can never stop that (it did: 10 s of an empty Home)
 layout();
 drawSide();
 applyView();
-refresh().then(() => { S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => onbOpen()) : onbOpen(); /* needs bot.js */ });
 // First run: Pubbi's recommended skills install themselves in the background, once each (removing one later sticks).
 // ponytail: the "tried" list lives in localStorage; a failed install (no Node, offline) is tried again on the next start.
 const appSkillsInit = async () => { let done; try { done = JSON.parse(localStorage.appSkills || '[]'); } catch { done = []; }
@@ -428,7 +411,7 @@ call('orphans', {kill: false}).then(o => o?.length && setTimeout(() => sure(`A p
 let dockH = 0;
 new ResizeObserver(() => {
   const h = $('dock').offsetHeight, d = h - dockH, l = $('log'); dockH = h;
-  if (d > 0 && l.scrollHeight - l.scrollTop - l.clientHeight - d < 50) l.scrollBy({top: d, behavior: 'smooth'});
+  if (d > 0 && !folOn() && l.scrollHeight - l.scrollTop - l.clientHeight - d < 50) l.scrollBy({top: d, behavior: 'smooth'});
 }).observe($('dock'));
 // #183: due = S.update_every hours (0 = never) since S.update_at (Rust stamps it per check); re-evaluated hourly
 const updateDue = () => S.update_every && Date.now() / 1e3 - (S.update_at || 0) >= S.update_every * 3600 && checkUpdate().then(refresh);

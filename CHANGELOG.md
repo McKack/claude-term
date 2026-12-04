@@ -3,6 +3,25 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Usage is one pie beside the AI: its ring is the context, inside it the week behind the 5 hours. The new icon from the design file, and the installer refreshes the Windows icon cache so a new icon shows at once.
+- The chat follows the master design literally: Chat and Edit as words beside the project, one narrow column, work as short step lines with a star tick, the pink card with its text above the buttons, a plain composer with the AI chip. Files and Notes moved into the menu, Permissions into the AI panel.
+- A new look: cream paper by day and plum-black by night, Rubik and Nunito Sans, thick round buttons, and a soft pink card for what needs you. Pubbi is round now, in the other theme's colours, and wobbles like a blob while he works; the app icon follows.
+- The chat no longer jumps up and down: new lines glide in, and what goes away leaves its room until it is quiet. Pubbi keeps each animation for 3 seconds and skips quick ones.
+- Tasks, Build, Agents, GitHub, Code and Browser are in one menu in the header.
+- AI account, model, effort and usage are one button in the chat box and one panel with two columns. It opens at once: the lists are kept and renewed in the background.
+- Pubbi's bubbles have Pubbi's colour.
+- Home: Pubbi and two friends, the newest project on top and marked, three shown with Show more, thick round buttons below. Fixed the long wait at startup (an error there stopped the project list from loading); a chat opens without waiting for git or saving.
+- The status line is gone: the clock is in the header, usage is three small meters in the chat box, a build shows on the Build button, and Pubbi holds a bell when there is news (click him).
+- Supabase, Vercel, Cloudflare and Resend accounts connect like Stripe: Pubbi opens the page, points at your steps and takes the key, no AI sees it. The AI then works in the account itself (tables, sites, DNS, emails); everything that changes something asks you. Supabase and Resend keys stay in the keychain; a project gets its own database keys and a key that can only send.
+- Files you name in your own messages become chips you can open; plainer words in the Tasks, Build and GitHub panels.
+- One header everywhere: the project's name switches project (and adds one), a settings button at the top right. No start menu, no Projects tab, no side icon bars; restart and shut down are in Settings. Two views: Chat and Edit (the full chat and the terminal view are gone; Edit's bottom panel still shows everything that ran).
+- Simple view: no commands, tool cards or error messages in the chat. Pubbi types on a few chunky keys, each press by chance, and gets nervous when something fails; a thought bubble shows what is on his mind (never logged); only an error that stopped the work gets a word, with the fix and the details one click away.
+- Every speech bubble is one drawn line with its tail, like Pubbi's own; in a run of messages the last one has the tail and the face.
+- The title bar keeps its height when the window is maximized; Code is a floating panel too; in a narrow window one panel at a time, the chat steps back behind it; onboarding in the new look.
+- A message no longer starts the next task: it is answered or done, and the next task waits until you start it.
+- Thumbs up and down on Pubbi's messages (the AI is told), emoji from Pubbi on yours, a thumbs up by itself when a message became a task.
+- Files named in a message are coloured chips that open the file; the build shows a progress bar; settings can be shown and changed in the chat (+ menu, or ask Pubbi); status lines in plain words.
+- The Terminal's shell ends with Pubbi after a crash too; a picked Claude connection loads even when connections are off in Claude Code.
 - Fixed: the title bar was dead on the Home screen (the empty chat lay over it) and under an open dialog; settings no longer make the window wait.
 - Preview in the chat: the project's page opens in Pubbi's bubble. Press Comment, press what you mean on the page, write, and send all comments together. It replaces the Browser column in the chat view.
 - Calmer chat: the ribbon over the composer is gone, ready replies stand on your side of the chat instead; files, skills and starting fresh are behind one +; Pubbi's work is one quiet line you can open; Pubbi shows hands only when they are used.

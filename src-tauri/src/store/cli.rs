@@ -106,7 +106,12 @@ pub fn cli_settings(cfg: &Config, p: &Project) -> serde_json::Value {
         Some((r, t)) => t.parse::<u64>().ok().filter(|t| *t > now).map(|_| r),
         None => Some(r.as_str()),
     }).collect();
-    serde_json::json!({"deniedMcpServers": denied, "enabledPlugins": plugins, "permissions": {"allow": allow}})
+    let mut s = serde_json::json!({"deniedMcpServers": denied, "enabledPlugins": plugins, "permissions": {"allow": allow}});
+    // connectors may be off in the user's own settings: a picked one turns the fetch on for this project (the rest stay denied)
+    if cfg.catalog.iter().any(|i| i.kind == "mcp" && i.label.starts_with("claude.ai ") && is_on(cfg, p, &i.id)) {
+        s["env"] = serde_json::json!({"ENABLE_CLAUDEAI_MCP_SERVERS": "true"});
+    }
+    s
 }
 
 /// Claude's file tools on secrets files, while the project's `hide_env` is on.

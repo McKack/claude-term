@@ -28,9 +28,9 @@ function makeBranch() {
 }
 
 // ---- the log: chat or terminal ----
-let view = (() => { try { return localStorage.view || 'chat'; } catch { return 'chat'; } })();
+let view = (() => { try { return localStorage.view === 'edit' ? 'edit' : 'chat'; } catch { return 'chat'; } })(); // Edit's panel shows the log as a terminal (#log.term)
 function setView(v) { view = v; try { localStorage.view = v; } catch {} applyView(); if (cur) drawLog(); }
-function applyView() { $('log').classList.toggle('term', view !== 'chat'); requestAnimationFrame(() => { grow(); termPad(); }); document.querySelectorAll('#head .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'chat' && UI.simple ? 'simple' : view)));
+function applyView() { $('log').classList.toggle('term', view !== 'chat'); requestAnimationFrame(() => { grow(); termPad(); }); document.querySelectorAll('#head .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   panelLay(); simLay(); if (view === 'edit') { evDraw(); if (UI.pt === 'shell' && !UI.pc && cur) shellShow(); } }
 /* #285 Edit view. Tabs per project: ETABS[pid] = {tabs: [{rel|null, name, text, orig, img, err}], on}; open rels persist (localStorage etabs:<pid>).
    ponytail: plain textarea (no highlight/line numbers); Untitled tabs not persisted. Panel: UI.ph px, UI.pc collapsed, UI.pt term|shell */
@@ -245,30 +245,59 @@ $('pgrip').onpointerdown = e => { const m = $('main'), d0 = DH, t0 = $('prompt')
 function drawLog() {
   const box = document.createElement('div'), l = logs[cur] || [];
   box.className = 'col';
-  if (!l.length) box.innerHTML = `<div id="empty" style="margin-top:16vh">${CRAB}<p>What should we work on in <b>${esc(P().name)}</b>?</p></div>`;
+  if (!l.length) box.innerHTML = `<div id="empty" style="margin-top:16vh">${crew()}<p>What should we work on in <b>${esc(P().name)}</b>?</p></div>`;
   l.forEach(e => put(box, e));
   if (live[cur]) box.appendChild(liveEl(cur));
   // manual clear-continue: questions show only after the Continue (spec), never next to a waiting Continue; N? pill opens them any time
   if (P().questions.length && !hiddenQs[cur] && (qsOpen[cur] || P().cont === 'auto' || P().cont === 'off')) box.appendChild(qsKeep(cur));
   const lg = $('log'), same = drawLog.pid === cur, stick = !same || atEnd(), top = lg.scrollTop; drawLog.pid = cur;
   const f = document.activeElement?.closest?.('.card.qs') && document.activeElement, sel = f && [f.selectionStart, f.selectionEnd];
-  lg.replaceChildren(box, $('skel'), $('botrow'), $('qr'));
+  if (!same) folReset();
+  lg.replaceChildren(box, $('skel'), $('botrow'), $('qr'), FPAD);
   if (f?.isConnected) { f.focus({preventScroll: true}); if (sel?.[0] != null) f.setSelectionRange(...sel); } // moved card = blurred → typing goes on
   if (stick) toEnd(true); else lg.scrollTop = top; // redraw while scrolled up: stay put (no jump)
 }
 // follow new output only when within 50px of the bottom; else count it on the ↓ button (click/scroll down = back to following)
-const atEnd = () => { const l = $('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 50; };
+/* The chat follows its end smoothly (simple view). New content pushes the rest up in a glide; content that goes away (a thought, the ready replies,
+   a step) leaves its room behind (FPAD) so nothing falls back down. The next content fills that room; what is left closes slowly once it is quiet. */
+const FPAD = Object.assign(document.createElement('div'), {id: 'fpad'}), FOL = {on: true, n: 0, c: 0, top: 0, pad: 0, raf: 0, t: 0, quiet: 0};
+const folOn = () => document.body.classList.contains('simple') && view === 'chat' && !!cur, folCalm = () => LOOK.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function folPad(h) { FOL.pad = Math.max(0, h); FPAD.style.height = FOL.pad + 'px'; }
+function folReset() { cancelAnimationFrame(FOL.raf); Object.assign(FOL, {on: true, raf: 0, n: 0, c: 0}); folPad(0); }
+const folMax = () => { const l = $('log'); return Math.max(0, l.scrollHeight - l.clientHeight); };
+function folSet(y) { const l = $('log'); l.scrollTop = y; FOL.top = y; FOL.mine = l.scrollTop; }
+function folGo() { if (!FOL.raf) { FOL.t = performance.now(); FOL.raf = requestAnimationFrame(folStep); } }
+function folStep(now) { FOL.raf = 0; if (!FOL.on || !folOn()) return; FOL.raf = -1; folFix(); FOL.raf = 0; /* a change of this very frame first */ const l = $('log'), dt = Math.min(60, Math.max(8, now - FOL.t)); FOL.t = now;
+  // the room left behind closes: once nothing came for 2.5 s and no work runs (a big one sooner)
+  if (FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500 && !busy[cur])) folPad(FOL.pad - Math.max(.4, FOL.pad * (1 - Math.exp(-dt / 350))));
+  const max = folMax(); if (Math.abs(l.scrollTop - FOL.mine) > 2 && l.scrollTop < max - 2) return; // someone else scrolled
+  const d = max - FOL.top; folSet(Math.abs(d) < .6 || d < 0 || d > l.clientHeight * 1.5 || folCalm() ? max : FOL.top + Math.max(.5, d * (1 - Math.exp(-dt / 110))));
+  if (FOL.top < max || FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500 && !busy[cur])) FOL.raf = requestAnimationFrame(folStep); else if (FOL.pad) { clearTimeout(FOL.wait); FOL.wait = setTimeout(folGo, 400); } }
+// something changed its height (seen before it is painted)
+function folFix() { if (!folOn()) { if (FOL.pad) folPad(0); FOL.n = 0; return; }
+  const l = $('log'), n = FPAD.offsetTop, c = l.clientHeight, was = FOL.n, dn = n - was, dc = c - FOL.c; FOL.n = n; FOL.c = c;
+  if (!was || !FOL.on || dn < -c || folCalm()) { if (FOL.on) { if (!was || folCalm()) folPad(0); folSet(folMax()); } return; }
+  if (!dn && !dc) return;
+  FOL.quiet = performance.now(); folPad(FOL.pad - dn + Math.max(0, dc)); folSet(Math.min(FOL.top, folMax())); folGo(); }
+{ const ro = new ResizeObserver(folFix), see = () => { ro.disconnect(); ro.observe($('log')); [...$('log').children].forEach(x => x !== FPAD && ro.observe(x)); };
+  new MutationObserver(see).observe($('log'), {childList: true}); $('log').append(FPAD); see();
+  const off = () => { cancelAnimationFrame(FOL.raf); FOL.raf = 0; };
+  $('log').addEventListener('wheel', e => { if (e.deltaY < 0 && folOn() && folMax() > 2) { off(); FOL.on = false; } }, {passive: true});
+  $('log').addEventListener('pointerdown', e => { if (e.target === $('log')) { off(); FOL.on = false; } }); // the scrollbar
+  $('log').addEventListener('scroll', () => { const l = $('log'); if (!folOn() || FOL.on && Math.abs(l.scrollTop - FOL.mine) < 2) return;
+    FOL.top = FOL.mine = l.scrollTop; const end = folMax() - l.scrollTop < 50; if (end && !FOL.on && !FOL.raf) { FOL.on = true; folGo(); } else if (!end) { FOL.on = false; off(); } }, {passive: true}); }
+const atEnd = () => { if (folOn()) return FOL.on; const l = $('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 50; };
 let unseen = 0;
 function toEnd(stick, n = 0) {
   const l = $('log'), j = $('jump');
-  if (stick) { l.scrollTop = l.scrollHeight; unseen = 0; j.hidden = true; return; }
+  if (stick) { if (folOn()) { if (!FOL.on) { FOL.on = true; FOL.top = FOL.mine = l.scrollTop; } folFix(); folGo(); } else l.scrollTop = l.scrollHeight; unseen = 0; j.hidden = true; return; }
   unseen += n; j.hidden = false; jumpTxt(); /* no count: Working pill updates inflate it */
 }
 // #251 jump pill = the live middle status while busy (Working pill's text), else New!
 function jumpTxt() { const j = $('jump'), w = busy[cur] && !$('workpill').hidden; j.classList.toggle('on', w); j.lastChild.textContent = w ? $('worktext').textContent : unseen ? 'New!' : ''; }
 $('log').addEventListener('scroll', () => { const j = $('jump'), e = atEnd(); if (e && !j.hidden) { unseen = 0; j.hidden = true; } else if (!e && j.hidden && busy[cur] && view === 'chat') { j.hidden = false; jumpTxt(); } }, {passive: true}); // #251 scrolled up mid-turn → status pill floats at the bottom
 // #424 log shrinks (composer grew: thumbs, more lines) → scrollTop stays ∴ last msg slid under the dock fade; was at end → stay at end
-{ let wasEnd = true; $('log').addEventListener('scroll', () => { wasEnd = atEnd(); }, {passive: true}); new ResizeObserver(() => { if (wasEnd && view === 'chat') $('log').scrollTop = $('log').scrollHeight; }).observe($('log')); }
+{ let wasEnd = true; $('log').addEventListener('scroll', () => { wasEnd = atEnd(); }, {passive: true}); new ResizeObserver(() => { if (wasEnd && view === 'chat' && !folOn()) $('log').scrollTop = $('log').scrollHeight; }).observe($('log')); }
 // #327 term grid: every block child of .col padded (margin-bottom) to a whole 20px row ∴ next block starts on a row; inline notes skipped (line box = 20px already)
 const LH = 20, gridRO = new ResizeObserver(es => { const t = view !== 'chat'; for (const e of es) { const h = e.borderBoxSize[0].blockSize; e.target.style.marginBottom = t && h ? Math.ceil(h / LH - .01) * LH - h + 'px' : ''; } });
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.classList.contains('col')) [...n.children].forEach(c => gridRO.observe(c)); else if (n.parentElement?.classList.contains('col')) gridRO.observe(n); } }).observe($('log'), {childList: true, subtree: true});
@@ -278,7 +307,7 @@ new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) i
 // bottom pad ≡ H − padTop (mod LH) ∴ scrollMax is a whole row too (end = on grid)
 // #342 dock pad-bottom = (log h + current pad) mod LH ∴ log height = whole rows → dock top lands on the log's row grid (stable: 2nd pass = same value)
 const termPad = () => { const l = $('log'), d = $('dock'); if (view === 'chat') return l.style.paddingBottom = d.style.paddingBottom = '';
-  d.style.paddingBottom = view !== 'term' ? '' : ((l.getBoundingClientRect().height + (parseFloat(d.style.paddingBottom) || 0)) % LH).toFixed(2) + 'px'; l.style.paddingBottom = LH + ((l.clientHeight - parseFloat(getComputedStyle(l).paddingTop)) % LH + LH) % LH + 'px'; };
+  d.style.paddingBottom = ''; l.style.paddingBottom = LH + ((l.clientHeight - parseFloat(getComputedStyle(l).paddingTop)) % LH + LH) % LH + 'px'; };
 new ResizeObserver(termPad).observe($('log'));
 let wAcc = 0; $('log').addEventListener('wheel', e => { if (view === 'chat' || e.ctrlKey || !e.deltaY) return; e.preventDefault(); const l = $('log');
   wAcc += e.deltaY * (e.deltaMode === 1 ? LH : e.deltaMode === 2 ? l.clientHeight : 1); const n = Math.trunc(wAcc / LH); if (n) { wAcc -= n * LH; l.scrollTop = Math.round(l.scrollTop / LH) * LH + n * LH; } }, {passive: false});
@@ -295,7 +324,7 @@ function oops(el, e, err) {
   m.insertAdjacentHTML('afterbegin', `<p class="oops">${esc(pick(OOPS))}</p>`);
   if (/\?\s*$/.test(e.text)) return; // asks the user something: no "I'll try" promise after it
   const end = esc(pick(PERM_RX.test(err) ? OOPS_PERM : OOPS_END)), p = m.lastElementChild;
-  p?.tagName === 'P' && p.className !== 'oops' ? p.insertAdjacentHTML('beforeend', ' ' + end) : m.insertAdjacentHTML('beforeend', `<p>${end}</p>`);
+  p?.tagName === 'P' && p.className !== 'oops' ? p.insertAdjacentHTML('beforeend', `<span class="oops"> ${end}</span>`) : m.insertAdjacentHTML('beforeend', `<p class="oops">${end}</p>`);
 }
 // Group thread (setting UI.gt): what Pubbi and its helper agents say to each other in one turn = one row.
 // Out: Agent/Task prompts and SendMessage; back: the agent's result. ids maps call ids, agent ids and names to the agent type.
@@ -367,14 +396,14 @@ function put(box, e) {
       f = d.file_path || d.notebook_path, key = sh ? 'sh' : f ? 'f:' + f : 't:' + name;
     let t = g._tabs.get(key);
     if (!t) g._tabs.set(key, t = {label: sh ? name : f ? shortPath(f).split(/[\\/]/).pop() : name, title: f ? shortPath(f) : name, es: []});
-    t.es.push(e); g._last = key; if (!g._pin) g._on = key;
+    t.es.push(e); (g._all ||= []).push(e); g._last = key; if (!g._pin) g._on = key;
     if (name === 'Read' && /\.(png|jpe?g|gif|webp|bmp)$/i.test(f || '')) (box._shots ||= []).includes(f) || box._shots.push(f);
     return drawAct(g);
   }
   if (e.kind === 'err' && view === 'chat') { // #107: red dot + bold "what → tool failed" (most recent tool call), else "Error"
     const g = box.lastElementChild?.classList.contains('tools') && box.lastElementChild, t = g && g._tabs.get(g._last);
     el.innerHTML = `<span class="et"${t ? ` title="${esc(t.title)}"` : ''}><span class="edot"></span>${t ? esc(toolName(t.es.at(-1))) + ' failed' : 'Error'}</span><span class="eo"></span>`;
-    el.lastChild.append(e.text); el._err = e.text;
+    el.lastChild.append(e.text); el._err = e.text; el.classList.toggle('step', !!e.result_of); // of one step: never shown in the simple view
     if (t) { el.classList.add('efold'); el.firstChild.onclick = () => el.classList.toggle('open'); } // a failed tool starts collapsed to its title
   }
   if (e.kind === 'claude' && view === 'chat') { const pv = box.querySelector('.qpin')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
@@ -455,9 +484,9 @@ function entry(e) {
     // tool output: drop reminder blocks + blank-line runs (else a one-liner renders as a tall empty box)
     : e.kind === 'out' ? e.text.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() : e.text;
   else if (e.kind === 'claude') d.innerHTML = md(e.text) + (e.cmd ? cmdOpts(e.cmd, e.text) : '');
-  else if (e.kind === 'user' && view === 'chat') { d.innerHTML = refPills(bare(e.text), fnames(e.text)) + filedTags(e); }
+  else if (e.kind === 'user' && view === 'chat') { d.innerHTML = refPills(bare(e.text), fnames(e.text)) + filedTags(e); userChips(d); }
   else if (e.pill) d.innerHTML = `<span class="npill${e.rb ? ' on' : builds[cur]?.busy && e === logs[cur]?.findLast(x => x.pill && !x.rb) ? ' on' : ''}">${icon(e.pill)}${esc(e.text)}</span>`; // #244 Thinking-pill look; shimmer while its build runs (#247 rb = report being written)
-  else { d.textContent = e.text; if (e.kind === 'note' && !e.act && !e.rid) d._txt = e.text; } // #463 _txt = collapsible repeat key
+  else { d.textContent = e.kind === 'note' ? plainNote(e.text) : e.text; if (e.kind === 'note' && !e.act && !e.rid) d._txt = e.text; } // #463 _txt = collapsible repeat key
   if (e.kind === 'user' && e.texts?.length) { // big pastes stay chips in the bubble (texts saved in the log entry → open after a restart too)
     d.insertAdjacentHTML('beforeend', `<div class="tpills">${e.texts.map((x, k) => `<button class="rpill tchip" data-k="${k}">${icon('doc')}${esc(stem(x.name))} | ${tsize(x.text)}</button>`).join('')}</div>`);
     d.querySelectorAll('.tpills .tchip').forEach(b => b.onclick = () => textView(stem(e.texts[+b.dataset.k].name), e.texts[+b.dataset.k].text)); }
@@ -472,9 +501,43 @@ function entry(e) {
   if (view !== 'chat' && e.kind === 'claude' && e.cmd) d.insertAdjacentHTML('beforeend', cmdOpts(e.cmd, e.text)); // the term branch above sets plain text only: /command option buttons were missing
   if (view !== 'chat' && (e.kind === 'user' || e.kind === 'claude')) return ircRow(e, d);
   if (view !== 'chat' || (e.kind !== 'user' && e.kind !== 'claude')) return d;
-  const row = chatRow(e.kind, d, e.ts); if (e.kind === 'user' && e.st) row.querySelector('.cm').insertAdjacentHTML('beforeend', tickHtml(e));
+  if (e.kind === 'claude') d.querySelectorAll(':not(pre) > code').forEach(fileChip);
+  const row = chatRow(e.kind, d, e.ts); rxDraw(row, e); if (e.kind === 'user' && e.st) row.querySelector('.cm').insertAdjacentHTML('beforeend', tickHtml(e));
   return row;
 }
+// reactions: thumbs on Pubbi's messages (told to the AI once, with the next message; a thumbs down at once while it works), Pubbi's own on the user's (tool `react`; filed as a task = thumbs up)
+function rxDraw(row, e) {
+  const cb = row.querySelector('.cb'); cb.querySelector('.rx')?.remove();
+  if (e.kind === 'claude') { if (e.cmd || !e.ts) return;
+    cb.insertAdjacentHTML('beforeend', `<span class="rx">${['up', 'down'].map(k => `<button class="${k}${e.re === k ? ' on' : ''}" data-rx="${k}" aria-pressed="${e.re === k}" title="${k === 'up' ? 'Good, more like this' : 'Not like this'}">${icon('thumb')}</button>`).join('')}</span>`);
+    cb.lastElementChild.onclick = ev => { const k = ev.target.closest('[data-rx]')?.dataset.rx; if (k) rxSet(row, e, k); }; }
+  else { const r = e.re || (filedTags(e) ? '👍' : ''); if (r) cb.insertAdjacentHTML('beforeend', `<span class="rx mine" title="${e.re ? 'From Pubbi' : 'On the task list'}">${esc(r)}</span>`); }
+  row.classList.toggle('reacted', !!cb.querySelector('.rx :is(.on), .rx.mine'));
+}
+function rxSet(row, e, k) { const pid = cur; if (e.re === k) delete e.re; else e.re = k; rxDraw(row, e); saveLog(pid);
+  if (e.re === 'down' && busy[pid] && !RESTARTING) { const es = rxNew(pid), t = rxTxt(es); call('send_mid', {pid, text: t.trim(), work: null}).then(ok => ok && rxTold(pid, es), () => {}); } }
+const rxNew = pid => (logs[pid] || []).slice(-200).filter(e => e.kind === 'claude' && (e.re || '') !== (e.reT || '')).map(e => [e, e.re]);
+const rxTxt = es => es.length ? `\n\n(Reactions from the user to your earlier messages, only a signal: don't answer them, adjust. ${es.map(([e, r]) => `${r === 'up' ? 'Thumbs up: more like this' : r === 'down' ? 'Thumbs down: not like this' : 'Took the reaction back'}, on "${bare(e.text).trim().replace(/\s+/g, ' ').slice(0, 160)}"`).join('; ')})` : '';
+const rxTold = (pid, es) => { if (!es.length) return; es.forEach(([e, r]) => { if (r) e.reT = r; else delete e.reT; }); saveLog(pid); };
+// Pubbi's reaction: on the user's newest message
+function rxFrom(pid, emoji) { const e = (logs[pid] || []).findLast(x => x.kind === 'user' && !x.cont && !/^(Continue: |Carry on with the next task)/.test(x.text)); if (!e) return; e.re = emoji; saveLog(pid);
+  const row = pid === cur && USEREL.get(e)?.closest('.crow'); if (row) rxDraw(row, e); }
+// the simple view says the status lines in plain words (only what is shown: the log keeps the text other code looks for)
+const PLAIN = [[/^Resumed session$/, 'Picking up where we left off'], [/^Fresh session(, continued from the plan)?$/, 'A fresh start, with a clear head'], [/^Resumed after a restart$/, 'Back after a restart'],
+  [/^Pubbi restarted mid-turn: resuming.*/, 'Pubbi restarted and carries on'], [/^A limit reset: resuming\.?$/, 'The limit is over, carrying on'], [/^Limit hit mid-task: carrying on\.?$/, 'Reached a limit, carrying on'],
+  [/^Writing the handover, then the context gets cleared\.?$/, 'Noting where we are, then a fresh start'], [/^Pushed (\d+) commits?\b.*/, 'Saved to GitHub'], [/^Committed and pushed$/, 'Saved to GitHub'], [/^Pushed$/, 'Saved to GitHub'],
+  [/^Auto-push failed: /, 'Could not save to GitHub: '], [/^Smart build: no build\/run step set yet.*/, 'I do not know how to build this yet, set it up in the project settings'], [/^Smart build: .*…$/, 'Building…']];
+const plainNote = t => { if (!document.body.classList.contains('simple')) return t; const r = PLAIN.find(([x]) => x.test(t)); return r ? t.replace(r[0], r[1]) : t; };
+// a file of the project named in a message = a coloured chip that opens it
+const CHIPC = {image: '#e0679b', doc: '#d9a13b', code: '#5b9bf0'};
+const FILE_RE = /^(?:[a-z]:[\\/])?(?:[\w.@ -]+[\\/])*[\w@-][\w.@-]*\.(?:png|jpe?g|gif|webp|bmp|svg|ico|md|txt|pdf|docx?|csv|log|js|mjs|cjs|ts|tsx|jsx|rs|py|go|java|c|cpp|h|cs|rb|php|html?|css|scss|json|toml|ya?ml|sh|ps1|kt|swift|vue|svelte|astro|sql|gd|tscn|lua|xml)(?::\d+(?:-\d+)?)?$/i;
+function fileChip(c) { const t = (c.dataset.f || c.textContent).trim(); if (!FILE_RE.test(t) || /^(node|next|nuxt|vue|three|react|express|d3)\.js$/i.test(t)) return;
+  const n = t.replace(/:\d+(-\d+)?$/, '').replace(/\\/g, '/'), k = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(n) ? 'image' : /\.(md|txt|pdf|docx?|csv|log)$/i.test(n) ? 'doc' : 'code', pid = cur;
+  const name = c.dataset.f ? c.textContent : n.split('/').pop(); c.className = 'fchip'; c.style.setProperty('--cc', CHIPC[k]); c.title = 'Open ' + n; c.innerHTML = `${icon(fIcon(n))}<span>${esc(name)}</span>`;
+  c.onclick = () => pid === cur && openFile(/^([a-z]:|\/)/i.test(n) ? n : P().path.replace(/[\\/]+$/, '') + '/' + n.replace(/^\.\//, '')); }
+// file names in the user's own message become the same chips (the text itself stays as it was sent)
+function userChips(d) { for (const n of [...d.childNodes]) { if (n.nodeType !== 3) continue; const parts = n.data.split(/(\s+)/); if (!parts.some(x => FILE_RE.test(x.replace(/^["'(]+|["'),.;:!?]+$/g, '')))) continue;
+  n.replaceWith(...parts.flatMap(x => { const t = x.replace(/^["'(]+|["'),.;:!?]+$/g, ''), i = x.indexOf(t); if (!t || !FILE_RE.test(t)) return [x]; const c = document.createElement('code'); c.textContent = t; fileChip(c); return [x.slice(0, i), c, x.slice(i + t.length)]; })); } }
 // note buttons (#170 Built! / Build failed): label, handler (cur = the project shown)
 const NOTEACT = {run: [icon('play') + 'Run', "call('run_step', {pid: cur, step: 'run'})"], restart: ['Restart into it', "call('restart_into', {pid: cur})"], rep: [icon('list') + 'See report', 'repOpen(this.parentElement.dataset.rid)'], out: ['See output', "rightTab('build'); setTimeout(() => $('buildOut')?.scrollIntoView({block: 'nearest'}))"]};
 // chat look: avatar (Pubbi's icon | your GitHub picture) + name | time over the bubble
@@ -498,13 +561,20 @@ function midJump(id) { const el = $('log').querySelector(`.crow[data-mid="${id}"
 // sent text: "@[^id]" alone means nothing to Claude → quote what it points at (first 400 chars)
 const midTxt = (pid, t) => [...new Set([...t.matchAll(/(?:#|@\[\^)\[?(\w{4})\]/g)].map(m => m[1]))].map(id => { const e = midEntry(pid, id);
   return e ? `\n\n(#[${id}] = reply reference to ${e.kind === 'user' ? 'my' : 'your'} earlier message: "${bare(e.text).trim().slice(0, 400).replace(/\n+/g, ' ')}${e.text.length > 400 ? '…' : ''}")` : ''; }).join('');
-const TAIL = '<svg class="tl" viewBox="0 0 27 24" aria-hidden="true"><path d="M26 1C19 5 9 5 1 3C6 11 14 18 26 22"/></svg>'; // of a speech bubble (simple view)
+// a speech bubble is one line drawn to its size: corners and tail keep their shape, only the straight sides grow (simple view; the user's is mirrored by CSS)
+const TAIL = '<svg class="tail" aria-hidden="true"><path class="t1"/><path class="t0"/></svg>'; // with its tail, and without (not the last of a run)
+function bubPath(w, h, tail, o = 1) { const R = w - o, B = h - o, sq = LOOK.corners === 'square', k = h < 60 ? .85 : 1, r = sq ? 3 : Math.min(22, h / 2 - o), l = !tail ? r : sq ? 3 : Math.max(2, Math.min(22, (h - 2 * o - 23 * k) / 2)), c = (...n) => 'c' + n.map(x => x * k).join(' ');
+  return `M${o + l} ${o}H${R - r}a${r} ${r} 0 0 1 ${r} ${r}V${B - r}a${r} ${r} 0 0 1 ${-r} ${r}H${o + l}a${l} ${l} 0 0 1 ${-l} ${-l}` + (tail ? `V${B - l}v${-k}${c(-1, -4, -6, -3, -11, -3)}${c(-4, 0, -4, -3, -1, -5)}${c(7, -4, 12, -8, 12, -14)}` : '') + `V${o + l}a${l} ${l} 0 0 1 ${l} ${-l}Z`; }
+function bubDraw(m) { const own = m.id === 'composer', s = own ? $('ctail') : m.parentNode?.querySelector(':scope > .tail'), w = m.offsetWidth, h = m.offsetHeight; if (!s || !w || !document.body.classList.contains('simple')) return;
+  s.style.cssText = `left:${own ? -m.clientLeft : m.offsetLeft}px;top:${own ? -m.clientTop : m.offsetTop}px;width:${w}px;height:${h}px`; s.firstChild.setAttribute('d', bubPath(w, h, 1)); s.lastChild.setAttribute('d', bubPath(w, h, 0)); }
+const BUBS = new ResizeObserver(es => es.forEach(e => bubDraw(e.target)));
+const bubsDraw = () => { if (typeof botOutline !== 'function') return; /* at startup bot.js isn't loaded yet; it draws itself */ document.querySelectorAll('#log .crow .msg').forEach(bubDraw); bubDraw($('composer')); document.querySelectorAll('#botbub, .botbub').forEach(b => botOutline(b)); }; // the view or the corners changed, not the size
 function chatRow(kind, inner, ts) {
   const w = document.createElement('div'), me = P()?.gh, id = ts && mid(ts, kind);
   w.className = 'crow ' + kind; if (id) w.dataset.mid = id;
   w.innerHTML = (kind === 'claude' ? '<svg class="av"><use href="#i-logo"/></svg>' : me ? avGh(me) : `<span class="av" style="background:var(--accent)">${icon('user')}</span>`)
     + `<div class="cb"><div class="cm"><b>${kind === 'claude' ? 'Pubbi' : esc(S.you?.nick || me || 'You')}</b>${ts ? `<span>${esc(tm(ts))}</span>` : ''}${id ? `<button class="mid" data-tip="Reply to this message (adds #[${id}] to your message)" onclick="midRef('${id}')">#${id}</button>` : ''}</div></div>`;
-  w.querySelector('.cb').append(inner); w.querySelector('.cb').insertAdjacentHTML('beforeend', TAIL);
+  const cb = w.querySelector('.cb'); cb.append(inner); cb.insertAdjacentHTML('afterbegin', TAIL); const m = cb.querySelector(':scope > .msg'); if (m) BUBS.observe(m);
   return w;
 }
 // ponytail: shell colouring by regex (strings, $vars, -flags, | ; && operators, # comments, command words); not a parser
@@ -543,6 +613,15 @@ function actSum(g) { const all = [...g._tabs.values()].flatMap(t => t.es), of = 
   const ed = names(of(/^(Edit|MultiEdit|Write|NotebookEdit)$/)), rd = of(/^(Read|Grep|Glob)$/).length, sh = of(/^(Bash|PowerShell)$/).length, web = of(/browser|^Web/).length, rest = all.length - of(/^(Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob|Bash|PowerShell)$|browser|^Web/).length;
   const s = [ed.length && `changed ${ed.length > 3 ? ed.length + ' files' : ed.join(', ')}`, rd && 'looked through the project', sh && (sh > 1 ? `ran ${sh} commands` : 'ran a command'), web && 'used the web', rest && !ed.length && !rd && !sh && !web && 'did some work'].filter(Boolean).join(', ');
   return s.charAt(0).toUpperCase() + s.slice(1); }
+// the simple view shows a run of work as a few plain step lines, a star ticks each one; the newest is open while Pubbi works
+const STEPDONE = {Reading: 'Read', Editing: 'Edited', Writing: 'Wrote', Running: 'Ran', Planning: 'Made a plan', Working: 'Worked', 'Searching the code': 'Searched the code', 'Looking through the files': 'Looked through the files',
+  'Reading a web page': 'Read a web page', 'Searching the web': 'Searched the web', 'A helper is on it': 'A helper worked on it', 'Using the skill': 'Used the skill', 'Using the Browser tab': 'Used the Browser tab', Using: 'Used'};
+function stepsHtml(g) { const s = [];
+  for (const e of g._all || []) { const d = e.detail || {}, n = toolName(e), arg = (d.file_path || d.notebook_path || (typeof d.command === 'string' ? d.command.split('\n')[0].slice(0, 48) : '') || '').toString();
+    const t = botDoing(`Running: ${n} ${arg}`), v = Object.keys(STEPDONE).sort((a, b) => b.length - a.length).find(k => t.startsWith(k)) || '', o = t.slice(v.length).trim(), l = s.at(-1);
+    if (l && l.v === v && (!o || !l.o.includes(o))) { if (o) l.o.push(o); } else if (!l || l.v !== v) s.push({v, o: o ? [o] : []}); }
+  const now = busy[cur] && !g._old && !g.nextElementSibling, more = s.length - 5, row = (x, on) => `<span class="step${on ? ' now' : ''}"><svg class="tk" viewBox="0 0 512 512"><use href="#i-star"/></svg>${esc(on ? x.v : STEPDONE[x.v] || x.v)}${x.o.length ? ' <b>' + esc(x.o.slice(0, 3).join(', ') + (x.o.length > 3 ? ` and ${x.o.length - 3} more` : '')) + '</b>' : ''}</span>`;
+  return `<div class="steps">${more > 0 ? `<span class="step">${more} earlier step${more > 1 ? 's' : ''}</span>` : ''}${s.slice(-5).map((x, i, a) => row(x, now && i === a.length - 1)).join('')}</div>`; }
 function drawAct(g) {
   const on = g._tabs.get(g._on), last = on.es.at(-1), runs = [], n = [...g._tabs.values()].reduce((s, t) => s + t.es.length, 0); // n: entries in the whole card, shown as +N while collapsed
   on.es.forEach(e => { const r = runs.at(-1); g._on !== 'sh' && r && toolName(r[0]) === toolName(e) ? r.push(e) : runs.push([e]); });
@@ -562,6 +641,7 @@ function drawAct(g) {
   const ts = g.querySelector('.ttabs'), ob = ts.querySelector('.on');
   if (ob) { const a = ts.getBoundingClientRect(), b = ob.getBoundingClientRect();
     if (b.left < a.left) ts.scrollLeft += b.left - a.left; else if (b.right > a.right) ts.scrollLeft += b.right - a.right; }
+  g.insertAdjacentHTML('beforeend', stepsHtml(g));
 }
 // ponytail: diff = common head/tail lines as context, the middle as -/+ blocks (no LCS); enough for Edit's small hunks
 // [removed, added] line counts, same head/tail trim as diff() → the row's −/+ matches what the diff shows
@@ -667,7 +747,7 @@ function liveEl(pid) { const d = document.createElement('div'); d.className = 'm
 function addEntry(pid, e) {
   if (hand[pid] === true && !['err', 'ask', 'answered', 'part'].includes(e.kind)) return; // a handover turn: only the pill shows
   // writing plan/handover/changes = wrapping up → "Preparing plan…"; reading them (every fresh start) ≠ that, and real work after ends it
-  const wrap = isProcess(e) && (/^mcp__clauracle__(?!browser|show|delegate|ui\b)/.test(e.text) || /^(Edit|MultiEdit|Write)\b/.test(toolName(e)));
+  const wrap = isProcess(e) && (/^mcp__clauracle__(?!browser|show|react|delegate|ui\b)/.test(e.text) || /^(Edit|MultiEdit|Write)\b/.test(toolName(e)));
   if (busy[pid] && (wrap ? !hand[pid] : e.kind === 'tool' && !isProcess(e) && hand[pid] === 'soft')) { hand[pid] = wrap ? 'soft' : false; if (pid === cur) drawChrome(); }
   e.ts ||= new Date().toISOString(); // all kinds: #214 report timeline/worked time
   (logs[pid] ||= []).push(e); saveLog(pid);
@@ -677,11 +757,11 @@ function addEntry(pid, e) {
     (EDITS[pid] ||= {})[relOf(pid, e.detail.file_path || e.detail.notebook_path)] = Date.now(); if (pid === cur) badgeFiles();
   }
   if (pid !== cur) return;
+  if (e.kind === 'err') BOTERR = Date.now() + (e.result_of ? 4500 : 8000); // Pubbi gets nervous
   const log = $('log'), box = log.querySelector('.col'), stick = atEnd();
   box.querySelector('#empty')?.remove(); const lv = $('live'); (lv?.closest('.crow') || lv)?.remove();
   box._swap = !!lv && e.kind === 'claude'; put(box, e); box._swap = false; // final text replacing the streamed one: hatched already
   if (live[pid]) box.appendChild(liveEl(pid));
-  if (e.kind === 'tool') drawRails();
   toEnd(stick, 1);
 }
 

@@ -226,6 +226,37 @@ pub(crate) fn bundle_id(st: St, pid: String) -> R<serde_json::Value> {
     Ok(serde_json::json!({"id": found.as_ref().map(|f| &f.1), "file": found.as_ref().map(|f| f.0), "suggest": suggest}))
 }
 
+/// #164 Management API with the account's token → the project's URL + keys in .env. `want`: None = only the Supabase project named like this
+/// folder (or the one in .env); Some("") = also the only one there is; Some(ref) = that one.
+pub(crate) fn supabase_fill(p: &store::Project, tok: &str, want: Option<&str>) -> R<String> {
+    let envp = std::path::Path::new(&p.path).join(".env");
+    let tok = format!("Bearer {tok}");
+    let api = |path: &str| -> R<Value> { ureq::get(&format!("https://api.supabase.com/v1/{path}")).timeout(std::time::Duration::from_secs(20)).set("Authorization", &tok)
+        .call().map_err(|e| match e { ureq::Error::Status(401 | 403, _) => "Supabase refused the token: connect the account again".to_string(), ureq::Error::Status(c, _) => format!("Supabase answered {c}"), _ => "Supabase couldn't be reached".into() })?
+        .into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) };
+    let ps = api("projects")?;
+    let ps = ps.as_array().cloned().unwrap_or_default();
+    let env = store::env_parse(&std::fs::read_to_string(&envp).unwrap_or_default());
+    let named = want.filter(|w| !w.is_empty()).map(String::from);
+    let old = env.iter().find(|(k, _)| k == "SUPABASE_URL").and_then(|(_, u)| u.split("//").nth(1)?.split('.').next().map(String::from)).filter(|r| !r.is_empty());
+    let dir = std::path::Path::new(&p.path).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    let of = |r: &str| ps.iter().find(|x| x["id"] == r || x["ref"] == r);
+    let pr = match &named {
+        Some(r) => of(r),
+        None => old.as_deref().and_then(of).or(if ps.len() == 1 && want.is_some() { ps.first() } else { None })
+            .or_else(|| ps.iter().find(|x| x["name"].as_str().is_some_and(|n| n.to_lowercase() == dir))),
+    }.ok_or_else(|| if ps.is_empty() { "make a Supabase project first".to_string() } else { // ponytail: no create here (needs org, region, db password)
+        format!("several projects ({}): fill SUPABASE_URL with the one to use", ps.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", ")) })?;
+    let r = pr["id"].as_str().filter(|r| r.chars().all(|c| c.is_ascii_alphanumeric())).ok_or("project without id")?;
+    let keys = api(&format!("projects/{r}/api-keys?reveal=true"))?;
+    // the old pair by name, else the new kind (publishable, secret)
+    let key = |n: &str, t: &str| keys.as_array().and_then(|a| a.iter().find(|k| k["name"] == n).or_else(|| a.iter().find(|k| k["type"] == t))).and_then(|k| k["api_key"].as_str()).map(String::from).ok_or(format!("no {n} key yet: the project may still be starting"));
+    let (anon, svc) = (key("anon", "publishable")?, key("service_role", "secret")?);
+    let url = format!("https://{r}.supabase.co");
+    store::env_put(&envp, &[("SUPABASE_URL", Some(url.as_str())), ("SUPABASE_ANON_KEY", Some(anon.as_str())), ("SUPABASE_SERVICE_ROLE_KEY", Some(svc.as_str()))])?;
+    Ok(format!("SUPABASE_URL + keys ({})", pr["name"].as_str().unwrap_or(r)))
+}
+
 /// #161 website host setup done by code instead of the user: ghpages = Pages on w/ Actions source (gh api);
 /// cfpages = CLOUDFLARE_ACCOUNT_ID from the token; netlify = new site → NETLIFY_SITE_ID; #164 services supabase/firebase too. → value shown/filled.
 #[tauri::command(async)]
@@ -274,28 +305,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
             let name = std::path::Path::new(&p.path).file_name().unwrap_or_default().to_string_lossy().to_string();
             store::deploy_key(&envp, &format!("clauracle-deploy-{name}"))
         }
-        "supabase" => { // #164 Management API w/ a personal token → URL + legacy anon/service_role keys
-            let tok = format!("Bearer {}", get("SUPABASE_ACCESS_TOKEN")?);
-            let api = |path: &str| -> R<Value> { ureq::get(&format!("https://api.supabase.com/v1/{path}")).set("Authorization", &tok)
-                .call().map_err(err)?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) };
-            let ps = api("projects")?;
-            let ps = ps.as_array().cloned().unwrap_or_default();
-            // pick: ref in a filled SUPABASE_URL → only project → name = folder name; ponytail: no create (needs org, region, db password)
-            let want = get("SUPABASE_URL").ok().and_then(|u| u.split("//").nth(1)?.split('.').next().map(String::from));
-            let dir = std::path::Path::new(&p.path).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-            let pr = ps.iter().find(|x| want.as_deref().is_some_and(|w| x["id"] == w))
-                .or(if ps.len() == 1 { ps.first() } else { None })
-                .or_else(|| ps.iter().find(|x| x["name"].as_str().is_some_and(|n| n.to_lowercase() == dir)))
-                .ok_or_else(|| if ps.is_empty() { "make a Supabase project first".to_string() } else {
-                    format!("several projects ({}): fill SUPABASE_URL with the one to use", ps.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", ")) })?;
-            let r = pr["id"].as_str().ok_or("project without id")?;
-            let keys = api(&format!("projects/{r}/api-keys?reveal=true"))?;
-            let key = |n: &str| keys.as_array().and_then(|a| a.iter().find(|k| k["name"] == n)).and_then(|k| k["api_key"].as_str()).map(String::from).ok_or(format!("no {n} key"));
-            let (anon, svc) = (key("anon")?, key("service_role")?);
-            let url = format!("https://{r}.supabase.co");
-            store::env_put(&envp, &[("SUPABASE_URL", Some(url.as_str())), ("SUPABASE_ANON_KEY", Some(anon.as_str())), ("SUPABASE_SERVICE_ROLE_KEY", Some(svc.as_str()))])?;
-            Ok("SUPABASE_URL + keys".into())
-        }
+        "supabase" => supabase_fill(&p, &connect::key_for(&st, &pid, "supabase").map_or_else(|| get("SUPABASE_ACCESS_TOKEN"), Ok)?, Some("")),
         "firebase" => { // #164 Firebase Management API w/ the project's gcloud account: addFirebase if needed → web app → its config
             if p.gcp.is_empty() { return Err("pick the Google Cloud project under the Google service first".into()); }
             let g = p.gcp.clone();

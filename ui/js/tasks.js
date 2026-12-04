@@ -246,7 +246,7 @@ async function taskStart(n) {
 function publishForm(p, users) {
   if (!users.length) return `<p class="hint">Only on this computer. Add a GitHub account to publish it.</p><button class="ib" title="Add a GitHub account" onclick="addGh()">${icon('plus')}</button>`;
   const def = p.gh || S.accounts.find(a => a.id === p.account)?.gh || users[0];
-  return `<p class="hint">Only on this computer so far. Publishing git-ignores .env files first.</p>
+  return `<p class="hint">Only on this computer so far. Files with secrets (.env) stay here when you publish.</p>
     ${field('Account', `<select id="pubUser">${users.map(u => `<option ${u === def ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`)}
     ${field('Name', `<input id="pubName" value="${esc(p.name)}" placeholder="name or org/name">`)}
     <label class="chk"><input type="checkbox" id="pubPrivate" checked> Private repository</label>
@@ -269,13 +269,13 @@ const codeAt = {}, filesAt = {};
 // path bar: back (history per project) + home, then the crumbs in a field that keeps its right end in view
 const filesHist = {};
 const filesGo = rel => { if (rel !== (filesAt[cur] ?? '')) (filesHist[cur] ||= []).push(filesAt[cur] ?? ''); drawFiles(rel); };
-const filesBack = () => { const h = filesHist[cur]; if (h?.length) drawFiles(h.pop()); else if (!filesAt[cur]) setSide('projects'); }; // #401 Back at home → Projects tab
+const filesBack = () => { const h = filesHist[cur]; if (h?.length) drawFiles(h.pop()); };
 async function drawFiles(rel = filesAt[cur] ?? '') {
   const box = $('files');
   if (!cur) { box.innerHTML = empty('No project open', startProj); return; }
   filesAt[cur] = rel;
   const parts = rel ? rel.split('/') : [], items = fsort(await call('list_dir', {pid: cur, rel}).catch(() => []));
-  box.innerHTML = `<div class="pathbar"><button class="ib" title="${filesHist[cur]?.length || rel ? 'Back' : 'Back to Projects'}" ${filesHist[cur]?.length || !rel ? '' : 'disabled'} onclick="filesBack()">${icon('back')}</button>
+  box.innerHTML = `<div class="pathbar"><button class="ib" title="Back" ${filesHist[cur]?.length ? '' : 'disabled'} onclick="filesBack()">${icon('back')}</button>
       <button class="ib" title="Project root" onclick="filesGo('')">${icon('home')}</button>
       <div class="crumbs mono"><a data-p="" onclick="filesGo(this.dataset.p)">${esc(P().name)}</a>${parts.map((x, i) =>
       `<span class="faint">/</span><a data-p="${esc(parts.slice(0, i + 1).join('/'))}" onclick="filesGo(this.dataset.p)">${esc(x)}</a>`).join('')}</div></div>
@@ -419,19 +419,20 @@ function codeView() { const c = codeAt[cur]; if (!c?.text) return;
 function setSide(t) { UI.st = t; layout('l'); drawSide(); }
 function toggleLeft() { UI.lc = !UI.lc; layout('l'); }
 // #421 icon bar click: active icon of an open panel → collapse, else open on it
-function barL(s) { if (!LC() && s === UI.st) return toggleLeft(); UI.lc = false; setSide(s); }
+function barL(s) { if (!LC() && s === sideTab()) return toggleLeft(); UI.lc = false; setSide(s); }
 function barR(t) { if (t === 'web' && webSimple()) return webUp() && webSeen() ? prevClose() : webShow(); if (!RC() && t === tab) return toggleRight(); UI.tab = t; expandRight(t); }
-// open project's name in the window title and under the sidebar brand; nothing at Home
+const sideTab = () => UI.st === 'notes' ? 'notes' : 'files';
+// open project's name in the window title; nothing at Home
 function brandProj() { const n = (cur && P()?.name) || '', t = (S.check ? 'TEST ' : '') + (n ? 'Pubbi - ' + n : 'Pubbi');
-  $('bproj').textContent = n; $('brand').classList.toggle('wp', !!n); $('wtitle').textContent = t;
+  $('wtitle').textContent = t;
   if (document.title !== t) { document.title = t; window.__TAURI__?.window.getCurrentWindow().setTitle(t).catch(() => {}); } }
 function drawSide() {
   brandProj();
-  const t = ['files', 'notes'].includes(UI.st) ? UI.st : 'projects'; // old saved 'tasks'/'graph' tab (removed; #370 Hot → GitHub tab fold) → projects
+  const t = sideTab();
   document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', !LC() && b.dataset.s === t));
   tabHead($('lhead'), document.querySelector(`#stabs [data-s="${t}"] span`).textContent, 'sideMenu(this)',
-    {projects: ['Add a project', 'menuAt(this, addItems())'], files: cur && ['New file', "setView('edit'); evNew()"]}[t]);
-  $('projects').hidden = t !== 'projects'; $('files').hidden = t !== 'files'; $('notes').hidden = t !== 'notes';
+    t === 'files' && cur && ['New file', "setView('edit'); evNew()"]);
+  $('files').hidden = t !== 'files'; $('notes').hidden = t !== 'notes';
   if (t === 'files') drawFiles();
   if (t === 'notes') drawNotes();
 }
@@ -607,7 +608,7 @@ async function drawWeb() {
   syncWeb(); webOwn(); if (chat) toEnd(true);
 }
 // as high as fits with its address row over it and, while it is the newest message, the comments and time under it
-const prevH = () => { const l = $('log'), w = PVBOX.querySelector('#web, .phone')?.getBoundingClientRect(), under = w ? l.scrollHeight - l.scrollTop + l.getBoundingClientRect().top - w.bottom : 0;
+const prevH = () => { const l = $('log'), w = PVBOX.querySelector('#web, .phone')?.getBoundingClientRect(), under = w ? l.scrollHeight - FOL.pad - l.scrollTop + l.getBoundingClientRect().top - w.bottom : 0;
   return Math.max(180, Math.round(l.clientHeight - 64 - (logs[cur]?.at(-1)?.part === 'preview' ? Math.max(60, under) : 110))); };
 const webNone = () => empty(`Nothing is running for ${esc(P()?.name || 'this project')}`, P()?.build.run ? `<button class="btn sm" onclick="call('run_step', {pid: cur, step: 'run'})">${icon('play')}Run</button>`
   : `<button class="btn sm" onclick="openManager(cur); jumpTo('[data-f=p-build]')">Set the Run command</button>`);
@@ -674,7 +675,7 @@ const APIS = {'run.googleapis.com': 'Cloud Run', 'cloudbuild.googleapis.com': 'C
 // #164 same for services: svc = SERVICES id the step lives in (supabase/firebase → site_auto arms too)
 const fillStep = (k, svc = 'website') => ({n: k, t: `Fill **${k}**`, k, a: () => `<button class="btn sm" onclick="fillKeys('${svc}', ['${k}'])">${icon('key')}Fill in</button>`});
 // a saved account (Settings › Accounts) picked from a dropdown instead of keys filled per project
-const devStep = (kind, k, name, what) => ({n: name + ' account', k, t: `Pick the ${name} account: its ${what} is saved once in Settings › Accounts, then every project reuses it`, a: () => devSel(kind)});
+const devStep = (kind, k, name, what) => ({n: name + ' account', k, dev: k ? '' : kind, t: `Pick the ${name} account: its ${what} is saved once in Settings › Accounts, then every project reuses it`, a: () => devSel(kind)});
 const autoStep = (h, t, b, k, svc = 'website') => ({n: b, t, h, k, a: () => `<button class="btn sm primary" onclick="siteAuto('${h}', this, '${svc}')">${icon('sparkle')}${b}</button>`});
 async function siteAuto(h, b, svc = 'website') {
   b.disabled = true; b.innerHTML = '<span class="spin"></span>' + b.textContent;

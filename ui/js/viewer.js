@@ -365,10 +365,10 @@ function send() {
     const now = n && fileNow(pid, t, n), text = step ? t + STEPNOTE(step) : isQ || cls === 'question' ? t + QNOTE : cls === 'remark' ? t + RNOTE : cls === 'status' ? t + SNOTE : n ? t + filedNote(n, now, URGENT_RE.test(t))
       : file ? t + UNFILED : t;
     const q = queue[pid] ||= [], qw = qWait(pid);
-    // Continue waiting: a typed prompt goes to Claude to triage into the Queue, and the work runs (toTasks)
-    if (!qw && !slash && !step && contWaiting(pid) && !ed && !a.length) { keepDraft(pid, true); if (opt.log) { reBub(opt, text, a); tick(opt, 'sent'); } return toTasks(pid, [text], opt.log); } // #460 keeps the bubble already shown
     const m = {text, atts: a, work: now ? n : 0};
-    if (!qw && !slash && busy[pid] && !RESTARTING && !a.length && !ed && await call('send_mid', {pid, text, work: m.work || null}).catch(() => false)) { // CLI feel: reaches Pubbi mid-turn
+    const rx = rxNew(pid);
+    if (!qw && !slash && busy[pid] && !RESTARTING && !a.length && !ed && await call('send_mid', {pid, text: text + rxTxt(rx), work: m.work || null}).catch(() => false)) { // CLI feel: reaches Pubbi mid-turn
+      rxTold(pid, rx);
       if (m.work) P(pid).work = m.work; if (opt?.log) { reBub(opt, text, a); tick(opt, 'read'); } }
     else if (busy[pid] || RESTARTING || qw) { q.splice(ed ? ed.i : q.length, 0, m); /* an edited one goes back to its place */ if (opt?.log) { reBub(opt, text, a); tick(opt, 'queue'); QB.set(m, opt); } }
     else sendNow(pid, m, opt?.log && opt);

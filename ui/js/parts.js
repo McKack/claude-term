@@ -4,6 +4,7 @@ const PARTS = {ai: ['Which AI works on this project', () => PW_AI()], model: ['M
   build: ['Build and run', p => buildRows(p)], // ≠ PW_BUILD: that one asks the AI by itself each time it is drawn
   setup: ['What kind of project this is', () => PW_SETUP()],
   accounts: ['Your other accounts', () => `<div class="idcards">${otherCards()}<button class="btn" onclick="otherAdd(this)">${icon('plus')}GitHub, Google…</button></div>`],
+  look: ['How Pubbi looks', () => lookPage()], notify: ['Notifications', () => notifyPage()],
   confirm: ['Press to confirm', null], connect: ['Connect an account', null]}; // drawn by doHtml, conHtml
 // confirm buttons, a fixed list: action → (project, entry) → {ic, label, what: exactly what happens, why: can't be pressed, go: () => promise of the result line}
 const stepDo = (k, ic, label, done) => p => { const c = p.build[k]; return {ic, label, cmd: c !== 'clauracle:site', unset: !c, what: c === 'clauracle:site' ? `uploads site/ to ${p.site?.domain || 'the server'}` : c, why: !c ? `No ${k} command is set` : bBusy(p.id) ? 'A build is running' : '',
@@ -16,7 +17,11 @@ const DOS = {run: stepDo('run', 'play', 'Run', 'Started'), build: stepDo('build'
 const doOf = (e, pid) => P(pid) && Object.hasOwn(DOS, e.action) ? DOS[e.action](P(pid), e) : null;
 const DOGIT = new Map(), DOBUSY = new Set(); // entry → [branch, how much] for a push; entries being done now
 // connecting a service's account (Rust connect.rs): pid → {kind, step, have} while it runs; account → {agent, live}
-const CONNECTS = {stripe: {name: 'Stripe', keys: {STRIPE_PUBLISHABLE_KEY: 'Publishable key', STRIPE_SECRET_KEY: 'Secret key', STRIPE_AGENT_KEY: 'Agent key'}, agent: 'STRIPE_AGENT_KEY'}};
+const CONNECTS = {stripe: {name: 'Stripe', keys: {STRIPE_PUBLISHABLE_KEY: 'Publishable key', STRIPE_SECRET_KEY: 'Secret key', STRIPE_AGENT_KEY: 'Agent key'}, agent: 'STRIPE_AGENT_KEY', can: 'make products, prices and links'},
+  supabase: {name: 'Supabase', keys: {SUPABASE_ACCESS_TOKEN: 'Access token'}, agent: 'SUPABASE_ACCESS_TOKEN', can: 'make the database and its tables'},
+  vercel: {name: 'Vercel', keys: {VERCEL_TOKEN: 'Token'}, agent: 'VERCEL_TOKEN', can: 'put the site online'},
+  cloudflare: {name: 'Cloudflare', keys: {CLOUDFLARE_API_TOKEN: 'API token'}, agent: 'CLOUDFLARE_API_TOKEN', can: 'set up DNS and hosting'},
+  resend: {name: 'Resend', keys: {RESEND_AGENT_KEY: 'Key for Pubbi'}, agent: 'RESEND_AGENT_KEY', can: 'set up domains and emails'}};
 const CON = {}; let CONI = {};
 const conAcct = (kind, pid) => (S.devs || []).find(d => d.kind === kind && (P(pid)?.devs || []).includes(d.id));
 const conInfo = (id, c) => { if (!CONI[id]) { CONI[id] = {}; Promise.all([call('dev_keys', {id}), call('svc_live', {id})]).then(([k, live]) => { CONI[id] = {agent: k.some(([x, v]) => x === c.agent && v), live}; partsDraw(); }, () => setTimeout(() => delete CONI[id], 5000)); } return CONI[id]; };
@@ -26,13 +31,13 @@ function conHtml(e, pid) { const c = Object.hasOwn(CONNECTS, e.service) && CONNE
   const run = CON[pid], btn = (what, ic, label, main) => `<button class="btn${main ? ' primary' : ''}" data-do="${esc(what)}">${icon(ic)}${esc(label)}</button>`;
   if (run) return run.kind !== e.service ? '<small class="dim">Another account is being connected in this project</small>'
     : `<div class="row"><span class="spin"></span><b class="grow">${esc(run.step || 'Opening ' + c.name + '…')}</b></div><div class="row" style="flex-wrap:wrap">${Object.entries(c.keys).map(([k, n]) => `<span class="pill dim">${(run.have || []).includes(k) ? icon('check') : ''}${n}</span>`).join('')}</div>
-      <div class="btnrow">${Object.keys(c.keys).every(k => k === c.agent || (run.have || []).includes(k)) ? btn('skip', 'go', 'Skip the agent key') : ''}${btn('stop', 'x', 'Stop')}</div>`;
+      <div class="btnrow">${Object.keys(c.keys).length > 1 && Object.keys(c.keys).every(k => k === c.agent || (run.have || []).includes(k)) ? btn('skip', 'go', 'Skip the agent key') : ''}${btn('stop', 'x', 'Stop')}</div>`;
   const d = conAcct(e.service, pid), i = d && conInfo(d.id, c), all = (S.devs || []).filter(x => x.kind === e.service);
   if (!d) return `${all.length ? `<div class="btnrow">${all.map((x, n) => btn('use:' + x.id, 'check', 'Use ' + x.name, !n)).join('')}</div>` : ''}
     <div class="btnrow">${btn('in', 'key', all.length ? `Another ${c.name} account` : `I have a ${c.name} account`, !all.length)}${btn('up', 'plus', `Make a ${c.name} account`)}</div>
-    <small class="dim">I open the page and point at your steps. Email, password and terms are yours; I take the test keys from there and no AI sees them. Saved once, for every project.</small>`;
+    <small class="dim">I open the page and point at your steps. Email, password and terms are yours; I take the ${Object.keys(c.keys).length > 1 ? 'test keys' : 'key'} from there and no AI sees ${Object.keys(c.keys).length > 1 ? 'them' : 'it'}. Saved once, for every project.</small>`;
   if (i.agent == null) return skel(40, 'b100');
-  if (!i.agent) return `<div class="btnrow">${btn('in', 'key', `Let the AI work in ${d.name}`, true)}</div><small class="dim">Its keys are saved. One more, a restricted agent key you make, lets the AI make products, prices and links by itself.</small>`;
+  if (!i.agent) return `<div class="btnrow">${btn('in', 'key', `Let the AI work in ${d.name}`, true)}</div><small class="dim">${Object.keys(c.keys).length > 1 ? 'Its keys are saved. One more, a restricted agent key you make,' : 'A key you make there'} lets the AI ${c.can} by itself.</small>`;
   if (i.live && !(P(pid).live || []).includes(d.id)) return `<div class="btnrow">${btn('live:' + d.id, 'key', `Allow live ${c.name} here`)}</div><small class="dim">${esc(d.name)} has live keys: the AI could read real customers and, when you allow each one, change real things.</small>`;
   return `<div class="row">${icon('check')}<span class="grow">${esc(d.name)} is connected${i.live ? ', live' : ''}</span></div>`;
 }
@@ -65,6 +70,8 @@ async function doPress(e, pid, what) {
   let did; try { did = {ok: true, text: await a.go()}; } catch (x) { did = {ok: false, text: `${a.label}: ${String(x?.message || x).slice(0, 300)}`}; }
   DOBUSY.delete(e); DOGIT.delete(e); e.did = {...did, at: Date.now()}; saveLog(pid); partsDraw();
 }
+// a setting put into the chat by the user (composer's + menu)
+const chatPart = k => { closeDlg(); addEntry(cur, {kind: 'part', part: k, text: PARTS[k][0]}); toEnd(true); };
 // page function's HTML → {t: heading, p: the line under it, rest}
 function pageSplit(html) { const t = document.createElement('template'); t.innerHTML = html;
   const h = t.content.querySelector('h1'), p = h?.nextElementSibling?.matches('p.dim') ? h.nextElementSibling : null, r = {t: h?.innerHTML || '', p: p?.innerHTML || ''};
@@ -89,7 +96,7 @@ function partRow(e) {
       if (x.dataset.do === 'again') { delete e.did; partsDraw(); } else (e.part === 'connect' ? conPress(e, b.dataset.pid, x.dataset.do) : doPress(e, b.dataset.pid, x.dataset.what)).finally(() => partFill(b)); }); }
     // the controls act on `mp` (the project Settings shows): make it this part's project before any of them runs
     for (const ev of ['pointerdown', 'click', 'change', 'focusin']) b.addEventListener(ev, () => mp = b.dataset.pid, true);
-    if (Date.now() - Date.parse(e.ts) < 1000) { d.classList.add('typing'); d.insertAdjacentHTML('afterbegin', botDots); setTimeout(() => { const end = BOTEND; d.classList.remove('typing'); if (end) toEnd(true); }, 300); }
+    if (Date.now() - Date.parse(e.ts) < 1000) { d.classList.add('typing'); d.insertAdjacentHTML('afterbegin', botDots); setTimeout(() => { const end = BOTEND; d.classList.remove('typing'); if (!end) return; toEnd(true); if (d.offsetHeight > $('log').clientHeight * .7) { FOL.on = false; d.scrollIntoView({block: 'start', behavior: 'smooth'}); } /* a tall one: from its top */ }, 300); }
     partFill(b); }
   return chatRow('claude', d, e.ts);
 }

@@ -584,9 +584,9 @@ pub(crate) fn dev_put(st: &State, id: String, kind: String, name: String, keys: 
     } else { id };
     let path = store::dev_file(&id).ok_or("bad account id")?;
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(k, _)| !connect::vaulted(k)).map(|(k, v)| (k.as_str(), Some(v.trim()).filter(|v| !v.is_empty()))).collect();
-    store::env_put(&path, &kv)?;
     for (k, v) in keys.iter().filter(|(k, _)| connect::vaulted(k)) { connect::vault_put(&id, k, v.trim())?; }
+    let kv: Vec<(&str, Option<&str>)> = keys.iter().map(|(k, v)| (k.as_str(), Some(v.trim()).filter(|v| !v.is_empty() && !connect::vaulted(k)))).collect(); // a vaulted key an older version kept here goes
+    store::env_put(&path, &kv)?;
     let d = store::DevAcct { id: id.clone(), kind, name: name.trim().into() };
     match cfg.devs.iter_mut().find(|x| x.id == id) { Some(x) => *x = d.clone(), None => cfg.devs.push(d.clone()) }
     store::save(&cfg);
@@ -695,6 +695,9 @@ pub(crate) fn dev_check(kind: String, keys: Vec<(String, String)>) -> R<String> 
         "supabase" => { let v = api("https://api.supabase.com/v1/projects", "SUPABASE_ACCESS_TOKEN")?;
             let n: Vec<&str> = v.as_array().map(|a| a.iter().filter_map(|p| p["name"].as_str()).collect()).unwrap_or_default();
             Ok(if n.is_empty() { "Works. No projects yet: make one at supabase.com/dashboard".into() } else { format!("Works. Projects: {}", n.join(", ")) }) }
+        "resend" => { let v = api("https://api.resend.com/domains", "RESEND_AGENT_KEY").map_err(|e| if e.contains("refused") { "Resend refused this key: it must be a new one with Full access".into() } else { e })?;
+            let n: Vec<&str> = v["data"].as_array().into_iter().flatten().filter_map(|d| d["name"].as_str()).collect();
+            Ok(if n.is_empty() { "Works. No domain yet: emails can only go to yourself".into() } else { format!("Works. Domains: {}", n.join(", ")) }) }
         "vercel" => { let v = api("https://api.vercel.com/v2/user", "VERCEL_TOKEN")?; Ok(format!("Works. Signed in as {}", v["user"]["username"].as_str().unwrap_or("?"))) }
         "stripe" => { let v = api("https://api.stripe.com/v1/balance", "STRIPE_SECRET_KEY")?; Ok(format!("Works, {} mode", if v["livemode"] == true { "live" } else { "test" })) }
         "cloudflare" => { let v = api("https://api.cloudflare.com/client/v4/user/tokens/verify", "CLOUDFLARE_API_TOKEN")?; Ok(format!("Works. Token is {}", v["result"]["status"].as_str().unwrap_or("?"))) }
@@ -843,7 +846,7 @@ pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<Stri
 pub(crate) fn dev_use(st: St, pid: String, id: String) -> R<usize> {
     let p = st.project(&pid).ok_or("no such project")?;
     let keys = dev_file_keys(&id);
-    let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.as_str(), Some(v.as_str()))).collect();
+    let kv: Vec<(&str, Option<&str>)> = keys.iter().filter(|(k, v)| !v.is_empty() && !connect::vaulted(k)).map(|(k, v)| (k.as_str(), Some(v.as_str()))).collect();
     if !kv.is_empty() { store::env_put(&std::path::Path::new(&p.path).join(".env"), &kv)?; }
     Ok(kv.len())
 }

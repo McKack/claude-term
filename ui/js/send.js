@@ -73,21 +73,10 @@ const drawEditBar = () => { $('cancelEdit').hidden = !editing[cur]; };
 let RESTARTING = false; // Claude asked for a restart: hold everything in the saved queue until the new app is up
 function flushQueue(pid) {
   if (RESTARTING || busy[pid] || qWait(pid) /* #422 */ || editing[pid] && pid === cur || !queue[pid]?.length) return; // an edit holds the queue only while you're on that project (else the rest waited forever)
-  if (contWaiting(pid)) { // a Continue is up: text messages become tasks, then the Continue runs; attachments stay queued
-    const tasks = queue[pid].filter(m => !m.atts.length); queue[pid] = queue[pid].filter(m => m.atts.length); tasks.forEach(m => qDrop(pid, m)); // toTasks shows its own
-    if (pid === cur) drawQueue(); keepDraft(pid, true);
-    if (tasks.length) return toTasks(pid, tasks.map(m => m.text));
-  }
   const m = queue[pid].shift(); qDrop(pid, m); sendNow(pid, m) /* fresh bubble at the end ∵ Pubbi sees it now */; if (pid === cur) drawQueue(); keepDraft(pid, true);
 }
-// Continue waiting = handover written (ready), or the idle bar offering the next task (current project only: it's drawn)
-const contWaiting = pid => !busy[pid] && !RESTARTING && P(pid)?.cont !== 'off' && (P(pid)?.ready || (pid === cur && !$('ready').hidden && !$('contBtn').hidden));
-// sending = confirming the Continue: Claude first files them into TASKS.md (same session, plan only; bar says Wait…),
-// then on turn end the plan is re-read (Next updates) and the Continue runs (status busy:false → contGo)
-const TRIAGE = 'New from the user while a Continue waited. Only update TASKS.md now: urgent or blocking → reword it as a task at the TOP of the Queue; otherwise reword it into the Queue by priority (merge with a matching task); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Pubbi continues with the Queue\'s first task when this turn ends.\n\n';
-// ponytail: new issues land at the Queue's end (order is local, P.order); user drags urgent ones up
-const TRIAGE_ISSUES = 'New from the user while a Continue waited. Only file it now: one marked "Filed as issue #N" is filed already (fix its title/labels if needed, merge into a matching open issue: comment a short summary + `Ask file: .git/clauracle-att/ask-N.md` there, then close the dupe); others → `gh issue create --label clauracle --label <task|feature|fix>` (or add it to a matching open issue with `gh issue comment`); a plain question → answer it briefly. Don\'t start the work and don\'t call mcp__clauracle__ready: Pubbi continues with the first open task when this turn ends.\n\n';
-const triaging = {}; // pid → plan-only turn running; Continue follows it
+// a message is only a message: it never starts the next task (the user does that). Told to the AI while one waits; not shown, not stored
+const WAITNOTE = "\n\n(Pubbi: this message is not a go-ahead. Answer it or do what it asks, nothing beyond it: don't start the next task from the task list, the user starts that.)";
 /* ribbon: shows tucked (half under the composer); hover/click = pull up; tucks again on any click elsewhere, composer focus,
    4s off it or 8s on it without moving. Tucked = children pointer-events:none (CSS) → a click only reveals.
    --tk from live height ∵ text/wrap changes it; tucking also folds .full (a kept .full once blocked tucking for good) */
@@ -114,15 +103,6 @@ const contQ = {}; // pid → Continue clicked mid-turn; runs on turn end (status
 const qWait = pid => !!P(pid).questions?.length && P(pid).cont !== 'auto_answer'; // #220: questions open → runner paused
 const contNote = (pid, t = nextUp(pid)[0]) => t && !qWait(pid) && addEntry(pid, {kind: 'user', text: 'Continue: ' + t, cont: true});
 const contClick = pid => { if (busy[pid]) { contQ[pid] = true; return drawChrome(); } const r = P(pid).ready, t = nextUp(pid)[0]; contGo(pid); if (r) contNote(pid, t); };
-function toTasks(pid, texts, shown) {
-  triaging[pid] = true;
-  // kept in the saved inbox until the turn reads them (readAll), like sendNow: a crash before that used to forget them
-  const sm = texts.map(t => ({text: t, atts: [], work: 0})); (INBOX[pid] ||= []).push(...sm); keepDraft(pid, true);
-  call('send', {pid, text: (issueOn(pid) ? TRIAGE_ISSUES : TRIAGE) /* issueOn ∵ issueQ = null until team loads → wrongly TASKS.md */ + texts.map(t => '- ' + t.trim().replace(/\n/g, '\n  ')).join('\n'), images: [], files: []})
-    .catch(e => { triaging[pid] = false; INBOX[pid] = (INBOX[pid] || []).filter(x => !sm.includes(x)); (queue[pid] ||= []).push(...sm); keepDraft(pid, true); if (pid === cur) drawQueue(); toast(`Message kept in the queue (send hit an error: ${e})`, 'warn'); }); // a failed send used to drop them
-  if (!shown) texts.forEach(t => addEntry(pid, {kind: 'user', text: t}));
-  if (pid === cur) drawChrome();
-}
 // ready → clear + continue; idle bar → next task in this session
 // #220: open questions pause the runner (Rust continue_now refuses too); auto_answer holds them by design
 const contGo = pid => qWait(pid) ? (pid === cur && showQuestions(pid), toast('Answer the question first: the next task waits for it', 'info'))
@@ -149,7 +129,7 @@ const readAll = pid => { (UNREAD[pid] || []).forEach(e => e.st !== 'fail' && tic
 const INBOX = {};
 function sendNow(pid, {text: t, atts: a, work}, e) {
   const images = a.filter(x => x.data), files = a.filter(x => x.path).map(x => x.path);
-  const nt = midTxt(pid, t) + noteTxt(a); // #418 reply refs quoted
+  const rx = /^\s*\//.test(t) ? [] : rxNew(pid), nt = midTxt(pid, t) + noteTxt(a) + rxTxt(rx) + (P(pid).cont !== 'off' && (P(pid).ready || nextUp(pid).length) && !/^(\s*\/|Carry on with the next task)/.test(t) ? WAITNOTE : ''); // #418 reply refs quoted
   const sc = /^\s*\/([\w:-]+)/.exec(t); if (sc) LASTCMD[pid] = sc[1]; else delete LASTCMD[pid];
   if (e) { reBub(e, t, a); if (e.st !== 'pend') tick(e, 'pend'); }
   else e = userEntry(pid, t, a);
@@ -157,7 +137,7 @@ function sendNow(pid, {text: t, atts: a, work}, e) {
   if (work) P(pid).work = work;
   const sm = {text: t, atts: a, work}; (INBOX[pid] ||= []).push(sm); keepDraft(pid, true);
   call('send', {pid, text: t + nt, images: images.map(x => ({media_type: x.media_type, data: x.data, name: x.name})), files, work: work || null})
-    .then(() => e.st === 'pend' && tick(e, 'sent'), err => { tick(e, 'fail'); INBOX[pid] = INBOX[pid].filter(x => x !== sm); (queue[pid] ||= []).push(sm); if (pid === cur) drawQueue(); keepDraft(pid, true); toast(`Message not sent (kept in the queue): ${err}`, 'err'); });
+    .then(() => { rxTold(pid, rx); e.st === 'pend' && tick(e, 'sent'); }, err => { tick(e, 'fail'); INBOX[pid] = INBOX[pid].filter(x => x !== sm); (queue[pid] ||= []).push(sm); if (pid === cur) drawQueue(); keepDraft(pid, true); toast(`Message not sent (kept in the queue): ${err}`, 'err'); });
 }
 // one row of pills (first words; click = edit), ‹ › scroll it when it overflows
 function drawQueue() {

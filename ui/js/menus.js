@@ -7,15 +7,18 @@ function menuAt(anchor, items) {
   setTimeout(() => document.addEventListener('mousedown', outside), 0);
 }
 // item: '-' | {and: text} (divider with a word) | {label, hint, icon, check, run, sub (indented), hot (accent hint), title (caption, not clickable), items (› submenu on hover)}
+let TWOX = 0; // where the two-column panel was asked for: it opens centred there
 function buildMenu(items, r, side, level = 0) {
   document.querySelectorAll('.menu').forEach(x => +x.dataset.level >= level && x.remove());
   const m = document.createElement('div');
   m.className = MENU_TUI ? 'menu tui' : 'menu glass'; m.dataset.level = level; m.popover = 'manual'; // top layer, opened last → over Settings/dialogs
-  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : it.search !== undefined ? `<input type="search" class="msearch" placeholder="${esc(it.search)}" value="${esc(it.value || '')}">` : it.and ? `<div class="mand">${esc(it.and)}</div>` : it.title ? `<div class="mcap">${esc(it.title)}</div>` : `<button data-i="${i}"${it.sub || it.hot ? ` class="${it.sub ? 'sub' : ''}${it.hot ? ' hot' : ''}"` : ''}${it.off ? ' disabled' : ''}>${it.check !== undefined ? `<span class="chk">${it.check ? icon('check') : ''}</span>${it.icon ? icon(it.icon) : ''}` : it.icon ? icon(it.icon) : ''}
-    <span class="grow">${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span>${(it.acts || []).map((a, j) => `<span class="mact${a.label ? ' lab' : ''}${a.items ? '' : ' fix'}" data-a="${j}" title="${esc(a.tip)}">${icon(a.icon)}${a.label ? `${esc(a.label)}${a.items ? icon('down') : ''}` : ''}</span>`).join('')}${it.items ? `<span class="mchev">${icon('chev')}</span>` : ''}</button>`).join('');
+  const sdc = items.find(it => it.side); // a column of its own on the left: side(element) fills it
+  m.innerHTML = (sdc ? '<div class="mmain">' : '') + items.map((it, i) => it.side ? '' : it === '-' ? '<hr>' : it.search !== undefined ? `<input type="search" class="msearch" placeholder="${esc(it.search)}" value="${esc(it.value || '')}">` : it.and ? `<div class="mand">${esc(it.and)}</div>` : it.title ? `<div class="mcap">${esc(it.title)}</div>` : `<button data-i="${i}"${it.sub || it.hot ? ` class="${it.sub ? 'sub' : ''}${it.hot ? ' hot' : ''}"` : ''}${it.off ? ' disabled' : ''}>${it.check !== undefined ? `<span class="chk">${it.check ? icon('check') : ''}</span>${it.icon ? icon(it.icon) : ''}` : it.icon ? icon(it.icon) : ''}
+    <span class="grow">${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span>${(it.acts || []).map((a, j) => `<span class="mact${a.label ? ' lab' : ''}${a.items ? '' : ' fix'}" data-a="${j}" title="${esc(a.tip)}">${icon(a.icon)}${a.label ? `${esc(a.label)}${a.items ? icon('down') : ''}` : ''}</span>`).join('')}${it.items ? `<span class="mchev">${icon('chev')}</span>` : ''}</button>`).join('') + (sdc ? '</div><div class="acard mside"></div>' : '');
+  if (sdc) { m.classList.add('two'); sdc.side(m.lastElementChild); }
   // inside the anchor's modal (else the topmost one): a menu in a modal under another one is inert, so nothing in it clicks
   (MENU_A?.closest?.('dialog:modal') || [...document.querySelectorAll('dialog:modal')].pop() || document.body).appendChild(m); m.showPopover();
-  m.style.maxHeight = innerHeight - 16 + 'px'; m.style.overflowY = 'auto';
+  if (sdc) drawTimes(); m.style.maxHeight = innerHeight - 16 + 'px'; m.style.overflowY = 'auto';
   const h = m.offsetHeight, w = m.offsetWidth;
   // below the anchor, else above; neither fits → beside it (left when the anchor is in the right half, else right),
   // so the menu never lands under the pointer; always kept 8px inside the window
@@ -26,12 +29,12 @@ function buildMenu(items, r, side, level = 0) {
     m.style.top = Math.max(8, Math.min(up ? r.top - h : r.top, innerHeight - h - 8)) + 'px';
     m.classList.add(up ? 'sup' : 'sdown');
   } else if (side || (!below && !above)) {
-    const left = side ? r.right + w + 4 > innerWidth - 8 : (r.left + r.right) / 2 > innerWidth / 2;
-    m.style.left = Math.max(8, left ? r.left - w - 4 : Math.min(r.right + 4, innerWidth - w - 8)) + 'px';
+    const two = side && level === 1 && !!document.querySelector('.menu.two'), left = two ? false /* over its other column */ : side ? r.right + w + 4 > innerWidth - 8 : (r.left + r.right) / 2 > innerWidth / 2;
+    m.style.left = Math.max(8, left ? r.left - w - 4 : Math.min(r.right + 4, innerWidth - w - 8)) + 'px'; if (side) m.classList.add(left ? 'outl' : 'outr');
     m.style.top = Math.max(8, Math.min(side ? r.top - 5 : r.top + r.height / 2 - h / 2, innerHeight - h - 8)) + 'px';
   } else {
-    m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-    m.style.top = (below ? r.bottom + 6 : r.top - h - 6) + 'px';
+    m.style.left = Math.max(8, Math.min(sdc ? (TWOX || (r.left + r.right) / 2) - w / 2 : r.left, innerWidth - w - 8)) + 'px';
+    if (below) m.style.top = r.bottom + 6 + 'px'; else m.style.bottom = innerHeight - r.top + 6 + 'px'; // grows away from its anchor
   }
   if (!level) MENU_A?.classList?.toggle('mup', !side && !below && above); // #450 chevron flips when the menu sits above
   const sr = m.querySelector('.msearch'), si = items.find(it => it.search !== undefined); // search box: typing rebuilds the menu, Enter picks the first result
@@ -113,7 +116,7 @@ document.addEventListener('contextmenu', e => {
       return new Promise(r => c.toBlob(r)); }).then(b => navigator.clipboard.write([new ClipboardItem({'image/png': b})])).then(() => toast('Image copied', 'ok'), err => toast('Copy failed: ' + err, 'err'))}, // → png ∵ clipboard only takes image/png
     img && /^https?:/.test(img.src) && {icon: 'doc', label: 'Copy image address', run: () => copy(img.src)}].filter(Boolean);
   let items;
-  const msg = t.closest('.msg'), tool = t.closest('.tl > div'), file = t.closest('#files .tree > div[data-p]'), proj = t.closest('.proj[data-id]'), vt = t.closest('.vtext');
+  const msg = t.closest('.msg'), tool = t.closest('.tl > div'), file = t.closest('#files .tree > div[data-p]'), proj = t.closest('.hproj[data-id]'), vt = t.closest('.vtext');
   const ag = t.closest('.atrow, .gar')?.querySelector('[data-ag]') || t.closest('[data-ag]'), chg = cur && t.closest('[data-f=changes] .keys > div');
   if (ag) items = [{icon: 'clock', label: 'Activity log', run: () => agentLog(ag.dataset.ag)}];
   else if (chg) { const p = chg.textContent.trim().replace(/^"|"$/g, '').split(' -> ').pop(); // porcelain path, renames as "old -> new"
@@ -137,7 +140,7 @@ document.addEventListener('contextmenu', e => {
   if (!items && sel) items = [{icon: 'copy', label: 'Copy', run: () => copy(sel)}];
   // #404 empty space in a tab body → that tab's menu (same as its tab button / … button)
   if (!items && !media.length) items = t.closest('#rbody') && cur && TABREF[tab] ? tabItems(tab) : t.closest('#files') ? sideItems()
-    : t.closest('#projects') ? [...addItems(), '-', {icon: 'folder', label: 'Project manager…', run: () => openManager()}] : null;
+    : t.closest('#empty') ? addItems() : null;
   items = [...media, ...(media.length && items ? ['-'] : []), ...(items || [])];
   items.length ? at(items) : e.preventDefault(); // nowhere useful → no menu (never the WebView's)
 });
@@ -197,12 +200,15 @@ function skillItems() { const p = P(), last = i => i.label.split(':').pop(), sk 
 async function skillMenu(btn) { if (!cur) return; SET ||= await call('settings'); menuAt(btn, skillItems()); }
 const moreItems = () => [{label: 'Add files', icon: 'clip', run: pickFiles}, {label: 'Skills', icon: 'tools', run: () => skillMenu($('composer'))}, '-',
   {label: 'Start fresh', hint: 'Pubbi notes where you are, then begins again with a clear head', icon: 'eraser', run: () => call('prepare_handover', {pid: cur})}, {label: 'When a task is done', icon: 'loop', items: contItems()},
+  {label: 'Settings here', hint: 'Shown in the chat, changed right there', icon: 'sliders', items: ['look', 'notify', 'ai', 'model', 'agents', 'build', 'accounts'].map(k => ({label: PARTS[k][0], run: () => chatPart(k)}))},
   ...($('tWeb').hidden ? [] : [{label: 'Search the web', icon: 'globe', check: S.web !== false, run: () => $('tWeb').click()}])]; // simple view: the composer's other tools
 const contItems = () =>Object.entries(MODES).map(([k, [l, h]]) => ({check: P().cont === k, label: l, hint: h, run: () => setP({cont: k})}));
 
+let READY, SCACHE = 0; // READY = the first state; a copy of the state is kept, so Home shows at once next time
 async function refresh() {
   S = await call('state');
   const first = !draftsLoaded;
+  if (Date.now() - SCACHE > 6e4) { SCACHE = Date.now(); try { localStorage.state = JSON.stringify({...S, busy: []}); } catch {} }
   if (first) { // unsent input from before a close, crash or restart
     draftsLoaded = true;
     for (const [pid, d] of Object.entries(S.drafts || {})) { texts[pid] = d.text || ''; atts[pid] = d.atts || [];
@@ -216,34 +222,37 @@ async function refresh() {
   if (P()) drawChrome(); else drawHome();
   if (first) Object.keys(queue).forEach(flushQueue); // held across a restart with no resumed turn: busy:false never comes → send now (after drawChrome: idle bar known)
 }
-// Claude Code's crab, on the home screen and on every fresh chat
-// mascots, one per AI account vibe: pixel grids drawn as whole-pixel SVG rects (crisp at any zoom; text glyphs left seams)
-const MASCOTS = [
-  ['#7c83ff', ['..#........#..', '..##########..', '..###.##.###..', '##############', '...#.#..#.#...']],
-  ['var(--crab)', ['...############...', '...##.######.##...', '.################.', '...############...', '....#.#....#.#....']],
-  ['#3fbf9f', ['....######....', '..##########..', '.###.####.###.', '##############', '##.###..###.##']],
-];
-const pix = ([c, rows], k = 6) => `<svg width="${rows[0].length * k}" height="${rows.length * k}" shape-rendering="crispEdges" style="fill:${c}">${rows.flatMap((r, y) =>
-  [...r.matchAll(/#+/g)].map(m => `<rect x="${m.index * k}" y="${y * k}" width="${m[0].length * k}" height="${k}"/>`)).join('')}</svg>`;
-const CRAB = `<div class="crab">${MASCOTS.map(m => pix(m)).join('')}</div>`;
+// Pubbi and two friends (Home, every fresh chat): the round mark in other colours, plumper. [colour, dark, turn, plump, eyes, size]
+const CREW = [['#f66994', '#472052', 0, 26, 'happy', 84], ['var(--pbody)', 'var(--peye)', 0, 0, 'open', 116], ['#c5dc7a', '#2e3a12', 0, 18, 'wide', 84]];
+const starSvg = ([c, d, r, fat, eye, w], i) => { const [body, ...eyes] = [...document.querySelectorAll('#i-logo path')].map(p => p.getAttribute('d'));
+  const face = eye === 'open' ? eyes.map(e => `<path d="${e}" style="fill:${d}"/>`).join('') : [205, 305].map(x => eye === 'happy' ? `<path d="M${x - 32} 262q32 -54 64 0" fill="none" style="stroke:${d}" stroke-width="26" stroke-linecap="round"/>` : `<ellipse cx="${x}" cy="246" rx="25" ry="40" style="fill:${d}"/><circle cx="${x + 8}" cy="230" r="9" fill="#fff"/>`).join('');
+  return `<svg viewBox="-20 -20 552 552" width="${w}" height="${w}" style="animation-delay:${-i * .9}s" aria-hidden="true"><path d="${body}" style="fill:${c};stroke:${c}" stroke-width="${fat}" stroke-linejoin="round" transform="rotate(${r} 250 258)"/>${face}</svg>`; };
+const crew = () => `<div class="crew">${CREW.map(starSvg).join('')}</div>`;
 const recent = () => [...S.projects].sort((a, b) => b.used - a.used);
 // home: Active = working now or finished < 1 min ago (cooldown), then back to Recent; the Working… state shows on its row
 const lastBusy = {}, ACTIVE_MS = 60000, isActive = p => busy[p.id] || Date.now() - (lastBusy[p.id] || 0) < ACTIVE_MS;
-const actRow = p => projRow(p).replace(/<\/div>\s*$/, `<span class="pill${busy[p.id] ? '' : ' dim'}">${busy[p.id] ? 'Working…' : 'Done'}</span></div>`);
+let HOMEALL = false; // the recent list: three, or all
+const homeRow = (p, i) => `<button class="hproj${i ? '' : ' first'}" data-id="${p.id}" onclick="this.classList.add('opening'); openProject('${p.id}')" title="${esc(p.path)}"><span class="dot ${busy[p.id] ? 'busy' : p.ready ? 'ready' : ''}"></span>
+    <span class="grow"><b>${esc(p.name)}</b><small>${esc(nick(p.account))}${p.gh ? ' | @' + esc(p.gh) : ''}${p.shared ? ' | ' + esc(p.owner) + "'s" : ''}</small></span>${p.questions.length ? `<span class="pill">${p.questions.length}?</span>` : ''}${isActive(p) ? `<span class="pill">${busy[p.id] ? 'Working…' : 'Done'}</span>` : ''}${icon('chev')}</button>`;
 function drawHome() {
-  const box = $('log').querySelector('.col'), act = recent().filter(isActive);
+  const box = $('log').querySelector('.col'), l = recent(), act = l.filter(isActive);
   $('skel').hidden = true; // the Working… skeleton belongs to an open project, not home
   clearTimeout(drawHome.t); if (act.some(p => !busy[p.id])) drawHome.t = setTimeout(() => !cur && drawHome(), 5000);
-  box.innerHTML = `<div id="empty">${CRAB}<h2 class="brandname" style="color:var(--text);margin:0 0 6px;font-size:30px">Pub<span style="color:var(--accent)">bi</span></h2>
-    <p>${S.projects.length ? 'Pick up where you left off, or start something new.' : 'Open a folder or clone a GitHub repo. Each project keeps its own GitHub account, AI account, connections, build and .env.'}</p>
-    <p class="row" style="justify-content:center"><button class="btn primary" onclick="newLocal()">${icon('plus')}New project</button><button class="btn" onclick="addProject()">${icon('folder')}Open folder</button><button class="btn" onclick="openClone()">${icon('gh')}Clone from GitHub</button></p>
-    ${act.length ? `<div class="recent"><div class="label">Active</div>${act.map(actRow).join('')}</div>` : ''}
-    ${S.projects.length > act.length ? `<div class="recent"><div class="label">Recent</div>${recent().filter(p => !isActive(p)).slice(0, 6).map(projRow).join('')}</div>` : ''}
-    <p id="missing"></p></div>`;
-  $('missing').innerHTML = [!S.claude && `Claude Code isn't installed. <button class="btn" onclick="install('claude', this)">Install Claude Code</button>`,
-    !S.gh && `GitHub features need the GitHub CLI. <button class="btn" onclick="install('gh', this)">Install gh</button>`].filter(Boolean).join('<br><br>');
+  const h = `<div id="empty" class="homep">${crew()}<h2 class="brandname">Pubbi</h2>
+    <p>${l.length ? 'Pick up where you left off, or start something new.' : 'Open a folder or clone a GitHub repo. Each project keeps its own GitHub account, AI account, connections, build and .env.'}</p>
+    ${l.length ? `<div class="recent">${(HOMEALL ? l : l.slice(0, 3)).map(homeRow).join('')}${l.length > 3 ? `<button class="hmore" onclick="HOMEALL = !HOMEALL; drawHome()">${HOMEALL ? 'Show fewer' : `Show ${l.length - 3} more...`}</button>` : ''}</div>` : ''}
+    <div class="hbtns"><button class="btn big primary" onclick="newLocal()">${icon('plus')}New project</button><button class="btn big" onclick="addProject()">${icon('folder')}Open folder</button><button class="btn big" onclick="openClone()">${icon('gh')}Clone from GitHub</button></div>
+    <p id="missing">${[S.claude === false && `Claude Code isn't installed. <button class="btn" onclick="install('claude', this)">Install Claude Code</button>`,
+    S.gh === false && `GitHub features need the GitHub CLI. <button class="btn" onclick="install('gh', this)">Install gh</button>`].filter(Boolean).join('<br><br>')}</p></div>`;
+  if (box._h !== h || !box.querySelector('.homep')) box.innerHTML = box._h = h; // only when changed: the stars keep moving
 }
-function goHome() { cur = null; simLay(); drawSide(); $('head').hidden = $('dock').hidden = $('right').hidden = true; drawProjects(); drawHome(); }
+function goHome() { cur = null; simLay(); layout(); drawSide(); $('branch').hidden = $('dock').hidden = $('right').hidden = true; drawProjects(); requestAnimationFrame(() => { $('log').scrollTop = 0; }); }
+// the project's name in the header: switch, add, its settings
+function projMenu(q) { const b = $('pname'), l = recent().filter(p => p.name.toLowerCase().includes((q || '').toLowerCase())); if (q != null) MENU_T = 0;
+  const say = p => busy[p.id] ? 'Working' : p.questions.length ? `${p.questions.length} question${p.questions.length > 1 ? 's' : ''} for you` : p.ready ? 'Ready to continue' : p.shared ? `${p.owner}'s` : '';
+  menuAt(b, [...(S.projects.length > 8 ? [{search: 'Find a project', value: q || '', input: projMenu}, '-'] : []), ...(l.length ? l.map(p => ({label: p.name, hint: say(p), check: p.id === cur, run: () => p.id !== cur && openProject(p.id)})) : [{title: q ? 'No match' : 'No projects yet'}]),
+    '-', ...addItems(), '-', ...(cur ? [{icon: 'gear', label: `Settings of ${P().name}`, run: () => openManager(cur)}] : []), {icon: 'bell', label: 'Notifications', hint: NUNREAD ? NUNREAD + ' new' : '', run: () => gCard(b, 'notes')}, {icon: 'home', label: 'All projects', run: goHome}]);
+  const s = document.querySelector('.menu .msearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
 async function install(what, btn) {
   btn.disabled = true; btn.textContent = 'Installing…';
   try { await call('install', {what}); } catch (e) { btn.textContent = 'Failed: ' + e; return false; }
@@ -251,7 +260,3 @@ async function install(what, btn) {
   return true;
 }
 
-const projRow = p => `<div class="proj ${p.id === cur ? 'on' : ''}" data-id="${p.id}" onclick="openProject('${p.id}')" title="${esc(p.path)}">
-    <span class="dot ${busy[p.id] ? 'busy' : p.ready ? 'ready' : ''}"></span><span class="grow" style="min-width:0"><div class="name">${esc(p.name)}</div>
-    <div class="who">${esc(nick(p.account))}${p.gh ? ' | @' + esc(p.gh) : ''}${p.shared ? ' | ' + esc(p.owner) + "'s" : ''}</div></span>
-    ${p.questions.length ? `<span class="pill">${p.questions.length}?</span>` : ''}</div>`;

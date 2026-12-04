@@ -1269,6 +1269,9 @@ tools: mcp__clauracle__delegate
         let s = cli_settings(&cfg, &p);
         assert_eq!(s["permissions"]["allow"], serde_json::json!(["Bash(gh issue close:*)", "Read"]), "expired 24 h rule dropped, live one without its expiry");
         assert_eq!(s["deniedMcpServers"], serde_json::json!([{"serverName": "claude.ai Gmail"}]), "claude.ai connectors by their listed name");
+        assert!(s.get("env").is_none(), "no connector picked: the user's own setting decides");
+        let g = Project { on: Some(vec!["mcp:claude_ai_Gmail".into()]), ..Default::default() };
+        assert_eq!(cli_settings(&cfg, &g)["env"]["ENABLE_CLAUDEAI_MCP_SERVERS"], "true", "a picked connector loads");
         assert_eq!(s["enabledPlugins"], serde_json::json!({"ponytail@ponytail": false, "unreal@x": false}),
                    "picked mod stays; a plugin with a picked skill stays; Pubbi's Ponytail replaces the plugin");
     }

@@ -46,8 +46,10 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - Shells started by Claude Code carry `NO_COLOR=1` and `CLAUDE*` vars; strip them before launching for a check.
 - Windows: `.cmd` shims run via `cmd /c`; children use CREATE_NO_WINDOW and are killed with `taskkill /T` on exit.
 - Config written by PowerShell can carry a BOM; the loader strips it, and backs up an unparsable file to `config.broken.json`.
-- New app icon (`npx tauri icon assets/icon.svg`): run `cargo clean -p pubbi` first, or the exe keeps the old one.
+- New app icon (`npx tauri icon assets/icon.svg`): run `cargo clean -p pubbi` and `cargo clean -p pubbi --release` first, or the exe keeps the old one (the installer refreshes the Windows icon cache).
 - gcloud, like gh: per-process `CLOUDSDK_CORE_ACCOUNT/PROJECT` from the project, never `gcloud config set`.
 - A plain `#[tauri::command] fn` runs on the window's main thread: if it spawns git/gh/openssl, touches network/keychain
   or creates a webview, make it `#[tauri::command(async)]`, or the whole window freezes (no crash, no log) while it waits.
+- No leftover processes: watchers only as `timeout <time> tail -F …` (a bare `tail -F` outlives its watcher on Windows), one per file;
+  a check script ends every server and app it starts, also when it fails (`finally`). In Rust, every long-running child goes through `adopt` and `track`.
 - Bash heredocs feeding code mangle backslashes: edit files with the Edit tool instead.

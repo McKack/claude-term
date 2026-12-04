@@ -10,6 +10,7 @@ function tabDots() {
   const dot = {gh: busy[cur] && 'var(--accent)', build: builds[cur]?.busy ? 'var(--accent)' : BUILT[cur] && 'var(--ok)'};
   document.querySelectorAll('#rtabs button[data-t]').forEach(b => { const c = dot[b.dataset.t];
     if (c) { b.dataset.dot = b.dataset.t === 'build' && builds[cur]?.busy ? 'pulse' : ''; b.style.setProperty('--dotc', c); } else delete b.dataset.dot; });
+  const d = document.querySelector('#rtabs button[data-dot]'), m = $('rmenu'); if (d) { m.dataset.dot = d.dataset.dot; m.style.setProperty('--dotc', d.style.getPropertyValue('--dotc')); } else delete m.dataset.dot;
 }
 function rightTab(t) { tab = UI.tab = t; try { localStorage.ui = JSON.stringify(UI); } catch {} drawRight(); } // restored at start (UI.tab)
 /* #114 tab right-click: Refresh = drop that tab's caches + redraw (opens the tab), Settings… = related page if any */
@@ -68,7 +69,10 @@ const licPick = () => openManager(cur).then(() => jumpTo('[data-f=p-lic]')); // 
 const buildSet = () => openManager(cur).then(() => jumpTo('[data-f=p-build]'));
 const TABSET = {gh: () => openSettings('gh'), github: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet};
 const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])]; // #404 tab btn + empty tab body
-$('rtabs').oncontextmenu = e => { const b = e.target.closest('button[data-t]'); if (!b || !cur) return; e.preventDefault(); menuAt(b, tabItems(b.dataset.t)); };
+$('rmenu').oncontextmenu = e => { e.preventDefault(); if (cur && !RC()) menuAt($('rmenu'), tabItems(tab)); };
+// the panels, behind one button in the header; the open one is ticked
+const panelItems = () => [...(document.body.classList.contains('simple') ? [{label: 'Files', icon: 'doc', run: () => barL('files')}, {label: 'Notes', icon: 'notepad', run: () => barL('notes')}, '-'] : []), ...[...$('rtabs').children].map(b => b.tagName !== 'BUTTON' ? '-' : {label: b.textContent.trim(), icon: b.querySelector('use').getAttribute('href').slice(3), check: b.classList.contains('on'),
+  hint: b.dataset.t === 'build' && gbuilds().length ? $('rmenu').dataset.bt : '', run: () => barR(b.dataset.t)})];
 // #586 no build steps yet: the AI reads the project's files (buildAi, settings.js), or the user types them in; no guessing
 const MAC = {}; // pid → ships for macOS (ships_mac), once per app run
 function guessHtml() { const s = BAI[cur];
@@ -167,7 +171,7 @@ function relBuildD(c, files, stale, lack, cit, v) {
 const stHead = (t, a = '', tip = '') => `<div class="sh"${tip ? ` title="${esc(tip)}"` : ''}><span class="label">${t}</span>${a}</div>`; // #232 right-panel step/list title row = same markup as sec()/fold() headers (title left, actions right)
 // one header for every side-panel tab: name left, "+" where the tab can add something, "…" (the tab menu) always at the far right
 function tabHead(el, name, more, add) {
-  const h = `<span class="label grow">${esc(webSimple() && {'Plan & Develop': 'Tasks', 'Build & Release': 'Build'}[name] || name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button><button class="ib simx" title="Close" onclick="${el.id === 'lhead' ? 'toggleLeft()' : 'toggleRight()'}">${icon('x')}</button>`;
+  const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button><button class="ib simx" title="Close" onclick="${el.id === 'lhead' ? 'toggleLeft()' : 'toggleRight()'}">${icon('x')}</button>`;
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
 const TABADD = {gh: ['New task', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
@@ -187,7 +191,7 @@ async function relWizard(p, force, cached) { // cached → draw RELC as is (call
   const c = RELC[pid].c, re = `<button class="ib" title="Refresh" onclick="relRefresh()">${icon('refresh')}</button>`;
   const ask = `<button class="btn${k < 0 ? ' primary' : ''}" ${RELFIX[pid]?.has('summary') ? 'disabled><i class="spin"></i>' : `onclick="relAsk('summary')">${icon('sparkle')}`}What's missing for ${relNext(p)}?</button>`;
   if (c.err) return {stage: stHead('Stage', re) + `<p class="err">${esc(c.err)}</p>`, rel: stHead('Release')};
-  if (k < 0 && RELTO[pid] == null) return {stage: stHead('Stage', re) + `<p class="hint">Walk this project to a release, one checklist per stage.</p>
+  if (k < 0 && RELTO[pid] == null) return {stage: stHead('Stage', re) + `<p class="hint">Step by step to a release, one checklist at a time.</p>
     <div class="btnrow col">${ask}<button class="btn" onclick="RELTO[cur]=0; drawRight()">Start at Alpha</button></div>`, rel: stHead('Release')};
   const tv = (c.tag || '').replace(/^v/, ''), cv = (c.version || '').replace(/^v/, '');
   const top = (c.staged || []).reduce((a, x) => !a || vcmp(x.v, a) > 0 ? x.v : a, tv); // #266 staged versions count as taken
@@ -393,11 +397,11 @@ const svcJump = s => (svcOf(P()).includes(s) ? Promise.resolve() : svcAdd(s)).th
   jumpTo(() => { const el = $('svcBox')?.querySelectorAll(':scope > section.sec')[svcOf(P()).indexOf(s)]; return el?.querySelector('.keys') && el; }));
 const tgtReady = (p, id) => !tgtWhy(p, id);
 const tgtHtml = p => { const t = p.targets || [];
-  return stHead('Target platforms', t.length ? `<span class="pill dim">${t.filter(id => tgtReady(p, id)).length}/${t.length}</span>` : '') + ((t.length ? '' : '<p class="hint">Not picked yet: tap what this project ships to.</p>')
+  return stHead('Where it runs', t.length ? `<span class="pill dim">${t.filter(id => tgtReady(p, id)).length}/${t.length}</span>` : '') + ((t.length ? '' : '<p class="hint">Tap where people will use this.</p>')
     + TGT.map(([gi, g, xs]) => `<div class="row tgtrow" style="gap:8px;margin-bottom:6px"><span class="dim" data-tip="${g}">${icon(gi)}</span><span class="seg">${xs.map(([id, ic, n, d]) => { const w = tgtWhy(p, id), on = t.includes(id);
       return `<button class="${on ? 'on' : ''}" ${w ? 'style="opacity:.4"' : ''} data-tip="${esc(w ? w[0] + (on ? ', click to unpick' : ', click to fix') : d)}" onclick="${w && !on ? esc(w[1]) : `tgtFlip('${id}')`}">${icon(ic)}${n}</button>`; }).join('')}</span></div>`).join('')
     + (t.some(id => !tgtReady(p, id)) ? `<p style="margin:4px 0 6px;font-size:var(--fs)">${icon('info')} Not ready, Release is blocked till fixed or unpicked: ${t.filter(id => !tgtReady(p, id)).map(tgtName).join(', ')} (hover for why)</p>` : '')
-    + '<small class="dim">* optional for Alpha and Beta; Release candidate and up need it (Services)</small>');
+    + '<small class="dim">* needed from Release candidate on, set it up under Services</small>');
 };
 /* #128 Actions minutes this month (owner's billing report, 10-min cache). No `user` scope → one-click re-login adding it.
    Limit reached = last CI run's annotation (#123) says billing/spending limit → red + budgets link. */
@@ -449,7 +453,7 @@ async function buildHtml(p, has, live, force) {
   const nd = ok.findIndex(x => !x);
   return stepBox('st-build', nd < 0 ? 'All 4 steps done' : `Step ${nd + 1} of 4: ${['Targets', 'Stage', 'Build', 'Release'][nd]}`, nd < 0, `<ol class="stepper ghsteps tsteps">${li(1, tgtHtml(p))}
     ${li(2, w ? w.stage : stHead('Stage') + skel(70, 45))}
-    ${li(3, stHead('Build', `<button class="ib" title="Edit commands (tasks build by themselves: see Then on the GitHub tab)" onclick="buildSet()">${icon('pen')}</button>`) + (w?.bi || '') + (has ? `<div class="btnrow">${[['build', 'hammer'], ['run', 'play']].map(([s, ic]) => s === 'run' && builds[cur]?.live
+    ${li(3, stHead('Build', `<button class="ib" title="How it is built" onclick="buildSet()">${icon('pen')}</button>`) + (w?.bi || '') + (has ? `<div class="btnrow">${[['build', 'hammer'], ['run', 'play']].map(([s, ic]) => s === 'run' && builds[cur]?.live
           ? `<button class="btn" onclick="builds[cur].live=false; call('stop_run', {pid:cur}).then(drawRight)">${icon('stop')}Stop</button>` /* Run ⇄ Stop while the app runs */
           : s === 'build' && builds[cur]?.busy ? buildingBtn()
           : `<button class="btn${s === 'build' && due ? ' due' : ''}" ${p.build[s] ? '' : 'disabled'} ${s === 'build' && due ? 'title="This version is not built yet" ' : ''}onclick="${s === 'build' ? (due ? 'relBuild()' : 'buildNow()') : `call('run_step', {pid:cur, step:'${s}'})`}">${icon(ic)}${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div><div class="bbar${bBusy(cur) ? ' on' : ''}" title="${builds[cur]?.busy ? 'Building…' : ciBusy(cur) ? 'CI building…' : 'No build running'}"></div>${ciBusy(cur) ? `<small class="dim"><i class="spin"></i> CI: ${esc(RELC[cur].c.ci.workflowName)} ${esc(RELC[cur].c.ci.status)} | <a data-url="${esc(RELC[cur].c.ci.url)}" style="cursor:pointer">view run</a></small>` : ''}`
@@ -476,8 +480,8 @@ function thenMenu(el, w) { // w: 'm' = Settings project (mp), else the open proj
 const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Pubbi finishes a task' + (S.own?.includes(p.id) ? '. Pubbi itself: a good build restarts into it' : ''))}${thenBtn(p).replace('"selbtn"', '"selbtn qw"')}`; // #192 under the NEXT list, styled as its label
 async function drawRight(force) {
   if ($('right').hidden || !cur) return;
-  document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); // #421 collapsed → no active icon
-  if (document.body.classList.contains('simple') && $('right').classList.contains('dock') !== ['code', 'web'].includes(tab)) layout();
+  document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); $('rmenu').classList.toggle('on', !RC()); // #421 collapsed → no active icon
+  if (document.body.classList.contains('simple') && $('right').classList.contains('dock') !== (tab === 'web')) layout();
   if (RC()) return tabDots();
   tabDots();
   tabHead($('rhead'), document.querySelector(`#rtabs [data-t="${tab}"] span`).textContent, 'menuAt(this, tabItems(tab))', TABADD[tab]);
@@ -523,9 +527,9 @@ const ghiSet = (pid, g) => { GHI[pid] = {g, t: Date.now()}; try { localStorage.g
 const formVals = box => Object.fromEntries([...box.querySelectorAll('input, select, textarea')].map(e => [e.id || 'v:' + e.value, e.type === 'checkbox' ? e.checked : e.value]));
 const formEl = (box, k) => k.startsWith('v:') ? [...box.querySelectorAll('input[type=checkbox]')].find(e => !e.id && e.value === k.slice(2)) : box.querySelector('#' + CSS.escape(k));
 // where the open project keeps its tasks: TASKS.md (import issues one by one) or GitHub issues (every ask filed)
-const taskModeMenu = el => menuAt(el, [{label: 'Local', hint: 'TASKS.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
-// Plan & Develop header: "Tasks", the project name, and where tasks live (Local | GitHub issues) once the repo is on GitHub
-const taskHead = g => stHead('Tasks', `<span class="faint tproj">${esc(P().name)}</span>` + (g?.repo ? `<button class="selbtn sm" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'Local'}</button>` : ''));
+const taskModeMenu = el => menuAt(el, [{label: 'This project', hint: 'TASKS.md, import the issues you want', check: !issueOn(cur), run: () => setP({issues: false})}, {label: 'GitHub issues', hint: 'every ask is filed as an issue', check: issueOn(cur), run: () => setP({issues: true})}]);
+// Tasks header: where tasks live, once the repo is on GitHub
+const taskHead = g => g?.repo ? stHead('Kept in', `<button class="selbtn sm" onclick="taskModeMenu(this)">${issueOn(cur) ? 'GitHub issues' : 'This project'}</button>`) : '';
 function drawGh(g, busy) {
   if (qDragging) return; // #193 a rebuild mid-drag orphans Sortable's row/clone
   $('rhead').lastChild?.classList.toggle('upd', !!busy); // the tab menu (Refresh) pulses while fetching

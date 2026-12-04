@@ -201,9 +201,16 @@ try {
 call('ui_reply', {id: ID, text: out.join('\n')}); })()"#;
 
 /// What `show` may put in the chat (the same keys as PARTS in ui/js/parts.js).
-const PARTS: [&str; 8] = ["ai", "model", "agents", "build", "setup", "accounts", "confirm", "connect"];
+const PARTS: [&str; 10] = ["ai", "model", "agents", "build", "setup", "accounts", "look", "notify", "confirm", "connect"];
 /// What a confirm button may do (the same keys as DOS in ui/js/parts.js): the page writes its label and effect, never the AI.
 const DOS: [&str; 5] = ["run", "build", "deploy", "push", "service"];
+
+/// One emoji (with its modifiers), no text.
+fn one_emoji(e: &str) -> bool {
+    let n = e.chars().count();
+    (1..=8).contains(&n) && e.chars().all(|c| matches!(c as u32, 0x200d | 0xfe0f | 0x203c | 0x2049 | 0x2190..=0x21ff | 0x231a..=0x23ff | 0x2600..=0x27bf | 0x2934..=0x2b55 | 0x1f000..=0x1faff))
+        && e.chars().any(|c| !matches!(c as u32, 0x200d | 0xfe0f | 0x1f3fb..=0x1f3ff))
+}
 
 pub(crate) fn tool_list() -> Value {
     let q = json!({"type": "object", "required": ["questions"], "properties": {"questions": {"type": "array", "items": {
@@ -231,11 +238,15 @@ pub(crate) fn tool_list() -> Value {
         {"name": "show", "description": "Put one of Pubbi's own controls into the chat, so the user sets something right there instead of \
           looking for it in Settings. You pick which one; only the user changes it, and you are not told what they did. ai = which AI accounts \
           work on this project; model = the main AI's model and effort; agents = the helpers and their AIs; build = build, run and deploy \
-          commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts; confirm = a \
+          commands; setup = what kind of project this is and where it goes; accounts = GitHub, Google and other accounts; \
+          look = theme, colours, font, size and animations of Pubbi itself; notify = notifications and update checks; confirm = a \
           button that does one thing once the user presses it (`action`: run, build, deploy = the project's own command; push = the current \
-          branch to GitHub; service = add `service`, e.g. stripe, to the project); connect = connect or make the account of `service` (stripe). Prefer it over asking in words for these. `text` = one short \
+          branch to GitHub; service = add `service`, e.g. stripe, to the project); connect = connect or make the account of `service` (stripe, supabase, vercel, cloudflare, resend). Prefer it over asking in words for these. `text` = one short \
           plain line above it, saying what to do.", "inputSchema": {"type": "object", "required": ["part"], "properties": {
             "part": {"type": "string", "enum": PARTS}, "action": {"type": "string", "enum": DOS}, "service": {"type": "string"}, "text": {"type": "string"}}}},
+        {"name": "react", "description": "Put one emoji on the user's newest message, like in a messenger, when a reaction says it better than words \
+          (something funny, a good catch, thanks). Rare, never instead of an answer. A task that was filed gets its thumbs up by itself.",
+          "inputSchema": {"type": "object", "required": ["emoji"], "properties": {"emoji": {"type": "string"}}}},
         {"name": "lesson", "description": "Record a never-again rule after a mistake that cost time (yours or a tool's \
           quirk), so every future session avoids it. One line, compressed: fragments, symbols (→ = ≠ ∵), ≤ 120 chars. \
           Not for task notes or project facts.", "inputSchema": {"type": "object", "required": ["rule"],
@@ -245,9 +256,9 @@ pub(crate) fn tool_list() -> Value {
           Pubbi executable: it replaces the running app's exe in place (same path), then starts.",
          "inputSchema": {"type": "object", "properties": {"exe": {"type": "string"}}}},
         // #414 every project ∵ "do X in the app" = anything the user can click (tabs, settings, services, notifications,
-        // start menu, permission level, links…); question/permission cards stay the user's
+        // project menu, permission level, links…); question/permission cards stay the user's
         {"name": "ui", "description": "Act in Pubbi's own window like the user would, when they ask you to do \
-          something in the app (open a tab/page/menu/the start menu, change a setting or the permission level, add a \
+          something in the app (open a tab/page/menu, switch project, change a setting or the permission level, add a \
           service, check notifications, open a link…), or to self-test it. Inside the page, not the OS mouse. Look first \
           (`show`, or `js` reading the DOM) when unsure what to click. Pick ONE target: `sel` (CSS selector), `text` (visible text/tooltip of a \
           clickable, case-insensitive substring) or `x`,`y` (CSS px). Default = click; `type` = set an input's value; \
@@ -386,9 +397,15 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
                 let line: String = a["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect();
                 let act = a["action"].as_str().unwrap_or("");
                 if part == "confirm" && !DOS.contains(&act) { return text(&format!("A confirm button needs `action`. One of: {}", DOS.join(", "))) }
-                if part == "connect" && crate::connect::svc(a["service"].as_str().unwrap_or("")).is_none() { return text("connect needs `service`: stripe") }
+                if part == "connect" && crate::connect::svc(a["service"].as_str().unwrap_or("")).is_none() { return text("connect needs `service`: stripe, supabase, vercel, cloudflare or resend") }
                 emit(app, "part", json!({"pid": pid, "part": part, "text": line, "action": act, "service": a["service"].as_str().unwrap_or("")}));
                 text("Shown in the chat. The user takes it from there; go on with what doesn't depend on it.")
+            }
+            Some("react") => {
+                let e = m["params"]["arguments"]["emoji"].as_str().unwrap_or("").trim();
+                if !one_emoji(e) { return text("Needs one emoji.") }
+                emit(app, "react", json!({"pid": pid, "emoji": e}));
+                text("Shown on the user's message.")
             }
             Some("lesson") => {
                 // one line: a newline could smuggle a fake prompt section into every later session
@@ -455,6 +472,12 @@ pub(crate) fn mcp(app: &AppHandle, st: &Arc<State>, pid: &str, live: &Arc<Live>,
 // ---- build / run / deploy: plain commands, output streamed to the Build panel ------------------------
 
 #[cfg(test)]
+#[test]
+fn reactions_are_one_emoji() {
+    for e in ["👍", "❤️", "👍🏽", "👩‍💻"] { assert!(one_emoji(e), "{e}"); }
+    for e in ["", "ok", "<b>", "👍 nice", "\u{fe0f}", "👍👍👍👍👍👍👍👍👍"] { assert!(!one_emoji(e), "{e}"); }
+}
+
 #[test]
 fn every_part_exists_in_the_page() {
     let js = include_str!("../../../ui/js/parts.js");

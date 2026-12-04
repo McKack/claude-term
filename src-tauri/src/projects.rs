@@ -4,7 +4,9 @@ use crate::*;
 // async + locks dropped before the file reads (PLAN/HANDOVER/CHANGES per project): ran on the window thread holding cfg
 #[tauri::command(async)]
 pub(crate) fn state(st: St) -> Value {
+    let t = std::time::Instant::now();
     let ids: Vec<String> = st.cfg.lock().unwrap().projects.iter().map(|p| p.id.clone()).collect();
+    let locked = t.elapsed().as_millis();
     let own: Vec<String> = ids.into_iter().filter(|i| claude::own_repo(&st, i)).collect(); // Pubbi's own repo, whatever its folder is called
     let (mut out, paths) = {
         let cfg = st.cfg.lock().unwrap();
@@ -30,12 +32,28 @@ pub(crate) fn state(st: St) -> Value {
     out["drafts"] = json!(store::drafts());
     out["claude"] = json!(store::which("claude").is_some());
     out["gh"] = json!(store::which("gh").is_some());
+    if t.elapsed().as_millis() > 1500 { stall(&format!("state: settings free after {locked} ms, done after {} ms", t.elapsed().as_millis())); }
     out
 }
 
 #[tauri::command(async)]
-pub(crate) fn open_project(app: AppHandle, st: St, pid: String) -> R<Value> {
+pub(crate) fn open_project(st: St, pid: String) -> R<Value> {
     let p = st.project(&pid).ok_or("no such project")?;
+    // previous session (before the last clear), faded, then the current one
+    let mut history: Vec<Value> = p.prev_session.as_deref().map(claude::history).unwrap_or_default().into_iter()
+        .map(|mut e| { e["old"] = json!(true); e }).collect();
+    history.extend(p.session.as_deref().map(claude::history).unwrap_or_default());
+    // #243 saved = the page's own log (UI-only notes like task reports too), survives clear + restart; null = never saved
+    let saved: Value = log_file(&pid).ok().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let busy = st.live.lock().unwrap().get(&pid).is_some_and(|l| l.busy.load(SeqCst));
+    Ok(json!({"busy": busy, "history": history, "saved": saved}))
+}
+
+/// The slow half of opening a project (settings saved, session, git): the page shows the chat without waiting for it.
+#[tauri::command(async)]
+pub(crate) fn use_project(app: AppHandle, st: St, pid: String) -> R<Value> {
+    let p = st.project(&pid).ok_or("no such project")?;
+    let t = std::time::Instant::now();
     {
         let mut cfg = st.cfg.lock().unwrap();
         cfg.active = Some(pid.clone());
@@ -44,15 +62,15 @@ pub(crate) fn open_project(app: AppHandle, st: St, pid: String) -> R<Value> {
         }
         store::save(&cfg);
     }
+    let saved = t.elapsed().as_millis();
     let live = session(&app, &st, &pid);
-    // previous session (before the last clear), faded, then the current one
-    let mut history: Vec<Value> = p.prev_session.as_deref().map(claude::history).unwrap_or_default().into_iter()
-        .map(|mut e| { e["old"] = json!(true); e }).collect();
-    history.extend(p.session.as_deref().map(claude::history).unwrap_or_default());
-    // #243 saved = the page's own log (UI-only notes like task reports too), survives clear + restart; null = never saved
-    let saved: Value = log_file(&pid).ok().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-    Ok(json!({"branch": store::git_branch(&p.path), "busy": live.busy.load(SeqCst), "history": history, "saved": saved}))
+    let branch = store::git_branch(&p.path);
+    if t.elapsed().as_millis() > 1500 { stall(&format!("use_project: saved after {saved} ms, git after {} ms", t.elapsed().as_millis())); }
+    Ok(json!({"branch": branch, "busy": live.busy.load(SeqCst)}))
 }
+
+#[tauri::command(async)]
+pub(crate) fn slow_note(cmd: String, ms: u64) { stall(&format!("the page waited {ms} ms for {}", cmd.chars().take(20).collect::<String>())); }
 
 /// Who should run the repo at `path` (store::suggest); None if it isn't on GitHub. gh calls, so off the main thread.
 pub(crate) async fn detect(st: &St<'_>, path: String) -> Option<store::Who> {

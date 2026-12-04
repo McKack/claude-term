@@ -95,13 +95,13 @@ fn is_cloud(name: &str, m: &Value) -> bool { m.get("remote_host").is_some() || n
 
 /// What the Add-account dialog lists: every model, ordered by need, with whether it fits this machine.
 #[tauri::command(async)]
-pub(crate) fn local_models(st: St) -> Value {
+pub(crate) fn local_models(st: St, drives: bool) -> Value { // drives: also list every drive (wakes sleeping ones)
     let d = dir(&st.cfg.lock().unwrap());
     let (ram, vram, be) = hw();
     let free = store::disk_free(&d.ancestors().find(|p| p.exists()).unwrap_or(&d).to_string_lossy()).map_or(0, |f| f.0 / 1_000_000_000);
     let gb = |b: u64| b / 1_000_000_000;
     // Windows: every drive letter (A/B skipped: probing a floppy stalls); elsewhere the root and the models folder's disk
-    let roots: Vec<String> = if cfg!(windows) { (b'C'..=b'Z').map(|c| format!("{}:\\", c as char)).filter(|p| Path::new(p).exists()).collect() }
+    let roots: Vec<String> = if !drives { vec![] } else if cfg!(windows) { (b'C'..=b'Z').map(|c| format!("{}:\\", c as char)).filter(|p| Path::new(p).exists()).collect() }
         else { vec!["/".into(), d.ancestors().find(|p| p.exists()).unwrap_or(&d).to_string_lossy().into()] };
     let mut drives: Vec<Value> = vec![];
     for r in roots { if let Some((f, t)) = store::disk_free(&r) { if !drives.iter().any(|x| x["total"] == gb(t) && x["free"] == gb(f)) { drives.push(json!({"name": r, "free": gb(f), "total": gb(t)})); } } }

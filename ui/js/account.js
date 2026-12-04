@@ -11,14 +11,6 @@ const AVIMG = new Map(), avUrl = u => {
   const s = AVIMG.get(u); return typeof s === 'string' ? s : '';
 };
 const avGh = (u, cls = '') => `<img class="av ${cls}" data-av="${esc(u)}" src="${avUrl(u) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}" alt="" title="@${esc(u)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av ${cls}',textContent:'${esc(u[0] || '?').toUpperCase()}',style:'background:var(--accent)'}))">`;
-function drawAcct() {
-  const p = P(), a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0];
-  if (!a) return $('acctBtn').innerHTML = `${icon('user')}<span class="nm">Sign in</span>`;
-  const gh = p?.gh;
-  // stack: only what this project uses (AI mark + its GitHub picture); other accounts live in the card, so none look active here
-  $('acctBtn').innerHTML = `<span class="stack">${avAI(a)}${gh ? avGh(gh) : ''}</span>
-    <span class="nm grow">${esc(a.nick)}<small>${gh ? '@' + esc(gh) : 'no GitHub account'}</small></span>${icon('search').replace('class="i"', 'class="i sic"')}`;
-}
 // usage line: icon | title | bar | % on one row; the reset time on its own line underneath, aligned past the icon
 const useRow = (v, l, ic, sub) => `<div style="font-size:var(--fs-sm)"><div class="row" style="gap:6px">${icon(ic)}<span class="grow">${l}</span><span class="bar" style="width:90px"><i style="width:${v || 0}%"></i></span><span style="width:34px;text-align:right">${v == null ? '?%' : v + '%'}</span></div>${sub ? `<small class="faint" style="display:block;padding-left:22px">${sub}</small>` : ''}</div>`;
 // "Reset: 2h 14m | 14:30" for an account's usage window ('' when unknown)
@@ -38,7 +30,7 @@ setInterval(() => { let z = 0; for (const [id, w] of Object.entries(S.resets || 
 } if (z && P()) drawChrome(); }, 30000);
 // #39 kind → [icon, colour]: info | ok | warn | err
 const TOASTK = {info: ['info', 'var(--accent)'], ok: ['check', 'var(--ok)'], warn: ['warn', 'var(--warn)'], err: ['x', 'var(--err)']};
-// #284 notification center: every toast → NOTES (newest first, ≤50, localStorage.notes; act fn kept this run only) → bell in #gbar
+// #284 notification center: every toast → NOTES (newest first, ≤50, localStorage.notes; act fn kept this run only) → the bell Pubbi holds
 let NOTES = []; try { NOTES = JSON.parse(localStorage.notes || '[]'); } catch {} NOTES = NOTES.filter((n, i) => NOTES.findIndex(m => m.text === n.text) === i); // #429 old stacked copies → newest only
 let NUNREAD = NOTES.filter(n => !n.seen).length;
 // #402 snooze = S.notify.snooze unix secs (Rust notify() skips desktop/phone too); ∞ = 9999999999
@@ -127,70 +119,19 @@ function fixCheck(pid, t) { const f = fixOf(t), key = f && pid + f.text; if (!f 
 const fixGo = u => u === 'janitor' ? janitorNow() : u.startsWith('settings:') ? openSettings(u.slice(9)) : T.opener.openUrl(u);
 // #218 opener toggles its card: light-dismiss fires on pointerdown, so the same click must not reopen it
 const SHUT = {}, reopen = k => Date.now() - (SHUT[k] || 0) < 400, shutOn = (card, k) => card.addEventListener('beforetoggle', e => e.newState === 'closed' && (SHUT[k] = Date.now())); /* #307 beforetoggle = sync; toggle is queued → ran after the click had already reopened */
-/* #283 Start menu: account row → morphs (clip-path) into the Pubbi menu; row stays put at its bottom.
-   Grid = every side tab (left + right); search → rows: tabs/settings, projects, files (HEAT, file_heat), secret NAMES (env_list, never values), tasks.
-   ponytail: plain substring match, ≤ 60 rows; fuzzy ranking when lists get long */
-const SMTABS = () => [['projects', 'folder', 'Projects', 'l'], ['files', 'doc', 'Files', 'l'], ['notes', 'notepad', 'Notes', 'l'],
-  ...(cur ? [...document.querySelectorAll('#rtabs button[data-t]')].map(b => [b.dataset.t, b.querySelector('use').getAttribute('href').slice(3), b.textContent.trim(), 'r']) : [])];
-const SMENV = {}; // pid → {t, keys: [[name, file]]}; 60 s
-function smTab(k, side) {
-  document.querySelector('.smenu')?.hidePopover();
-  if (side === 'l') { UI.lc = false; setSide(k); return jumpTo(`#stabs [data-s="${k}"]`); }
-  expandRight(k); jumpTo(`#rtabs [data-t="${k}"]`);
-}
-function smFind(q) {
-  q = q.toLowerCase(); const out = [], pid = cur, has = s => String(s).toLowerCase().includes(q);
-  const row = (ic, name, sub, size, date, js) => out.push(`<div class="srow" tabindex="0" onclick="${esc(js)}">${icon(ic)}<span class="grow"><b data-tip="${esc(name)}">${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${size ? `<small>${size}</small>` : ''}${date ? `<small class="sd">${date}</small>` : ''}</div>`);
-  const day = t => new Date(t * 1e3).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
-  SMTABS().filter(t => has(t[2])).forEach(t => row(t[1], t[2], 'Tab', '', '', `smTab('${t[0]}', '${t[3]}')`));
-  Object.entries(PAGES).filter(([, v]) => has(v[1].replace('&amp;', '&'))).forEach(([k, v]) => row(v[0], v[1].replace('&amp;', '&'), 'Settings', '', '', `document.querySelector('.smenu')?.hidePopover(); openSettings('${k}')`));
-  S.projects.filter(p => has(p.name)).forEach(p => row('folder', p.name, 'Project', '', '', `document.querySelector('.smenu')?.hidePopover(); openProject('${p.id}')`));
-  if (pid) {
-    teamTasks(pid).filter(x => x.number && (has(x.title) || has('#' + x.number))).slice(0, 15).forEach(x => row('check2', '#' + x.number + ' ' + x.title, 'Task', '', '', `document.querySelector('.smenu')?.hidePopover(); editIssue(${x.number})`));
-    (SMENV[pid]?.keys || []).filter(([n]) => has(n)).forEach(([n, f]) => row('key', n, 'Secret | ' + f, '', '', `document.querySelector('.smenu')?.hidePopover(); envAt = ${JSON.stringify(f)}; svcOpen('svc-secrets')`));
-    (HEAT[pid]?.d.files || []).filter(f => has(f[0])).slice(0, 40).forEach(f => row('file', f[0].split('/').pop(), f[0].split('/').slice(0, -1).join('/'), mb(f[1]), f[4] ? day(f[4]) : '', `document.querySelector('.smenu')?.hidePopover(); previewFile(${JSON.stringify(f[0])})`));
-  }
-  return out.slice(0, 60).join('') || '<p class="dim" style="padding:8px">Nothing found.</p>';
-}
-function startMenu(btn) {
-  if (reopen('acct')) return;
-  const pid = cur, p = P(), a = S.accounts.find(x => x.id === (p?.account || S.default_account)) || S.accounts[0];
-  if (!a) return openSettings('ai');
-  // data for search, fetched once per open (HEAT/SMENV cached 60 s)
-  if (pid && (!HEAT[pid] || Date.now() - HEAT[pid].t > 60e3)) call('file_heat', {pid}).then(d => { HEAT[pid] = {t: Date.now(), d}; m.querySelector('input').oninput(); }, () => {});
-  if (pid && !(Date.now() - (SMENV[pid]?.t || 0) < 60e3)) call('env_list', {pid}).then(fs => { SMENV[pid] = {t: Date.now(), keys: fs.flatMap(f => f.keys.map(k => [k[0], f.file]))}; m.querySelector('input').oninput(); }, () => {});
-  const m = Object.assign(document.createElement('div'), {className: 'smenu glass', popover: 'auto'});
-  m.innerHTML = `<label class="ssearch">${icon('search')}<input placeholder="Search files, secrets, tasks, settings…" spellcheck="false"></label>
-    <div class="sbody"><div class="sgrid">${SMTABS().map(t => `<button onclick="smTab('${t[0]}', '${t[3]}')" title="${esc(t[2])}">${icon(t[1])}<span>${esc(t[2])}</span></button>`).join('')}</div></div>
-    <div class="sacct">${btn.innerHTML.replace(/<svg class="i sic">.*?<\/svg>/, '')}
-      <button class="ib" title="Settings" data-a="set">${icon('gear')}</button><button class="ib" title="Restart Pubbi: sessions, running turns and unsent input all come back" data-a="re">${icon('loop')}</button><button class="ib" title="Shut down Pubbi" data-a="off">${icon('power')}</button></div>`;
-  document.body.append(m);
-  let r = btn.getBoundingClientRect(); if (!r.width) r = {left: 20, bottom: innerHeight - 10, width: 0, height: 40}; // sidebar collapsed (rail gear) → bottom-left corner
-  m.style.left = r.left - 10 + 'px'; m.style.bottom = innerHeight - r.bottom - 10 + 'px';
-  m.showPopover(); shutOn(m, 'acct');
-  m.addEventListener('toggle', e => e.newState === 'closed' && m.remove());
-  const h = m.offsetHeight, w = m.offsetWidth; // morph: clip from the account row's box out to the full panel
-  m.animate([{clipPath: `inset(${h - r.height - 20}px ${Math.max(0, w - r.width - 20)}px 0 0 round 10px)`, opacity: .6}, {clipPath: 'inset(0 0 0 0 round 16px)', opacity: 1}], {duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)'});
-  const inp = m.querySelector('input'), body = m.querySelector('.sbody'), grid = body.innerHTML;
-  inp.oninput = () => { const q = inp.value.trim(); body.innerHTML = q ? `<div class="slist">${smFind(q)}</div>` : grid; };
-  inp.onkeydown = e => { if (e.key === 'Enter') body.querySelector('.srow, .sgrid button')?.click(); if (e.key === 'ArrowDown') { e.preventDefault(); body.querySelector('.srow, .sgrid button')?.focus(); } };
-  body.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.srow')) e.target.click();
-    if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const els = [...body.querySelectorAll('.srow, .sgrid button')], i = els.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1); (i < 0 ? inp : els[i])?.focus(); } };
-  m.querySelector('.sacct').onclick = e => { const k = e.target.closest('[data-a]')?.dataset.a; m.hidePopover();
-    k === 're' ? call('restart') : k === 'off' ? call('quit') : openSettings(k ? undefined : 'ai'); };
-  setTimeout(() => inp.focus(), 0);
-}
 const limTip = v => +v ? `Hand over at ${v}%: when context reaches this, Pubbi writes the handover, clears and continues in a fresh session` : 'Hand over: off (0 = never clear & continue)';
-// #195 merged AI card, lower half: account/model/effort (→ acctMenu), context (+ hand-over), usage, session timers (#stime, live via drawTimes)
+// #195 the panel's usage half: context (+ hand-over), usage, session timers (#stime, live via drawTimes)
+// usage in one pie: the ring = context, inside it the week behind and the 5 hours in front, both from the top like a clock's two hands
+const upct = v => Math.max(0, Math.min(100, Math.round(v || 0)));
+const upie = (c, h, w) => `<i class="upie" style="--c:${upct(c)};--h:${upct(h)};--w:${upct(w)}"><i></i></i>`;
 function statsHtml(p) {
   const u = S.usage[p.account] || {}, a = S.accounts.find(x => x.id === p.account), c = ctx[cur], n = tk(cur).now;
   // #200 one Usage section: label row, full-width bar under it; 5h + weekly share a line (reset → tooltip)
   const half = (k, l, ic) => `<div class="grow" style="font-size:var(--fs-sm)" data-tip=""${l} usage: ${u[k] ?? '?'}%${resetIn(p.account, k) ? '\n' + resetIn(p.account, k) : ''}"><div class="row" style="gap:6px">${icon(ic)}<span class="grow">${l}</span>${u[k] ?? '?'}%</div><div class="ubar"><i style="width:${u[k] || 0}%"></i></div></div>`;
-  return `<h5>AI Account</h5><button class="pick" id="scAcct" title="AI account, model and effort"><span class="grow">${esc(nick(p.account))}<small class="dim" style="display:block">${esc(ownModel(p) || mName(p.model) + (p.effort ? ' | ' + (EFFORTS[p.effort] || p.effort) + ' effort' : ''))}</small></span>${icon('down')}</button>
-    <h5>Usage</h5><div style="font-size:var(--fs-sm)"><div class="row" style="gap:6px">${icon('doc')}<span class="grow">Context <span id="scLimV" class="faint"></span></span>${c ?? '?'}%${n ? ` (${kt(n)})` : ''}</div>
+  return `<h5>Usage</h5><div style="font-size:var(--fs-sm)"><div class="row" style="gap:6px">${icon('doc')}<span class="grow">Context <span id="scLimV" class="faint"></span></span>${c ?? '?'}%${n ? ` (${kt(n)})` : ''}</div>
       <div class="ubar"><i style="width:${c || 0}%"></i><input id="scLim" type="range" min="0" max="95" value="${p.context_limit}" title="${limTip(p.context_limit)}"></div></div>
     ${tk(cur).saved ? `<div class="row faint" style="font-size:var(--fs-xs);gap:6px" title="Context not re-read after each clear, counted once per turn: the real saving is higher">${icon('loop')}<span class="grow">Saved by Pubbi (est.)</span>${kt(tk(cur).saved)} tokens</div>` : ''}
-    ${localUse(u) ? `<div class="row" style="gap:6px;font-size:var(--fs-sm)">${icon('clock')}<span class="grow">Used</span>${localUse(u)}</div>` : `<div class="row" style="gap:12px;align-items:flex-start">${half('five_hour', '5-hour', 'clock')}${half('seven_day', 'Weekly', 'cal')}</div>`}
+    ${localUse(u) ? `<div class="row" style="gap:6px;font-size:var(--fs-sm)">${icon('clock')}<span class="grow">Used</span>${localUse(u)}</div>` : `<div class="row upair" style="gap:10px;font-size:var(--fs-sm)" data-tip="5-hour usage: ${u.five_hour ?? '?'}%${resetIn(p.account, 'five_hour') ? ', ' + resetIn(p.account, 'five_hour') : ''}\nWeekly usage: ${u.seven_day ?? '?'}%${resetIn(p.account, 'seven_day') ? ', ' + resetIn(p.account, 'seven_day') : ''}">${upie(ctx[cur], u.five_hour, u.seven_day)}<span class="grow">5-hour <b>${u.five_hour ?? '?'}%</b></span><span class="faint">Weekly ${u.seven_day ?? '?'}%</span></div>`}
     <div id="stime"></div>
     <div class="btnrow"><button class="btn sm" id="scReset">Start timers over</button></div>`;
 }
@@ -200,24 +141,22 @@ const gbusy = () => S.projects.filter(p => busy[p.id]), gbuilds = () => S.projec
 const blast = (pid, n) => { const ls = (builds[pid]?.out || '').slice(builds[pid]?.from || 0).split('\n').filter(l => l.trim()); return n ? (ls.length ? ls.slice(-n) : ['Starting…']) : ls.at(-1) || 'Starting…'; };
 // #262 file names a build makes = last build's outputs (GHI builds, newest within 10 min of the top one); '' = none known yet
 const bnames = pid => { const b = GHI[pid]?.g?.builds || [], t = b[0]?.mtime; return [...new Set(b.filter(x => t - x.mtime < 600).map(x => x.name))].map(name => ({name})); };
+// how far a build is: its time against the project's last good build of that kind (no such build yet = unknown); never full before it is done
+let BTIME = {}; try { BTIME = JSON.parse(localStorage.btime || '{}'); } catch {}
+const bKey = pid => pid + (builds[pid]?.local ? ':local' : '');
+const bPct = pid => { const b = builds[pid], t = BTIME[bKey(pid)]; return !b?.t0 || !t ? null : Math.min(95, Math.round((Date.now() / 1e3 - b.t0) / t * 100)); };
+const bDone = pid => { const b = builds[pid]; if (!b?.t0) return; BTIME[bKey(pid)] = Math.max(1, Math.round(Date.now() / 1e3 - b.t0)); try { localStorage.btime = JSON.stringify(BTIME); } catch {} };
+// no status line: the clock is in the header, the meters (context, 5 hours, week) in the chat box, builds on the Build button, notifications with Pubbi
 function drawGbar() {
-  const el = $('gbar'); if (!el) return;
-  const p = cur && P(), acct = p ? p.account : S.accounts[0]?.id, u = S.usage[acct] || {};
-  const meter = (k, l, ic) => u[k] == null ? '' : `<span data-m="${k}" title="${l} usage: ${u[k]}%${resetIn(acct, k) ? ', ' + resetIn(acct, k) : ''}">${icon(ic)}<span class="bar"><i style="width:${u[k]}%"></i></span>${u[k]}%</span>`;
-  const wk = gbusy(), bd = gbuilds(), what = () => 'Working…' /* #203 short state only; command → card tooltip */, wait = gwait(), last = glast();
-  // #195 ONE AI button (left): activity + context + usage; its card = activity, account/model, context, usage, timers
-  const nag = wk.reduce((n, x) => n + agentsOf(x.id).filter(a => a.running).length, 0); // one project: +N after its name; several: a bot count
-  const lead = wk.length ? `<i class="gdot"></i><span class="gt">${wk.length > 1 ? `Pubbi working in ${wk.length} projects` : `<b>${esc(wk[0].name)}</b>${nag ? ` +${nag}` : ''} | ${esc(what(wk[0]))}`}</span>${wk.length > 1 && nag ? `<span>${icon('bot')}${nag}</span>` : ''}`
-    : wait.length ? `${icon('sparkle')}<span class="gt">${wait.length > 1 ? `${wait.length} projects waiting on you` : `<b>${esc(wait[0].name)}</b> | ${esc(wait[0].why)}`}</span>`
-    : `${icon('sparkle')}<span class="gt">Pubbi idle</span>`;
-  const ai = `<button class="stats" onclick="gCard(this, 'ai')" title="AI: activity, account, context, usage and session time">${lead}${p ? `<span data-m="ctx" title="Context used">${icon('doc')}<span class="bar sb"><i style="width:${ctx[cur] ?? 0}%"></i></span>${ctx[cur] ?? '?'}%</span>` : ''}${localUse(u) ? `<span title="Used ${localUse(u)}">${icon('clock')}${u.day_k}k | ${u.week_k}k</span>` : meter('five_hour', '5-hour', 'clock') + meter('seven_day', 'Weekly', 'cal')}</button>`;
-  const bl = bd.length ? `<button onclick="gCard(this, 'build')" title="Builds in progress"><span class="spin"></span><span class="gt">Building ${bd.length > 1 ? bd.length + ' projects' : `<b>${esc(bd[0].name)}</b>`}</span></button>`
-    : last ? `<button onclick="gCard(this, 'build')" title="Last build"><span class="${last.b.ok ? 'ok' : 'bad'}">${icon(last.b.ok ? 'check' : 'x')}</span><span class="gt">${last.b.ok ? 'Built' : 'Build failed'} <b>${esc(last.p.name)}</b> | ${gago(last.b.at)}</span></button>`
-    : `<button onclick="gCard(this, 'build')" title="Builds">${icon('hammer')}<span class="gt">No builds</span></button>`;
-  const bell = `<button id="gbell" onclick="botBell() || gCard(this, 'notes')" title="Notifications${snoozed() ? ' (snoozed)' : ''}${NUNREAD ? ': ' + NUNREAD + ' new' : ''}" style="position:relative">${icon(snoozed() ? 'bell-off' : 'bell')}${NUNREAD ? '<i class="gnum">' + Math.min(NUNREAD, 99) + '</i>' : ''}</button>`;
-  const clock = `<span title="${new Date().toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'})}">${new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</span>`; // locale picks 24h / AM-PM
-  const h = `<div class="gz">${ai}</div><div class="gz r">${bl}${clock}${bell}</div>`;
-  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  const put = (el, h) => { if (el && el._h !== h) el.innerHTML = el._h = h; }, d = new Date();
+  put($('clock'), d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})); $('clock').title = d.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); // locale picks 24h / AM-PM
+  const p = cur && P(), bd = gbuilds(), bb = $('rmenu'), pc = bd.length ? bPct(bd[0].id) : null;
+  bb.classList.toggle('bld', !!bd.length); const bt = bd.length ? `Building ${bd.map(x => x.name).join(', ')}${pc == null ? '' : `, about ${pc}%`}` : ''; bb.dataset.bt = bt; const ti = bt || 'Tasks, Build, Agents, GitHub, Code, Browser'; if (bb.dataset.tip !== ti) bb.dataset.tip = ti;
+  put($('gbell'), NUNREAD ? icon(snoozed() ? 'bell-off' : 'bell') + `<i class="gnum">${Math.min(NUNREAD, 99)}</i>` : ''); $('gbell').hidden = !NUNREAD || !p || botOn(); // only where Pubbi isn't
+  if (!p) return;
+  const u = S.usage[p.account] || {}, l = localUse(u), m = (k, v, t) => v == null ? '' : `<i class="um1 ${k}"><i style="width:${Math.max(4, Math.min(100, v))}%"></i></i>`;
+  const tips = [ctx[cur] != null && `Chat memory ${ctx[cur]}%`, l ? `Used ${l}` : '', u.five_hour != null && `5 hours ${u.five_hour}%`, u.seven_day != null && `Week ${u.seven_day}%`].filter(Boolean).join(' | ');
+  if (!$('use')) return; put($('use'), ctx[cur] == null && (l || u.five_hour == null && u.seven_day == null) ? '' : upie(ctx[cur], l ? 0 : u.five_hour, l ? 0 : u.seven_day)); $('use').hidden = !$('use').innerHTML; if ($('use').title !== tips) $('use').title = tips;
   drawTimes();
 }
 setInterval(drawGbar, 1000);
@@ -225,6 +164,34 @@ setInterval(drawGbar, 1000);
 const gwait = () => S.projects.filter(x => !busy[x.id] && (x.questions?.length || x.ready)).map(x => ({...x, why: x.questions?.length ? `${x.questions.length} question${x.questions.length > 1 ? 's' : ''}` : 'ready to continue'}));
 const glast = () => S.projects.map(p => ({p, b: builds[p.id]})).filter(x => x.b?.at && !x.b.busy).sort((a, b) => b.b.at - a.b.at)[0];
 const gago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; };
+// left column of the AI picker (acctMenu): what is going on, and usage
+function aiSide(card) {
+  const close = 'closeMenu()', go = pid => `closeMenu(); openProject('${pid}')`;
+  // #201 short state (Working…/Ready/Idle), full command in the tooltip; acts() re-run each second while open (only on change)
+  // rows share one grid (dot, avatar, name, what it works on, stop) so avatars and texts line up; a task shows as "#N title" ticker
+  // tips that change every second (current command, agent's last tool) go in T and are set in place, so the ticker isn't re-rendered
+  let T = [];
+  const tip = s => `data-gt="${T.push(s) - 1}"`, task = (pid, n) => teamTasks(pid).find(t => t.number === n);
+  const tk = (n, title, fb) => n && title ? `<b class="inum">#${n}</b>${marq(esc(title))}` : marq(esc(fb));
+  const acts = () => { T = []; const wk = gbusy(), wt = gwait(), why = Object.fromEntries(wt.map(x => [x.id, x.why]));
+    // #200 ONE activity list: current project first, then working, then waiting; status on the right; no Continue (the dock has it)
+    const ls = [...new Set([...(cur ? [P()] : []), ...wk, ...wt.map(x => S.projects.find(p => p.id === x.id))])].sort((a, b) => (b.id === cur) - (a.id === cur));
+    return ls.map(x => { const on = busy[x.id], ag = on ? agentsOf(x.id).filter(a => a.running) : [], w = WORK[x.id], t = on && w && task(x.id, w);
+      return `<div class="gar" onclick="${go(x.id)}">${on ? '<i class="gdot"></i>' : why[x.id] ? '<i class="gdot" style="background:var(--ok);animation:none"></i>' : '<i class="gdot" style="background:var(--line2);animation:none"></i>'}${gtAv('Pubbi')}<span class="gn" ${on ? tip(doing[x.id]?.text || 'Thinking') : ''}>${esc(x.name)}</span>`
+        + `<span class="gd"${t ? ` data-tip="${esc('#' + w + ' ' + t.title)}"` : ''}>${on ? tk(w, t?.title, w ? '#' + w + ' | Working…' : 'Working…') : why[x.id] ? (why[x.id] === 'ready to continue' ? 'Ready' : esc(why[x.id])) : 'Idle'}</span>`
+        + (on ? `<button class="ib" title="Stop" onclick="event.stopPropagation(); call('interrupt', {pid: '${x.id}'}); ${close}">${icon('stop')}</button>` : '') + '</div>'
+        + ag.map(a => { const j = a.issue && task(x.id, a.issue), full = j ? `#${j.number} ${j.title}` : a.desc;
+          return `<div class="gar sub"><span data-ag="${esc(a.type)}">${gtAv(a.type)}</span><span class="gn" data-ag="${esc(a.type)}">${esc(roleOf({name: a.type}))}</span><span class="gd" ${tip(full + (a.last ? ': ' + a.last : ''))}>${tk(j?.number, j?.title, a.desc)}</span></div>`; }).join(''); }).join('') || '<p class="dim">Nothing running</p>'; };
+  card.innerHTML = `<h5>Activity</h5><div id="gacts">${acts()}</div>` + statsHtml(P());
+  const ga = card.querySelector('#gacts'), tips = () => ga.querySelectorAll('[data-gt]').forEach(e => e.dataset.tip = T[e.dataset.gt]);
+  const iv = setInterval(() => { if (!card.isConnected) return clearInterval(iv); const h = acts(); if (ga._h !== h) { ga.innerHTML = ga._h = h; tickers(ga); } tips(); }, 1000); ga._h = acts(); tips();
+  requestAnimationFrame(() => tickers(ga)); // needs layout: the card is shown below
+  const q = id => card.querySelector('#' + id);
+  q('scLim').oninput = e => { e.target.title = limTip(e.target.value); q('scLimV').textContent = ', hand over ' + (+e.target.value ? e.target.value + '%' : 'off'); };
+  q('scLim').onchange = e => { q('scLimV').textContent = ''; setP({context_limit: Math.max(0, Math.min(95, +e.target.value || 0))}).then(refresh); };
+  q('scReset').onclick = () => { TIMES[cur] = {start: Date.now(), you: 0, ai: 0, any: 0}; drawTimes(); };
+  requestAnimationFrame(drawTimes);
+}
 function gCard(btn, kind) {
   if (reopen(kind)) return;
   const r = btn.getBoundingClientRect(); // before notes' drawGbar() re-renders btn (detached → 0,0 = top-left, #314)
@@ -233,27 +200,7 @@ function gCard(btn, kind) {
   const act = (label, js, cls = '') => `<button class="btn sm ${cls}" onclick="event.stopPropagation(); ${js}">${label}</button>`;
   const close = "this.closest('[popover]').hidePopover()";
   const row = (pid, lead, name, tail = '') => `<div class="row" style="gap:6px;cursor:pointer" onclick="${go(pid)}">${lead}<span class="grow">${esc(name)}</span>${tail}</div>`;
-  if (kind === 'ai') {
-    // #201 short state (Working…/Ready/Idle), full command in the tooltip; acts() re-run each second while open (only on change)
-    // rows share one grid (dot, avatar, name, what it works on, stop) so avatars and texts line up; a task shows as "#N title" ticker
-    // tips that change every second (current command, agent's last tool) go in T and are set in place, so the ticker isn't re-rendered
-    let T = [];
-    const tip = s => `data-gt="${T.push(s) - 1}"`, task = (pid, n) => teamTasks(pid).find(t => t.number === n);
-    const tk = (n, title, fb) => n && title ? `<b class="inum">#${n}</b>${marq(esc(title))}` : marq(esc(fb));
-    const acts = () => { T = []; const wk = gbusy(), wt = gwait(), why = Object.fromEntries(wt.map(x => [x.id, x.why]));
-      // #200 ONE activity list: current project first, then working, then waiting; status on the right; no Continue (the dock has it)
-      const ls = [...new Set([...(cur ? [P()] : []), ...wk, ...wt.map(x => S.projects.find(p => p.id === x.id))])].sort((a, b) => (b.id === cur) - (a.id === cur));
-      return ls.map(x => { const on = busy[x.id], ag = on ? agentsOf(x.id).filter(a => a.running) : [], w = WORK[x.id], t = on && w && task(x.id, w);
-        return `<div class="gar" onclick="${go(x.id)}">${on ? '<i class="gdot"></i>' : why[x.id] ? icon('sparkle') : '<i class="gdot" style="background:var(--line2);animation:none"></i>'}${gtAv('Pubbi')}<span class="gn" ${on ? tip(doing[x.id]?.text || 'Thinking') : ''}>${esc(x.name)}</span>`
-          + `<span class="gd"${t ? ` data-tip="${esc('#' + w + ' ' + t.title)}"` : ''}>${on ? tk(w, t?.title, w ? '#' + w + ' | Working…' : 'Working…') : why[x.id] ? (why[x.id] === 'ready to continue' ? 'Ready' : esc(why[x.id])) : 'Idle'}</span>`
-          + (on ? `<button class="ib" title="Stop" onclick="event.stopPropagation(); call('interrupt', {pid: '${x.id}'}); ${close}">${icon('stop')}</button>` : '') + '</div>'
-          + ag.map(a => { const j = a.issue && task(x.id, a.issue), full = j ? `#${j.number} ${j.title}` : a.desc;
-            return `<div class="gar sub"><span data-ag="${esc(a.type)}">${gtAv(a.type)}</span><span class="gn" data-ag="${esc(a.type)}">${esc(roleOf({name: a.type}))}</span><span class="gd" ${tip(full + (a.last ? ': ' + a.last : ''))}>${tk(j?.number, j?.title, a.desc)}</span></div>`; }).join(''); }).join('') || '<p class="dim">Nothing running</p>'; };
-    card.innerHTML = `<h5>Activity</h5><div id="gacts">${acts()}</div>` + (cur ? statsHtml(P()) : '');
-    const ga = card.querySelector('#gacts'), tips = () => ga.querySelectorAll('[data-gt]').forEach(e => e.dataset.tip = T[e.dataset.gt]);
-    const iv = setInterval(() => { if (!card.isConnected) return clearInterval(iv); const h = acts(); if (ga._h !== h) { ga.innerHTML = ga._h = h; tickers(ga); } tips(); }, 1000); ga._h = acts(); tips();
-    requestAnimationFrame(() => tickers(ga)); // needs layout: the card is shown below
-  } else if (kind === 'notes') {
+  if (kind === 'notes') {
     NUNREAD = 0; NOTES.forEach(n => n.seen = 1); window.NSNAP = NOTES.slice(); /* indices stable while card open */ notesSave(); drawGbar();
     card.innerHTML = `<div class="row"><h5 class="grow">Notifications</h5>`
       + `<button class="ib${snoozed() ? ' on' : ''}" title="Snooze" onclick="event.stopPropagation(); snoozeMenu(this)">${icon('clock')}</button>` /* #430 one icon → menu */
@@ -280,10 +227,5 @@ function gCard(btn, kind) {
   }
   document.body.append(card); card.showPopover(); shutOn(card, kind); drawTimes();
   card.addEventListener('toggle', e => e.newState === 'closed' && card.remove());
-  const q = id => card.querySelector('#' + id);
-  if (q('scLim')) { q('scLim').oninput = e => { e.target.title = limTip(e.target.value); q('scLimV').textContent = ', hand over ' + (+e.target.value ? e.target.value + '%' : 'off'); };
-    q('scLim').onchange = e => { q('scLimV').textContent = ''; setP({context_limit: Math.max(0, Math.min(95, +e.target.value || 0))}).then(refresh); };
-    q('scReset').onclick = () => { TIMES[cur] = {start: Date.now(), you: 0, ai: 0, any: 0}; drawTimes(); };
-    q('scAcct').onclick = e => { const b = e.currentTarget.getBoundingClientRect(); card.hidePopover(); acctMenu({getBoundingClientRect: () => b}); }; }
-  card.style.left = Math.max(8, Math.min(r.left, innerWidth - card.offsetWidth - 8)) + 'px'; card.style.top = Math.max(8, r.top - card.offsetHeight - 8) + 'px';
+  card.style.left = Math.max(8, Math.min(r.left, innerWidth - card.offsetWidth - 8)) + 'px'; card.style.top = (r.top > card.offsetHeight + 60 ? r.top - card.offsetHeight - 8 : Math.max(8, Math.min(r.bottom + 8, innerHeight - card.offsetHeight - 8))) + 'px';
 }

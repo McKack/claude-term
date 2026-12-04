@@ -65,6 +65,7 @@ pub fn adopt_raw(h: usize) {
 pub static CHILDREN: std::sync::LazyLock<Mutex<Vec<u32>>> = std::sync::LazyLock::new(Default::default);
 /// Left alive by a crashed earlier run (pid, image name): found at startup, ended only when the user says so.
 static ORPHANS: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
+static LEFT: Mutex<String> = Mutex::new(String::new()); // children.txt of the run before
 
 /// Child pids persist to ~/.clauracle/children.txt → the next start can spot what a crash left behind (the Windows job
 /// normally ends them; older builds / other OSes may not). ponytail: list never shrinks within a run; stale pids are
@@ -98,8 +99,8 @@ fn procs() -> std::collections::HashMap<u32, String> {
     }).collect()
 }
 
-fn find_orphans() -> Vec<(u32, String)> {
-    let Ok(t) = std::fs::read_to_string(store::home().join("children.txt")) else { return vec![] };
+fn find_orphans(t: &str) -> Vec<(u32, String)> {
+    if t.trim().is_empty() { return vec![] }
     let live = procs();
     t.lines().filter_map(|l| l.trim().parse().ok())
         .filter_map(|p: u32| live.get(&p).filter(|n| CHILDISH.contains(&n.as_str())).map(|n| (p, n.clone())))
@@ -110,6 +111,8 @@ fn find_orphans() -> Vec<(u32, String)> {
 #[tauri::command(async)]
 fn orphans(kill: bool) -> Vec<Value> {
     let mut o = ORPHANS.lock().unwrap();
+    let left = std::mem::take(&mut *LEFT.lock().unwrap()); // looked up on the first ask: the process list is slow, the window must not wait
+    if !left.is_empty() { *o = find_orphans(&left); }
     if kill { o.drain(..).for_each(|(p, _)| kill_tree(p)); }
     o.iter().map(|(p, n)| json!({"pid": p, "name": n})).collect()
 }
@@ -254,14 +257,19 @@ fn watch_main(app: AppHandle) {
         if app.run_on_main_thread(move || { let _ = tx.send(()); }).is_err() || rx.recv().is_err() { return }
         let ms = t.elapsed().as_millis();
         if ms < 1500 { continue }
-        let f = store::home().join("stalls.log");
-        if std::fs::metadata(&f).is_ok_and(|m| m.len() > 64 << 10) { let _ = std::fs::remove_file(&f); }
-        use std::io::Write;
-        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-            let _ = writeln!(o, "{} main thread blocked {ms} ms", civil(now));
-        }
+        stall(&format!("main thread blocked {ms} ms"));
     });
+}
+
+/// One line in ~/.clauracle/stalls.log.
+pub(crate) fn stall(what: &str) {
+    let f = store::home().join("stalls.log");
+    if std::fs::metadata(&f).is_ok_and(|m| m.len() > 64 << 10) { let _ = std::fs::remove_file(&f); }
+    use std::io::Write;
+    if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let _ = writeln!(o, "{} {what}", civil(now));
+    }
 }
 
 /// Start `exe` (detached, it outlives us) and quit; the new instance resumes cut-off turns (claude::resume_interrupted).
@@ -395,7 +403,7 @@ pub fn run() {
             app.manage(Arc::new(State { cfg: Mutex::new(store::load()), live: Default::default(),
                                         asks: Default::default(), plugin_dir }));
             let st = app.state::<Arc<State>>().inner().clone();
-            if !debug { *ORPHANS.lock().unwrap() = find_orphans(); } // before resume spawns (track overwrites the file)
+            if !debug { *LEFT.lock().unwrap() = std::fs::read_to_string(store::home().join("children.txt")).unwrap_or_default(); } // before resume spawns (track overwrites the file)
             let win = st.cfg.lock().unwrap().win;
             if check { check_win(app); }
             if let Some(r) = win.filter(|_| !check) { restore_win(app, r); }
@@ -442,7 +450,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![rel_fix, win_sys, lic_credits, lic_write, ctx_pick, 
-            fullscreen, state, ui_reply, open_project, add_project, remove_project, update_project, send, interrupt,
+            fullscreen, state, ui_reply, open_project, use_project, slow_note, add_project, remove_project, update_project, send, interrupt,
             continue_now, set_habits, set_lessons, set_you, connect::svc_connect, connect::svc_say, connect::svc_tell, connect::svc_live, browser::web_pick, dev_save, dev_keys, dev_found, dev_import, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,
             test_notify, os_perms, install, fix_missing, deps, place_of, scan_folder, move_folder, gh_login, gh_logout, gh_info, actions_usage, gh_repos, gh_account, gh_branches, clone_repo, run_step, build_ai, stop_run, stop_build, restart_into, send_mid,

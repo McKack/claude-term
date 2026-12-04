@@ -16,20 +16,15 @@ async function checkUpdate(asked) { // asked = Settings › Check now: says so w
     try { await call('update_run'); } catch (err) { e.target.textContent = 'Failed'; t.querySelector('.dim').textContent = String(err); }
   };
 }
-// yours first; repos owned by someone else (collaborations) in their own group
-function drawProjects() {
-  const mine = S.projects.filter(p => !p.shared), shared = S.projects.filter(p => p.shared);
-  const row = p => projRow(p).replace(`onclick="openProject('${p.id}')"`, `onclick="openProject('${p.id}');setSide('files')"`); // #401 pick → Files tab
-  $('projects').innerHTML = (mine.map(row).join('') || (shared.length ? '' : empty('No projects yet', startProj)))
-    + (shared.length ? `<div class="label side-sub" title="GitHub repos owned by someone else that you can push to">Collaborations</div>${shared.map(row).join('')}` : '');
-  drawAcct();
-}
+// the header's project name, with a dot when another project works or waits; Home lists them all
+function drawProjects() { const ask = gwait().find(x => x.id !== cur), wk = gbusy().find(x => x.id !== cur), h = `<span>${esc(P()?.name || 'Projects')}</span>${ask || wk ? `<i class="dot ${ask ? 'ready' : 'busy'}" title="${esc(ask ? `${ask.name}: ${ask.why}` : `${wk.name}: working`)}"></i>` : ''}${icon('down')}`, b = $('pname');
+  if (b._h !== h) b.innerHTML = b._h = h; if (!cur && S.projects) drawHome(); }
 
 // header, ready bar, toolbar toggles and the status row under the input
 function drawChrome() {
   simLay(); drawRails();
   const p = P();
-  $('pname').textContent = p.name; brandProj();
+  drawProjects(); brandProj();
   $('tCont').title = 'Clear & continue: ' + MODES[p.cont][0];
   $('tCont').classList.toggle('on', p.cont !== 'off');
   $('tSkill').classList.toggle('on', !!p.ponytail || !!p.unslop || (p.on || []).some(id => id.startsWith('skill:') && !id.startsWith('skill:clauracle:'))); // any skill picked for this project
@@ -39,14 +34,14 @@ function drawChrome() {
   const next = nextUp(cur);
   // idle without a fresh handover: still offer the next task (sent in this session, no clear) or, queue empty, presets
   const idle = !busy[cur] && !reading[cur] /* #145: Continue sent, turn not up yet → no bar flash */ && !p.ready && p.cont !== 'off' && !queue[cur]?.length && !!logs[cur]?.length;
-  const wasHid = $('ready').hidden; if (wasHid) $('ready').classList.add('tuck'); $('ready').hidden = !(p.ready || idle || triaging[cur]);
+  const wasHid = $('ready').hidden; if (wasHid) $('ready').classList.add('tuck'); $('ready').hidden = !(p.ready || idle);
   if (wasHid && !$('ready').hidden) readyPeek();
   // #63: task done, Continue waiting → pop up once per ready; tucks back by the usual rules (4s timer, click elsewhere, focus)
   if (p.ready && !readyWas[cur] && !$('ready').hidden) { const r = $('ready'); r.classList.remove('tuck', 'shine'); void r.offsetWidth; r.classList.add('shine'); readyLater(9000); } /* #70: 9s ≠ 4s ∵ easy to miss; reflow restarts the shine */
   readyWas[cur] = !!p.ready;
-  $('contBtn').hidden = !next.length && !triaging[cur]; /* #87: ready + no task ≠ Continue (fresh turn would find nothing) */
-  // plan being re-sorted → Wait…; turn running → Queue (contQ: Continue runs when it ends) → Queued
-  $('contBtn').disabled = !!triaging[cur] || !!contQ[cur]; $('contBtn').textContent = triaging[cur] ? 'Wait…' : contQ[cur] ? 'Queued' : busy[cur] ? 'Queue' : 'Continue';
+  $('contBtn').hidden = !next.length; /* #87: ready + no task ≠ Continue (fresh turn would find nothing) */
+  // turn running → Queue (contQ: Continue runs when it ends) → Queued
+  $('contBtn').disabled = !!contQ[cur]; $('contBtn').textContent = contQ[cur] ? 'Queued' : busy[cur] ? 'Queue' : 'Continue';
   $('contBtn').title = busy[cur] ? 'Runs once the current turn ends' : '';
   // questions never block a Continue: they open in the fresh session (qsOpen), the bar keeps showing the next task
   const dis = busy[cur] ? ' disabled title="Pubbi is working: wait for this turn to end"' : ''; // #117 presets faded while a turn runs
@@ -62,7 +57,8 @@ function drawChrome() {
     sk.hidden = false; if (stick) toEnd(true); }
   sk.hidden = !skOn;
   workTick();
-  $('status').innerHTML = `<button onclick="acctMenu(this)" title="AI account, model and effort: ${esc(ownModel(p) || mName(p.model) + (p.effort ? ', ' + (EFFORTS[p.effort] || p.effort) + ' effort' : ''))}">${icon(prov(S.accounts.find(a => a.id === p.account)).i)}<b class="lb">${esc(nick(p.account))}</b><span class="lb">${esc(ownModel(p) || mName(p.model) + (p.effort ? ' | ' + (EFFORTS[p.effort] || p.effort) : ''))}</span>${icon('down')}</button>`
+  // usage meters, account, model and effort: one button, one panel
+  $('status').innerHTML = `<button id="aisel" onclick="MENU_A?.id === 'aisel' && Date.now() - MENU_T < 400 || (TWOX = event.clientX, acctMenu(this))" title="AI account, model, effort and usage: ${esc(ownModel(p) || mName(p.model) + (p.effort ? ', ' + (EFFORTS[p.effort] || p.effort) + ' effort' : ''))}">${icon(prov(S.accounts.find(a => a.id === p.account)).i)}<b class="lb">${esc(nick(p.account))}</b><span class="lb">${esc(ownModel(p) || mName(p.model) + (p.effort ? ' | ' + (EFF_S[p.effort] || p.effort) : ''))}</span>${icon('down')}<span id="use" hidden></span></button>`
     + `<button onclick="menuAt(this, permItems())" title="Permissions: level ${permN(p.mode)} of 5, ${esc(PERMS[p.mode] || p.mode)}">${PERM_C[permN(p.mode) - 1] ? icon('shield').replace('<svg', `<svg style="color:${PERM_C[permN(p.mode) - 1]}"`) : icon('shield')}<span class="lb">${PERM_S[p.mode] || p.mode}</span><span class="ab">${permN(p.mode)}</span></button>`
     + (p.questions.length ? `<button onclick="showQuestions(cur)" class="pill" style="color:var(--accent)" title="${p.questions.length} question${p.questions.length > 1 ? 's' : ''} waiting">${p.questions.length}?</button>` : '');
   drawGbar();
@@ -137,7 +133,7 @@ function workTick() {
 }
 // #189 live turn's Pubbi head after the last user msg (chat view, busy) → skeleton drops its own avatar
 function turnHead() {
-  const c = $('log').firstElementChild; if (!busy[cur] || view !== 'chat' || !c || c.id === 'skel') return null;
+  const c = $('log').firstElementChild; if (!busy[cur] || view !== 'chat' || document.body.classList.contains('simple') /* Pubbi himself shows it */ || !c || c.id === 'skel') return null;
   const r = [...c.querySelectorAll(':scope > .crow.user, :scope > .crow.claude')], u = r.findLastIndex(x => x.classList.contains('user'));
   // #196/#232 newest head row (thead or text row with its own avatar) after the user msg ∴ only the bottom-most one sticks + rings
   return u < 0 ? null : r.slice(u + 1).findLast(x => !x.matches('.cont, .reply')) || null; // #233 .reply rows have no avatar (hang under their card)
@@ -178,21 +174,21 @@ new MutationObserver(ms => { for (const {target: n, attributeName: k} of ms) {
 /* the project's AI: the shared picker (aiMenu), relay members only under Relays; a relay pick = its first account (relay_route moves on).
    A model picked in a cloud provider becomes that account's model. Claude accounts without their own model get Model and Effort at the bottom. */
 // a pick of a Claude account (it has Model and Effort) keeps the menu open: only the submenu closes, those two rows light up
-async function acctMenu(b, p = P(), set = setP, hot) { const a = S.accounts.find(x => x.id === p.account), m = p.model || '', ef = p.effort || '';
+async function acctMenu(b, p = P(), set = setP, hot, side = b.id === 'aisel') { const a = S.accounts.find(x => x.id === p.account), m = p.model || '', ef = p.effort || '';
   // Claude accounts are remembered in Recent with the model and effort they were used with
   const pin = id => { const x = S.accounts.find(y => y.id === id); return x && !x.model && prov(x) === PROVS.claude; };
   const used = ch => { aiUsed('acct:' + p.account, {m: ch.model ?? m, e: ch.effort ?? ef}); set(ch); };
   const tail = pin(p.account) ? ['-',
     {icon: 'sparkle', label: 'Model', hint: mName(m), hot, items: mList().map(([k, l, d]) => ({check: m === k, label: l, hint: d, run: () => used({model: k})}))},
-    {icon: 'brain', label: 'Effort', hint: EFFORTS[ef] || ef, hot, items: effOf(m).map(k => ({check: ef === k, label: EFFORTS[k] || k, run: () => used({effort: k})}))}]
+    {icon: 'brain', label: 'Effort', hint: EFF_S[ef] || ef, hot, items: effOf(m).map(k => ({check: ef === k, label: EFFORTS[k] || k, run: () => used({effort: k})}))}]
     : a?.provider === 'opencode' ? ['-', ...await ocItems(a.id, () => {}, hot)] : [];
   // only the AIs switched on for this project; the project's AI cards switch more on
   const only = aiSet(p);
   aiMenu(b, a?.relay && !only.length ? 'relay:' + a.relay : 'acct:' + p.account, (v, r) => { const [k, id] = v.split(/:(.*)/), [ai, mo] = id.split('#');
     if (k === 'relay') return set({account: S.accounts.find(x => x.relay === id).id});
     if (r?.m != null) return set({account: ai, model: r.m, effort: r.e || ''});
-    const at = anchorOf(b), go = () => set({account: ai}).then(refresh).then(() => (pin(ai) || S.accounts.find(x => x.id === ai)?.provider === 'opencode') && acctMenu(at, P(p.id), set, true)); mo ? ollamaReady(S.accounts.find(x => x.id === ai).provider, mo).then(() => call('update_account', {id: ai, changes: {model: mo, ...(S.accounts.find(x => x.id === ai).provider === 'opencode' ? {effort: ''} : {})}})).then(go, e => sure(String(e), 'OK', '')) : go(); },
-    {solo: true, only: only.length ? only : undefined, mx: v => pin(v.slice(5)) ? {m, e: ef} : undefined, tail: [...tail, '-', {icon: 'gear', label: 'Choose this project\'s AIs…', run: () => { openManager(p.id); jumpTo('[data-f=p-acct]'); }}]}); }
+    const at = anchorOf(b), go = () => set({account: ai}).then(refresh).then(() => (pin(ai) || S.accounts.find(x => x.id === ai)?.provider === 'opencode') && acctMenu(at, P(p.id), set, true, side)); mo ? ollamaReady(S.accounts.find(x => x.id === ai).provider, mo).then(() => call('update_account', {id: ai, changes: {model: mo, ...(S.accounts.find(x => x.id === ai).provider === 'opencode' ? {effort: ''} : {})}})).then(go, e => sure(String(e), 'OK', '')) : go(); },
+    {side, solo: true, only: only.length ? only : undefined, mx: v => pin(v.slice(5)) ? {m, e: ef} : undefined, tail: [...tail, ...(side ? ['-', {icon: 'shield', label: 'Permissions', hint: PERM_S[p.mode] || p.mode, items: permItems().slice(1)}] : []), '-', {icon: 'gear', label: 'Choose this project\'s AIs…', run: () => { openManager(p.id); jumpTo('[data-f=p-acct]'); }}]}); }
 const permItems = () => [{title: 'Permissions (level)'}, ...Object.entries(PERMS).map(([k, l], i) => ({check: P().mode === k, label: `${i + 1}  ${l}`, run: () => setP({mode: k})}))];
 const usageText = id => { const u = S.usage[id] || {}; return localUse(u) || [u.five_hour != null && `5h ${u.five_hour}%`, u.seven_day != null && `week ${u.seven_day}%`].filter(Boolean).join(' | ') || 'usage not seen yet'; };
 
@@ -210,20 +206,23 @@ function restoreLog(info) {
 const LOGT = {}, saveLog = pid => { if (!LOADED.has(pid)) return; clearTimeout(LOGT[pid]); LOGT[pid] = setTimeout(() =>
   call('log_save', {pid, log: JSON.parse(JSON.stringify((logs[pid] || []).filter(x => x.kind !== 'ask'), (k, v) => typeof v === 'string' && v.length > 8000 && !v.startsWith('data:') ? v.slice(0, 8000) + '…' : v /* #438 data: = image, cut = broken thumb */))}).catch(() => {}), 2000); };
 async function openProject(pid) {
+  if (!draftsLoaded) await READY; // unsent text must be back first
   if (!P(pid)) return;
   if (cur) texts[cur] = $('prompt').value;
   const prev = cur; cur = pid;
   if (prev && prev !== pid && editing[prev]) flushQueue(prev); // left mid-edit → its other queued messages go on
   $('prompt').value = texts[pid] || '';
-  $('head').hidden = $('dock').hidden = $('right').hidden = false; $('suggest').hidden = true; grow(); // measure once visible
-  drawProjects(); drawChrome(); drawAtts(); drawQueue(); drawEditBar();
-  const info = await call('open_project', {pid});
+  $('dock').hidden = $('right').hidden = false; $('suggest').hidden = true; grow(); // measure once visible
+  drawChrome(); layout(); drawAtts(); drawQueue(); drawEditBar();
+  const used = call('use_project', {pid}); // saves, starts the session, asks git: the chat doesn't wait for it
+  if (!LOADED.has(pid)) $('log').querySelector('.col').innerHTML = '<div id="empty"><span class="spin"></span></div>';
+  const info = LOADED.has(pid) ? null : await call('open_project', {pid});
   // transcript once per run, BEFORE whatever arrived meanwhile (resumed-turn lines, flushed queue) ∵ `!logs[pid]` skipped it → chat looked lost after every restart
-  if (!LOADED.has(pid)) { LOADED.add(pid); logs[pid] = [...restoreLog(info), ...(logs[pid] || [])]; }
-  if (info.busy) busy[pid] = true; // never → false here: Rust busy is false during armed build steps while the UI must stay busy (status events own that)
+  if (info && !LOADED.has(pid)) { LOADED.add(pid); logs[pid] = [...restoreLog(info), ...(logs[pid] || [])]; }
+  if (info?.busy) busy[pid] = true; // never → false here: Rust busy is false during armed build steps while the UI must stay busy (status events own that)
   if (pid !== cur) return; // switched again while loading
-  $('branch').hidden = !info.branch; $('branch').textContent = info.branch;
-  drawLog(); drawChrome(); drawRight(); $('prompt').focus(); if (view === 'edit') applyView();
+  $('branch').hidden = true; used.then(u => { if (u.busy) busy[pid] = true; if (pid !== cur) return; $('branch').hidden = !u.branch; $('branch').textContent = u.branch; if (u.busy) drawChrome(); });
+  drawLog(); if (!prev) toEnd(true); drawChrome(); drawRight(); $('prompt').focus(); if (view === 'edit') applyView();
   suggest(pid); pollTeam(); drawSide(); askLegacy(pid);
   if (WEBSHOW[pid]) { delete WEBSHOW[pid]; if (!webUp()) webShow(); }
   if (WEBDUE[pid]) { webOpen(WEBDUE[pid]); delete WEBDUE[pid]; }
