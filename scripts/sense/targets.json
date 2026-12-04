@@ -1,0 +1,526 @@
+{
+"targets": [
+{
+"id": "theme",
+"d": "dark mode or light mode, the app's colours, night theme"
+},
+{
+"id": "theme",
+"d": "mørk eller lys modus, mørkt eller lyst tema, nattmodus"
+},
+{
+"id": "font",
+"d": "the app's font, typeface and letters, serif or monospace"
+},
+{
+"id": "font",
+"d": "skrifttypen i appen, bokstavene"
+},
+{
+"id": "accent",
+"d": "the app's main highlight colour, pink or blue accent colour"
+},
+{
+"id": "accent",
+"d": "hovedfargen i appen, rosa eller blå"
+},
+{
+"id": "scale",
+"d": "make the app's text and everything bigger or smaller, zoom, text size"
+},
+{
+"id": "scale",
+"d": "større eller mindre tekst i appen, zoom, tekststørrelse"
+},
+{
+"id": "corners",
+"d": "rounded or square corners on the app's buttons and boxes"
+},
+{
+"id": "corners",
+"d": "runde eller firkantede hjørner i appen"
+},
+{
+"id": "anim",
+"d": "turn the app's animations and motion on or off"
+},
+{
+"id": "anim",
+"d": "skru animasjoner og bevegelse i appen av eller på"
+},
+{
+"id": "glass",
+"d": "blur and see-through glass behind the app's menus"
+},
+{
+"id": "bot",
+"d": "show or hide Pubbi, the little character in the chat"
+},
+{
+"id": "bot",
+"d": "vis eller skjul Pubbi, den lille figuren i chatten"
+},
+{
+"id": "projfolder",
+"d": "the folder on my computer where Pubbi keeps my projects"
+},
+{
+"id": "projfolder",
+"d": "mappen på datamaskinen der Pubbi lagrer prosjektene mine"
+},
+{
+"id": "perm",
+"d": "what the AI may do without asking me first, permissions and approvals"
+},
+{
+"id": "perm",
+"d": "hva AI-en får gjøre uten å spørre meg, tillatelser"
+},
+{
+"id": "push",
+"d": "push to GitHub automatically after each reply"
+},
+{
+"id": "env",
+"d": "keep my secret keys and .env file away from the AI"
+},
+{
+"id": "env",
+"d": "hold de hemmelige nøklene og .env-filen unna AI-en"
+},
+{
+"id": "credit",
+"d": "credit line for Claude in git commits, co-author"
+},
+{
+"id": "buildcmd",
+"d": "the command Pubbi uses to build my project"
+},
+{
+"id": "runcmd",
+"d": "the command Pubbi uses to run or start my project"
+},
+{
+"id": "deploy",
+"d": "how my project is deployed, published or uploaded to a server"
+},
+{
+"id": "macsign",
+"d": "signing Mac apps with an Apple Developer ID"
+},
+{
+"id": "cloudbuild",
+"d": "build my project in the cloud for other systems"
+},
+{
+"id": "conns",
+"d": "the AI's connections, MCP servers, tools and integrations"
+},
+{
+"id": "skills",
+"d": "the AI's skills, turn skills on or off"
+},
+{
+"id": "install",
+"d": "find and install new connections or skills for the AI"
+},
+{
+"id": "agents",
+"d": "Pubbi's helper agents that work alongside the main AI"
+},
+{
+"id": "customagents",
+"d": "my own custom agents"
+},
+{
+"id": "aiacct",
+"d": "add or change an AI account, sign in to Claude, an API key or subscription"
+},
+{
+"id": "aiacct",
+"d": "legg til eller endre en AI-konto, logg inn på Claude, API-nøkkel"
+},
+{
+"id": "limits",
+"d": "AI usage limits, how much I can use per day or week"
+},
+{
+"id": "limits",
+"d": "hvor mye AI jeg kan bruke, grenser per dag eller uke"
+},
+{
+"id": "models",
+"d": "the folder where downloaded local AI models are stored"
+},
+{
+"id": "nick",
+"d": "the name Pubbi calls me, my nickname"
+},
+{
+"id": "nick",
+"d": "navnet Pubbi kaller meg"
+},
+{
+"id": "notify",
+"d": "notifications, sounds and alerts, notifications on my phone"
+},
+{
+"id": "notify",
+"d": "lyd og lyder, skru av lyden, varsler på mobilen"
+},
+{
+"id": "p:tasks",
+"d": "show my task list, my to-do list, what is left to do"
+},
+{
+"id": "p:tasks",
+"d": "vis oppgavelisten min, hva som gjenstår"
+},
+{
+"id": "p:build",
+"d": "show the build progress and the build's output"
+},
+{
+"id": "p:build",
+"d": "vis hvordan byggingen går"
+},
+{
+"id": "p:github",
+"d": "show the GitHub repository, issues and pull requests"
+},
+{
+"id": "p:web",
+"d": "show the browser with a preview of my site"
+},
+{
+"id": "p:files",
+"d": "show the project's files"
+},
+{
+"id": "p:files",
+"d": "vis filene i prosjektet"
+},
+{
+"id": "p:notes",
+"d": "show my notes and notepad"
+},
+{
+"id": "p:notes",
+"d": "vis notatene mine"
+},
+{
+"id": "p:code",
+"d": "show the code editor"
+},
+{
+"id": "ai:0",
+"d": "change the design of my website or app, its pages, buttons and text"
+},
+{
+"id": "ai:1",
+"d": "fix a bug or an error in my code"
+},
+{
+"id": "ai:2",
+"d": "add a new feature to my project"
+},
+{
+"id": "ai:3",
+"d": "explain or review my code"
+},
+{
+"id": "ai:4",
+"d": "build, deploy or push my project now"
+},
+{
+"id": "ai:5",
+"d": "write or change files in my project"
+},
+{
+"id": "ai:6",
+"d": "answer a general question"
+},
+{
+"id": "ai:7",
+"d": "yes, no, thanks, a short reply in the conversation"
+},
+{
+"id": "ai:no0",
+"d": "endre designet på nettsiden eller appen min"
+},
+{
+"id": "ai:no1",
+"d": "fiks en feil i koden min"
+},
+{
+"id": "ai:no2",
+"d": "legg til en ny funksjon i prosjektet"
+},
+{
+"id": "ai:no3",
+"d": "ja, nei, takk, et kort svar"
+}
+],
+"pos": [
+[
+"can I make the text bigger?",
+"scale"
+],
+[
+"everything is too small",
+"scale"
+],
+[
+"zoom in the app",
+"scale"
+],
+[
+"teksten er for liten",
+"scale"
+],
+[
+"I want a night theme",
+"theme"
+],
+[
+"it's too bright, can you make it darker",
+"theme"
+],
+[
+"mørk modus",
+"theme"
+],
+[
+"change the letters to something else",
+"font"
+],
+[
+"can I use a different typeface",
+"font"
+],
+[
+"change the pink to blue",
+"accent"
+],
+[
+"I don't like the pink colour",
+"accent"
+],
+[
+"make the corners square",
+"corners"
+],
+[
+"stop the animations",
+"anim"
+],
+[
+"too much movement on screen",
+"anim"
+],
+[
+"hide the little guy",
+"bot"
+],
+[
+"turn off the mascot",
+"bot"
+],
+[
+"remove the blur behind menus",
+"glass"
+],
+[
+"where are my projects saved",
+"projfolder"
+],
+[
+"change where projects are stored",
+"projfolder"
+],
+[
+"stop asking me for permission all the time",
+"perm"
+],
+[
+"let the AI do things without asking",
+"perm"
+],
+[
+"push my code automatically",
+"push"
+],
+[
+"don't let the AI read my api keys",
+"env"
+],
+[
+"remove the claude co-author from commits",
+"credit"
+],
+[
+"change the build command",
+"buildcmd"
+],
+[
+"how do I start my app",
+"runcmd"
+],
+[
+"set up deploying to my server",
+"deploy"
+],
+[
+"sign my mac app",
+"macsign"
+],
+[
+"add an mcp server",
+"conns"
+],
+[
+"turn off a skill",
+"skills"
+],
+[
+"install a new skill",
+"install"
+],
+[
+"add another claude account",
+"aiacct"
+],
+[
+"log in with my api key",
+"aiacct"
+],
+[
+"how much usage do I have left",
+"limits"
+],
+[
+"where do downloaded models go",
+"models"
+],
+[
+"call me Kim",
+"nick"
+],
+[
+"mute the sounds",
+"notify"
+],
+[
+"get alerts on my phone",
+"notify"
+],
+[
+"what's left to do",
+"p:tasks"
+],
+[
+"show me my todo list",
+"p:tasks"
+],
+[
+"how is the build going",
+"p:build"
+],
+[
+"show the pull requests",
+"p:github"
+],
+[
+"preview my website",
+"p:web"
+],
+[
+"show the project files",
+"p:files"
+],
+[
+"open my notes",
+"p:notes"
+],
+[
+"teksten er for liten",
+"scale"
+],
+[
+"kan du gjøre teksten større",
+"scale"
+],
+[
+"mørk modus",
+"theme"
+],
+[
+"jeg vil ha mørkt tema",
+"theme"
+],
+[
+"skjul den lille figuren",
+"bot"
+],
+[
+"hvor mye har jeg igjen å bruke",
+"limits"
+],
+[
+"vis oppgavene mine",
+"p:tasks"
+],
+[
+"legg til en ny claude-konto",
+"aiacct"
+],
+[
+"skru av lydene",
+"notify"
+],
+[
+"hvor lagres prosjektene mine",
+"projfolder"
+]
+],
+"neg": [
+"fix the dark mode bug in the header",
+"add a dark mode to my website",
+"make the buy button bigger",
+"change the font on the landing page",
+"the build fails with an error",
+"why is the app so slow",
+"add stripe payments",
+"write tests for the checkout",
+"refactor the server code",
+"what does this function do",
+"deploy it now",
+"push it",
+"make it blue",
+"translate the site to Norwegian",
+"add a login page",
+"the images are too big on mobile",
+"use a serif font for headings on the site",
+"add animations to the hero section",
+"remove the blur effect from the modal",
+"how many users do we have",
+"write a README",
+"thanks, that looks great",
+"yes do it",
+"no, the other one",
+"can you explain what you changed",
+"add a settings page to my app",
+"make the text bigger on the about page",
+"rename the project",
+"what's the weather",
+"commit and push the fix",
+"fiks knappen på forsiden",
+"legg til betaling med Stripe",
+"gjør overskriftene større på nettsiden",
+"oversett siden til engelsk",
+"ja, gjør det",
+"hvorfor feiler byggingen",
+"skriv tester for kassen",
+"legg til mørk modus på nettsiden min"
+]
+}

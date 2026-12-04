@@ -988,3 +988,17 @@ h1, h2, h3, dialog h2, .brandname, #pname, .sh h3 { font-family:var(--head); fon
 .upie { position:relative; display:inline-block; flex:none; width:22px; height:22px; border-radius:50%; background:conic-gradient(var(--you) calc(var(--c) * 1%), var(--line2) 0); } .upie > i { position:absolute; inset:3px; border-radius:50%; background:conic-gradient(var(--pubbi) calc(var(--h) * 1%), transparent 0), conic-gradient(color-mix(in srgb, var(--pubbi) 38%, var(--card)) calc(var(--w) * 1%), var(--card) 0); box-shadow:0 0 0 1px var(--card); }
 .upair .upie { width:26px; height:26px; } .upair .upie > i { inset:4px; }
 .mside .ubar > i { background:var(--you); } /* context = the pie's ring colour */
+/* ---- Settings and dialogs in the master look: solid cream, 2px lines, Rubik titles, no spaced capitals ---- */
+#dlg:has(> :is(.prefs, .small-dlg, .viewer)), #dlg2, #dlgc { background:var(--bg); backdrop-filter:none; -webkit-backdrop-filter:none; border:2px solid var(--line); border-radius:28px; box-shadow:0 24px 60px #1c19202e; }
+dialog::backdrop { background:#1c192052; backdrop-filter:blur(3px); }
+.label { text-transform:none; letter-spacing:0; font-family:var(--head); font-weight:600; color:var(--dim); } .prefs .label { font-size:15px; color:var(--text); }
+:is(#dlg, #dlg2, #dlgc) h2 { font:600 20px var(--head); }
+.prefs .tbar { border-bottom:0; padding-top:14px; } .prefs .tbar button:not(.x) { border-radius:18px; color:var(--dim); font-weight:600; } .prefs .tbar button.on { background:var(--chip); color:var(--text); font-weight:800; } .prefs .tbar button.on svg { color:var(--pubbi); stroke-width:2.2; }
+.prefs .body { padding:16px 32px 24px; } .prefs .sc, .prefs .box, :is(#dlg2, #dlgc) .sc { background:var(--card); border:2px solid var(--line); border-radius:22px; } .prefs .sc { padding:8px 20px; } .prefs .fold > .sc { background:none; border:0; padding:0; }
+.prefs .opt-row { padding:12px 0; border-bottom-width:1.5px; }
+:is(#dlg, #dlg2, #dlgc) :is(input:not([type=range], [type=checkbox], [type=radio]), select, textarea, .selbtn) { border:2px solid var(--line); background-color:var(--card); border-radius:14px; font-size:15px; } .prefs input.mono { font-family:inherit; }
+.prefs .ssearch { border-radius:99px; } .prefs .sfoot { border-top:2px solid var(--line); padding:12px 20px; font-size:15px; } .prefs .sfoot .btn.btn { padding:8px 18px; font-size:14px; }
+#dlg .dscroll > .row { background:var(--bg); }
+dialog.tview { background:var(--bg); backdrop-filter:none; -webkit-backdrop-filter:none; border:2px solid var(--line); border-radius:28px; box-shadow:0 24px 60px #1c19202e; } .tview .tvh { height:48px; padding-left:22px; border-bottom:2px solid var(--line); font:600 16px var(--head); } .tview pre { padding:16px 22px; }
+/* the pie in the AI chip: sized to the chip's text, so it sits inside the pill instead of filling its height */
+#status #use .upie { width:16px; height:16px; } #status #use .upie > i { inset:2.5px; box-shadow:none; }

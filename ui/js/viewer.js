@@ -331,8 +331,15 @@ T.event.listen('tauri://drag-drop', e => { $('composer').classList.remove('drop'
 async function janitorNow() { const pid = cur; addEntry(pid, {kind: 'note', text: 'Storage Janitor is running…'});
   const n = await call('janitor').catch(e => (toast(`Storage Janitor failed: ${e}`, 'err'), -1)); if (n < 0) return;
   addEntry(pid, {kind: 'note', text: n ? `Storage Janitor freed ${mb(n)} (old build caches, Claude Code versions, temp files).` : 'Storage Janitor found nothing to remove.'}); }
-function send() {
+function send(nodup) {
   let t = unpad($('prompt').value); const a = atts[cur] || [];
+  if (!a.length && !editing[cur] && t.trim() && rulesDo(t.trim())) { $('prompt').value = ''; grow(); keepDraft(); return; } // rules first: asks about the app itself
+  // the same as an open task: held, the user picks (add it there, or new)
+  const dx = !nodup && !a.length && !editing[cur] && !/^\s*\//.test(t) && t.trim().split(/\s+/).length >= 3 && !stepReply(cur, t) && dupOf(cur, t);
+  if (dx) { $('prompt').value = ''; grow(); keepDraft(); return dupHold(cur, t, dx); }
+  // a short ask the rules missed: the small model looks first (milliseconds), then it is sent as typed or offered as "did you mean…?"
+  if (!nodup && !a.length && !editing[cur] && SENSE.st === 'ready' && !/^\s*\//.test(t) && !t.includes('\n') && t.trim().split(/\s+/).length <= 14 && !SGUARD.test(t) && !stepReply(cur, t)) {
+    $('prompt').value = ''; grow(); keepDraft(); return senseAsk(cur, t); }
   const ask = /^\s*\/ask\b/i.test(t); if (ask) t = t.replace(/^\s*\/ask\b\s*/i, ''); // #227 pill pads display-only; #320 /ask = forced question (QNOTE), never filed
   if (!t.trim() && !a.length) return;
   if (!a.length && !editing[cur] && (/^\s*\/build\b/i.test(t) || BUILD_RE.test(t))) { $('prompt').value = ''; grow(); keepDraft(); return buildLocal(cur, (t.match(/^\s*\/build\s+(all|windows|linux|macos|ios|android)\b/i)?.[1] || '').toLowerCase()); }
