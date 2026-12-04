@@ -136,6 +136,19 @@ function rulesDo(t) { if (t.length > 70 || t.includes('\n')) return false; const
     const say = go(m); if (say === null) { unEntry(pid, e); return false; }
     if (say) addEntry(pid, {kind: 'claude', text: say, rule: true}); drawLog(); return true; }
   return false; }
+// !command (as in Claude Code): run once in the project folder; the output shows here and goes to the AI with the next message
+const BANGS = {}, FENCE = '```';
+async function bangDo(pid, cmd) {
+  addEntry(pid, {kind: 'user', text: '!' + cmd, st: 'read', rule: true});
+  const e = {kind: 'claude', text: 'Running `' + cmd.replace(/`/g, "'") + '`…', rule: true}; addEntry(pid, e); drawLog();
+  let r; try { r = await call('bang', {pid, cmd}); } catch (x) { r = {out: String(x), code: -1}; }
+  const out = (r.out || '').replaceAll(FENCE, "'''"), shown = out.length > 4000 ? '…\n' + out.slice(-4000) : out;
+  e.text = (r.late ? 'Stopped after 2 minutes (for a server, use a run step: it keeps going).' : r.code ? `That ended with an error (code ${r.code}).` : 'Done.')
+    + (shown ? `\n${FENCE}\n${shown}\n${FENCE}` : ' It printed nothing.');
+  (BANGS[pid] ||= []).push(`$ ${cmd}\n${out.slice(-6000)}${r.code ? `\n(exit code ${r.code})` : ''}`); saveLog(pid); if (pid === cur) drawLog(); }
+// what the user ran since the last message, for the AI (then cleared)
+const bangTxt = pid => { const b = BANGS[pid]; if (!b?.length) return ''; delete BANGS[pid];
+  return `\n\n(The user ran these commands in the project folder before this message; the output is below.)\n${FENCE}\n${b.join('\n\n')}\n${FENCE}`; };
 // Settings opened at one setting (its label as the page shows it)
 const setGo = (k, l) => openSettings(k).then(() => l && jumpTo(() => [...$('dlg').querySelectorAll('.prefs .body ' + SSEL.split(', ').join(', .prefs .body '))].find(e => sTxt(e) === l)));
 // understanding (task 5, after the rules): a small model in the page (multilingual-e5-small through Transformers.js, as in HMS) says
@@ -202,13 +215,12 @@ function partHtml(k, pid) { const p = P(pid), f = PARTS[k]?.[1]; if (!p || !f) r
 // a live part in the chat and no settings window: a change made there redraws it instead of opening Settings
 const inPart = () => !$('onb') && !$('dlg').open && !!$('log').querySelector('.part .pbody');
 function partRow(e) {
-  if (e.part === 'preview' && view === 'chat') { const d = document.createElement('div'); d.className = 'msg claude part pv';
+  if (e.part === 'preview') { const d = document.createElement('div'); d.className = 'msg claude part pv';
     if (webSimple()) { d.append(PVBOX); if (PVBOX.dataset.pid !== cur) { PVBOX.dataset.pid = cur; PVBOX.replaceChildren(); requestAnimationFrame(drawWeb); } } // one box, moved along
     else d.innerHTML = `<div class="ptext">${esc(e.text)}</div><button class="btn sm" onclick="webShow()">${icon('globe')}Open</button>`;
     return chatRow('claude', d, e.ts); }
   const d = document.createElement('div'); d.className = 'msg claude part';
   d.innerHTML = `<div class="ptext">${esc(e.text || PARTS[e.part]?.[0] || 'Settings')}</div>`;
-  if (view !== 'chat') return d; // terminal view: the line only
   if (e.old && e.did) d.insertAdjacentHTML('beforeend', `<small class="dim">${esc(e.did.text)}</small>`);
   if (!e.old && PARTS[e.part]) { // an earlier session's part is only its line
     const b = document.createElement('div'); b.className = 'pbody'; b.dataset.part = e.part; b.dataset.pid = cur; d.append(b);

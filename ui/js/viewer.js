@@ -16,8 +16,8 @@ function viewAtt(i) {
   openViewer(map.map(k => a[k]), map.indexOf(i), map);
 }
 function openViewer(imgs, i, map) { VW = {imgs, i, map}; drawViewer(); }
-const edPending = () => ED && !ED.tab && VW?.map && $('edC') && $('edSave') && !$('edSave').disabled; // composer image with unsaved marks
-function drawViewer() { if (edPending()) try { edDone(1); } catch {} edStash(); ED = null; editImage(); } // #232 opens straight in edit mode; stepping applies unsaved marks first
+const edPending = () => ED && VW?.map && $('edC') && $('edSave') && !$('edSave').disabled; // composer image with unsaved marks
+function drawViewer() { if (edPending()) try { edDone(1); } catch {} ED = null; editImage(); } // #232 opens straight in edit mode; stepping applies unsaved marks first
 const stepViewer = d => { VW.i = (VW.i + d + VW.imgs.length) % VW.imgs.length; drawViewer(); };
 /* #217 vector editor: ops = shapes (pen pts | line | box+note), selectable/movable/resizable/erasable; flattened to one PNG on save
    (PNG ∵ tokens ∝ pixels, not format; JPG blurs text). Attachment keeps a.ed = {orig, ops, nmax} → re-edit stays vector + box numbers
@@ -45,8 +45,7 @@ function editImage() {
 const edToolsHtml = () => `<span class="seg" id="edTools">${ETOOLS.map(([k, l, t]) => `<button data-tool="${k}" class="${k === 'pen' ? 'on' : ''}" data-tip="${t}">${icon(l)}</button>`).join('')}</span>
     <span class="edcols"><span class="edpair">${EDC2.map((v, k) => `<input type="color" id="edCol${k}" class="${v === 'transparent' ? 'tr' : ''}" value="${v === 'transparent' ? '#ffffff' : v}" data-tip="${k ? 'Secondary colour: right mouse button (left button: number in the note dot)' : 'Primary colour: left mouse button'}. Also recolours the selection / the note being typed">`).join('')}<button class="edsw2" data-tip="Swap primary and secondary" onclick="edCols([EDC2[1], EDC2[0]])">${icon('swap')}</button><button class="edrs" data-tip="Reset to default colours" onclick="edCols(EDC0)"></button></span>
       <button class="edtr" data-tip="Transparent: click = primary, right-click = secondary"></button></span>`;
-/* #435 editor wiring shared by the File viewer dialog + Edit-view image tabs (tab = Edit tab → ED.tab). ids (#edC, #vctx…) ∴ one editor at a time: edStash parks the tab's marks */
-function edStash() { if (!ED?.tab) return; if (VZ === ED.tab.z) VZ = null; ED.tab.ed = {ops: ED.ops, nmax: ED.nmax}; ED = null; const b = $('ebody'); b._t = null; b.innerHTML = ''; }
+/* #435 editor wiring of the File viewer dialog. ids (#edC, #vctx…) ∴ one editor at a time */
 function edInit(src, ed, tab) {
   $('edTools').querySelectorAll('button').forEach(b => b.onclick = () => { if (!ED) return; ED.tool = b.dataset.tool; ED.sel = []; $('edTools').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); edCursor(); edDraw(); edCtx(); });
   [0, 1].forEach(k => { const s = $('edCol' + k); s.oninput = () => edSetCol(k, s.value); s.onchange = () => { if (ED) ED.csnap = 0; }; }); // one undo snap per picker session
@@ -119,7 +118,7 @@ function vWin(head, act, tools, stage, fit, zoom, ctx = '') {
   new ResizeObserver(() => { if (!V.isConnected || !V.offsetWidth) return; if (V.style.width) { VBOX = [V.offsetWidth, V.offsetHeight]; try { localStorage.vbox = JSON.stringify(VBOX); } catch {} } fit?.(S); vClamp(); }).observe(V);
   const d = $('dlg'); if (!d.style.left) { const r = d.getBoundingClientRect(); Object.assign(d.style, {margin: '0', right: 'auto', bottom: 'auto', left: r.left + 'px', top: r.top + 'px'}); } // pinned where it opened ∴ resize corner tracks the mouse (centred = grows both ways)
   if (VZ) VZ.st = S; vWire(S, zoom); }
-/* #438 stage zoom/pan, shared by the viewer + Edit-view image tabs: img = plain wheel + middle-drag pan, text = Ctrl+wheel. stopPropagation ∵ #ebody's Ctrl+wheel = UI zoom */
+/* #438 stage zoom/pan, in the viewer: img = plain wheel + middle-drag pan, text = Ctrl+wheel. */
 function vWire(S, zoom) { if (!zoom) return;
   S.onwheel = e => { if (zoom === 'text' && !e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); vZp(zStep(Math.round(VZ.s * 100), e.deltaY < 0 ? 1 : -1), e); }; // text: plain wheel scrolls. #393 10% snap steps
   S.onmousedown = e => { if (e.button !== 1 || zoom !== 'img') return; e.preventDefault(); let px = e.clientX, py = e.clientY; // middle-drag pan (preventDefault = no autoscroll)
@@ -136,7 +135,7 @@ function vZoom(f, e) {
     VZ.x = px - ox - s2 / VZ.s * (px - ox - VZ.x); VZ.y = py - oy - s2 / VZ.s * (py - oy - VZ.y); }
   VZ.s = s2;
   if (VZ.k === 'img') { el.style.transformOrigin = '0 0'; el.style.transform = `translate(${VZ.x}px, ${VZ.y}px) scale(${VZ.s / (VZ.b || 1)})`; } else el.style.zoom = VZ.s;
-  const z = (S.closest('#edv') || S.parentElement)?.querySelector('.vctx .zctl .zp'); if (z) z.textContent = Math.round(VZ.s * 100) + '%';
+  const z = S.parentElement?.querySelector('.vctx .zctl .zp'); if (z) z.textContent = Math.round(VZ.s * 100) + '%';
 }
 // read-only files → "Save as…" (editable ones = images → Save in editImage). f = {name, path?(copied as is), text?(saved), url?(pdf blob), html?(text view)}
 function fileView(f) {
@@ -161,7 +160,7 @@ function vClamp(dx = 0, dy = 0) { const d = $('dlg'); if (!d.style.left) return;
   d.style.left = Math.max(-r.width / 2, Math.min(innerWidth - r.width / 2, r.left + dx)) + 'px'; d.style.top = Math.max(0, Math.min(innerHeight - r.height / 2, r.top + dy)) + 'px'; }
 function vDrag(e) { if (e.target.closest('button, input')) return; let px = e.clientX, py = e.clientY;
   dragOn(e, ev => { vClamp(ev.clientX - px, ev.clientY - py); px = ev.clientX; py = ev.clientY; }); }
-const edDirty = () => { const b = $('edSave'); if (b) { b.disabled = false; b.removeAttribute('title'); } if (ED?.tab) { ED.tab.dirty = 1; $('etabs').querySelector('.et.on')?.classList.add('dirty'); } }; // #232 Save greyed till a change
+const edDirty = () => { const b = $('edSave'); if (b) { b.disabled = false; b.removeAttribute('title'); }}; // #232 Save greyed till a change
 const edSnap = () => { edDirty(); ED.undo.push(JSON.stringify([ED.ops, ED.nmax])); ED.undo.splice(0, ED.undo.length - 50); ED.rk = ED.redo; ED.redo = []; edUR(); }; // rk: no-op snaps (plain click) give redo back via edUnsnap
 const edUnsnap = () => { ED.undo.pop(); ED.redo = ED.rk || []; edUR(); };
 const edMove = (o, dx, dy) => { if (o.t === 'pen') o.pts = o.pts.map(([x, y]) => [x + dx, y + dy]); else if (o.t === 'line') { o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy; } else { o.x += dx; o.y += dy; } };
@@ -233,7 +232,7 @@ const EDDASH = (o, lw) => o.ds === 'dash' ? [lw * 3, lw * 2] : o.ds === 'dot' ? 
 const EDFONT = {sans: 'system-ui,sans-serif', serif: 'Georgia,serif', mono: 'ui-monospace,Consolas,monospace'}, edFont = (o, px) => `${o.i ? 'italic ' : ''}${o.b ? 'bold ' : ''}${px}px ${EDFONT[o.f] || EDFONT.sans}`;
 let edTS = (() => { try { return JSON.parse(localStorage.penTS || '{}'); } catch { return {}; } })(); // text style {b,i,u,f} for new texts
 const edCk = () => ED.tool + ED.sel.map(o => ED.ops.indexOf(o)).join();
-function edCtx() { const el = $(ED?.tab ? 'ectx' : 'vctx'); if (!el || !ED) return; ED.ck = edCk(); const S = ED.sel, ks = new Set(S.map(o => o.t)), o0 = S[0];
+function edCtx() { const el = $('vctx'); if (!el || !ED) return; ED.ck = edCk(); const S = ED.sel, ks = new Set(S.map(o => o.t)), o0 = S[0];
   const t = ED.tool === 'sel' && ks.size === 1 ? o0.t : ED.tool, one = t !== 'sel' && S.length > 0; // one = editing selected shapes of tool t
   const ds = one ? o0.ds || '' : edDS, lw = one ? o0.lw || 1 : edLW, w = Math.round(lw * 8), arr = one ? [o0.a0 ? 1 : 0, o0.a1 ? 1 : 0] : [...edArr], fl = one ? !!o0.fill : edFill, ts = one ? {b: o0.b, i: o0.i, u: o0.u, f: o0.f} : {...edTS};
   const [, ic, tip] = ETOOLS.find(x => x[0] === t), [nm, hint] = tip.split(': '), head = `<span class="vtn" role="img" aria-label="${nm}" data-tip="${nm}">${icon(ic)}</span><span class="sep"></span>`; // #453 tool icon (was #411 name); name = tip + aria
@@ -282,7 +281,7 @@ function edText(o, x, y, color) { const c = $('edC'), W = $('edWrap'), s = c.cli
 const edState = () => JSON.stringify([ED.ops, ED.nmax]);
 function edUndo() { const u = ED?.undo.pop(); if (u) { ED.redo.push(edState()); [ED.ops, ED.nmax] = JSON.parse(u); ED.sel = []; edDirty(); edDraw(); edNotes(); } edUR(); }
 function edRedo() { const u = ED?.redo.pop(); if (u) { ED.undo.push(edState()); [ED.ops, ED.nmax] = JSON.parse(u); ED.sel = []; edDirty(); edDraw(); edNotes(); } edUR(); }
-const edUR = () => document.querySelectorAll('#vctx [data-u], #ectx [data-u]').forEach(b => b.disabled = !ED?.[+b.dataset.u ? 'redo' : 'undo'].length); // #437 greyed when empty
+const edUR = () => document.querySelectorAll('#vctx [data-u]').forEach(b => b.disabled = !ED?.[+b.dataset.u ? 'redo' : 'undo'].length); // #437 greyed when empty
 function edDone(keep) { // keep = apply the marks but leave the viewer to the caller (tab/arrow switch, dialog close)
   const k = VW.ei ?? VW.i, m = VW.imgs[k]; ED.sel = []; edDraw(true);
   const url = $('edC').toDataURL('image/png'), name = VW.map ? m.name.replace(/\.\w+$/, '') + '.png' : attName(m.name.replace(/\.\w+$/, '') + '.png'); // same stem ∴ [refs] in the text still match
@@ -293,17 +292,14 @@ function edDone(keep) { // keep = apply the marks but leave the viewer to the ca
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); return call('fullscreen'); }
-  if (e.altKey && !e.ctrlKey && e.code === 'KeyM' && view === 'edit') { e.preventDefault(); return evMenuBar(); } // #447
-  if (($('dlg').open || (view === 'edit' && ED?.tab)) && VZ && (e.ctrlKey || e.metaKey) && ['+', '=', '-', '0'].includes(e.key)) { e.preventDefault(); return e.key === '0' ? vZoom(0) : vZp(zStep(Math.round(VZ.s * 100), e.key === '-' ? -1 : 1)); }
-  const inl = !$('dlg').open && view === 'edit' && ED?.tab; // #435 editor inside an Edit-view image tab
-  if (inl && (e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); return evSave(ED.tab); }
-  if (!inl && (!$('dlg').open || !VW)) return;
+  if ($('dlg').open && VZ && (e.ctrlKey || e.metaKey) && ['+', '=', '-', '0'].includes(e.key)) { e.preventDefault(); return e.key === '0' ? vZoom(0) : vZp(zStep(Math.round(VZ.s * 100), e.key === '-' ? -1 : 1)); }
+  if (!$('dlg').open || !VW) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
   if (ED && (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !typing) { e.preventDefault(); e.key === 'y' || e.key === 'Y' || e.shiftKey ? edRedo() : edUndo(); } // #437 Ctrl+Y / Ctrl+Shift+Z = redo
   if (ED?.sel.length && !typing && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); edSnap(); ED.ops = ED.ops.filter(o => !ED.sel.includes(o)); ED.sel = []; edDraw(); edNotes(); }
   if (!typing && VW && $('dlg').querySelector('.viewer') && VW.imgs.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) stepViewer(e.key === 'ArrowLeft' ? -1 : 1);
 });
-$('dlg').addEventListener('close', () => { if (edPending()) try { edDone(1); } catch {} VW = VF = VZ = null; if (!ED?.tab) ED = null; $('dlg').style.cssText = ''; if (view === 'edit' && cur && !$('ebody')._t) evDraw(true); }); // #435 Edit-view image editor survives dialogs; re-mounts after the viewer parked it // #239 drop the viewer's pinned spot (dlg is shared)
+$('dlg').addEventListener('close', () => { if (edPending()) try { edDone(1); } catch {} VW = VF = VZ = null; ED = null; $('dlg').style.cssText = ''; }); // #239 drop the viewer's pinned spot (dlg is shared)
 function addImage(file) {
   const r = new FileReader();
   const rid = () => Array.from({length: 3}, () => Math.random().toString(36).slice(2, 5).padEnd(3, '0')).join('-');
@@ -311,7 +307,7 @@ function addImage(file) {
   r.onload = () => { (atts[cur] ||= []).push({name: attName(name), url: r.result, media_type: file.type, data: r.result.split(',')[1]}); attRef(atts[cur].length - 1); drawAtts(); };
   r.readAsDataURL(file);
 }
-const addPaths = paths => { for (const p of paths) { const a = {name: attName(p.split(/[\\/]/).pop()), path: p}; (atts[cur] ||= []).push(a); if (view !== 'chat') attRef(atts[cur].length - 1); if (/\.(png|jpe?g|gif|webp)$/i.test(p)) imgLoad(a); } drawAtts(); }; // #325 term: no chips ∴ ref = only sign of it
+const addPaths = paths => { for (const p of paths) { const a = {name: attName(p.split(/[\\/]/).pop()), path: p}; (atts[cur] ||= []).push(a); if (/\.(png|jpe?g|gif|webp)$/i.test(p)) imgLoad(a); } drawAtts(); }; // #325 term: no chips ∴ ref = only sign of it
 async function pickFiles() { const f = await T.dialog.open({multiple: true}); if (f) addPaths([].concat(f)); }
 $('prompt').addEventListener('paste', e => {
   const imgs = [...e.clipboardData.items].filter(i => i.type.startsWith('image/'));
@@ -333,6 +329,7 @@ async function janitorNow() { const pid = cur; addEntry(pid, {kind: 'note', text
   addEntry(pid, {kind: 'note', text: n ? `Storage Janitor freed ${mb(n)} (old build caches, Claude Code versions, temp files).` : 'Storage Janitor found nothing to remove.'}); }
 function send(nodup) {
   let t = unpad($('prompt').value); const a = atts[cur] || [];
+  if (!a.length && !editing[cur] && /^\s*!\s*\S/.test(t) && !t.includes('\n')) { $('prompt').value = ''; grow(); keepDraft(); return bangDo(cur, t.trim().slice(1).trim()); } // !command: runs here, as in Claude Code
   if (!a.length && !editing[cur] && t.trim() && rulesDo(t.trim())) { $('prompt').value = ''; grow(); keepDraft(); return; } // rules first: asks about the app itself
   // the same as an open task: held, the user picks (add it there, or new)
   const dx = !nodup && !a.length && !editing[cur] && !/^\s*\//.test(t) && t.trim().split(/\s+/).length >= 3 && !stepReply(cur, t) && dupOf(cur, t);

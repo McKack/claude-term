@@ -1000,7 +1000,10 @@ function applyLook() {
   if (t && m) { h.style.setProperty('--tint', t); h.style.setProperty('--tintm', m * .6 + '%'); } else ['--tint', '--tintm'].forEach(k => h.style.removeProperty(k));
   h.classList.toggle('noglass', !LOOK.glass); h.classList.toggle('nomotion', !LOOK.motion);
   zoom(LOOK.scale);
+  const tb = $('themeBtn'); if (tb) { tb.innerHTML = icon(dark ? 'sun' : 'moon'); tb.dataset.tip = dark ? 'Light mode' : 'Dark mode'; }
 }
+// header switch: the opposite of what shows now (leaves "follow the system")
+function themeFlip() { LOOK.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.look = JSON.stringify(LOOK); } catch {} applyLook(); bubsDraw(); if ($('dlg')?.open && page === 'look') openSettings('look'); }
 // on top of the OS display scaling (CSS px are already DPI-independent), so 110% looks the same on any screen
 const zoom = pct => call('set_zoom', {scale: pct / 100}).catch(() => {});
 function setLook(c) { Object.assign(LOOK, c); try { localStorage.look = JSON.stringify(LOOK); } catch {} applyLook(); bubsDraw(); inPart() ? partsDraw() : openSettings('look'); }

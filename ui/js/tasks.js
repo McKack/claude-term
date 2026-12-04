@@ -281,12 +281,10 @@ async function drawFiles(rel = filesAt[cur] ?? '') {
       `<span class="faint">/</span><a data-p="${esc(parts.slice(0, i + 1).join('/'))}" onclick="filesGo(this.dataset.p)">${esc(x)}</a>`).join('')}</div></div>
     <div class="tree${UI.fv === 'icons' ? ' icons' : ''}">${items.map(i => { const path = (rel ? rel + '/' : '') + i.name;
       return `<div class="${codeAt[cur]?.file === path ? 'on' : ''}" data-p="${esc(path)}" onclick="${i.dir ? 'filesGo' : 'previewFile'}(this.dataset.p, event.ctrlKey || event.metaKey)" title="${esc(fTip(i))}">${i.dir ? icon('folder') : ftIcon(i.name)}<span class="fn">${esc(i.name)}</span>${fDet(i)}</div>`; }).join('')
-      || empty('Empty folder', `<button class="btn sm" onclick="setView('edit'); evNew()">${icon('plus')}New file</button>`)}</div>`;
+      || empty('Empty folder', `<button class="btn sm" onclick="askFile()">${icon('plus')}New file</button>`)}</div>`;
   const c = box.querySelector('.pathbar .crumbs'); c.scrollLeft = c.scrollWidth;
-  badgeFiles(); fOpenMark();
+  badgeFiles();
 }
-// files open in the Editor view get an accent tint (class op); called again whenever its tabs change (evKeep)
-const fOpenMark = () => { const rels = new Set(cur ? etabs().tabs.map(t => t.rel) : []); $('files')?.querySelectorAll('.tree > div[data-p]').forEach(d => d.classList.toggle('op', rels.has(d.dataset.p))); };
 /* #377 sidebar '…' = menu (rule: '…' opens a menu, gear opens Settings). UI.fs sort name|type|date|size, UI.fv list|icons;
    dirs always first; Rust list_dir gives name order + t (mtime s) + size */
 const FSORT = [['name', 'Name'], ['type', 'Type'], ['date', 'Date modified'], ['size', 'Size']];
@@ -296,7 +294,7 @@ const fsort = xs => { const k = UI.fs || 'name', s = fOrd() === 'desc' ? -1 : 1,
   return xs.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.dir - a.dir || s * (k === 'type' ? ext(a.name).localeCompare(ext(b.name)) : k === 'date' ? a.t - b.t : k === 'size' ? a.size - b.size : i - j) || i - j).map(([x]) => x); }; // ties keep name order
 // #396 row tooltip = size + mtime; faint right detail follows the sort (name: first letter; folders: / for type and size)
 const fDate = t => t ? new Date(t * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : '';
-const fTip = i => [i.name, i.dir ? '' : mb(i.size || 0), i.t ? 'Modified ' + fDate(i.t) : '', i.dir || view !== 'edit' ? '' : 'Ctrl+click: open in the Code tab on the side'].filter(Boolean).join('\n');
+const fTip = i => [i.name, i.dir ? '' : mb(i.size || 0), i.t ? 'Modified ' + fDate(i.t) : '', ''].filter(Boolean).join('\n');
 const fDet = i => { const k = UI.fs || 'name', n = i.name, d = k === 'name' ? n[0].toUpperCase() : k === 'type' ? (i.dir ? '/' : n.lastIndexOf('.') >= 0 ? n.slice(n.lastIndexOf('.')).toLowerCase() : 'file')
   : k === 'size' ? (i.dir ? '/' : mb(i.size || 0)) : k === 'date' && i.t ? new Date(i.t * 1000).toLocaleDateString() : '';
   return d && UI.fv !== 'icons' ? `<span class="fd">${esc(d)}</span>` : ''; };
@@ -326,10 +324,9 @@ function badgeFiles() {
   if (live) badgeFiles.t = setTimeout(badgeFiles, 5000);
 }
 let envAt = null;
-function previewFile(rel, side) { // side: Ctrl+click in Edit view → Code tab as split view (#369)
+function previewFile(rel) {
   if (/\.pdf$/i.test(rel)) return openPdf(P().path.replace(/[\\/]+$/, '') + '/' + rel); // #247 File viewer
-  if (view === 'edit') { if (!side) return evOpen(rel); } // #285/#376 Edit view: plain click = editor tab (.env too), Ctrl = Code tab
-  else if (/^\.env(\.|$)/.test(rel.split('/').pop())) { envAt = rel; svcOpen('svc-secrets'); return; } // outside Edit: the project's Secrets
+  if (/^\.env(\.|$)/.test(rel.split('/').pop())) { envAt = rel; svcOpen('svc-secrets'); return; } // the project's Secrets
   codeAt[cur] = {file: rel}; expandRight('code'); drawFiles();
 }
 /* #248 syntax colour, regex per line (no parser, no dep): block comments carry across lines; # comments only in hash langs.
@@ -361,7 +358,7 @@ function hiCode(text, ext) {
 const hlOn = () => localStorage.codeHl !== '0';
 const hlBtn = (st = '', off = false) => `<button class="ib hlb${hlOn() ? ' on' : ''}" style="${st}"${off ? ' disabled' : ''} title="Syntax highlighting${off ? ' (not used in the formatted view)' : ''}" onclick="hlSet()">${icon('code')}</button>`;
 function hlSet() { const p = hlOn(); try { localStorage.codeHl = p ? '0' : '1'; } catch {} // #392 one switch for Edit view, Code tab, File viewer
-  document.querySelectorAll('#ebody .code, #rbody .code, .vtext .code').forEach(c => c.classList.toggle('plain', p)); document.querySelectorAll('.hlb').forEach(b => b.classList.toggle('on', !p)); }
+  document.querySelectorAll('#rbody .code, .vtext .code').forEach(c => c.classList.toggle('plain', p)); document.querySelectorAll('.hlb').forEach(b => b.classList.toggle('on', !p)); }
 // #371 .md in Code tab / File viewer: rendered (mdDoc) by default, toggle remembered in localStorage.mdRaw
 // #392 formatted view per file type, shared by Edit view / Code tab / File viewer: localStorage mdRaw | jsonRaw = '1' → off
 const isMd = f => /\.(md|markdown|mdx)$/i.test(f), fmtKind = f => isMd(f) ? 'md' : /\.json$/i.test(f) ? 'json' : '';
@@ -382,7 +379,6 @@ async function drawCode() {
   const file = codeAt[cur]?.file, box = $('rbody');
   if (!file) { const r = recentFiles();
     box.innerHTML = r.length ? `<p class="faint" style="margin:0 0 6px 8px;font-size:var(--fs-sm)">Recently worked on</p><div class="tree">${r.map(f => `<div data-p="${esc(f)}" title="${esc(f)}" onclick="previewFile(this.dataset.p, true)">${ftIcon(f)}${esc(f.split('/').pop())}<small class="faint">${esc(f.split('/').slice(0, -1).join('/'))}</small></div>`).join('')}</div>`
-      : view === 'edit' ? empty('Ctrl+click a file on the left to open it here, next to the editor.', `<button class="btn sm" onclick="evNew()">${icon('plus')}New file</button>`)
       : empty('No file open', `<button class="btn sm" onclick="setSide('files')">${icon('folder')}Show files</button>`);
     if (UI.lc || UI.st !== 'files') { UI.lc = false; setSide('files'); } return; }
   const wrap = !!UI.ew, ext = file.split('.').pop().toLowerCase(), img = /\.(png|jpe?g|gif|webp|bmp)$/i.test(file), fm = fmtOn(file), pv = fmtKind(file); // #392 same toggles + state as the Edit view bar (evSet redraws both)
@@ -431,7 +427,7 @@ function drawSide() {
   const t = sideTab();
   document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', !LC() && b.dataset.s === t));
   tabHead($('lhead'), document.querySelector(`#stabs [data-s="${t}"] span`).textContent, 'sideMenu(this)',
-    t === 'files' && cur && ['New file', "setView('edit'); evNew()"]);
+    t === 'files' && cur && ['New file', 'askFile()']);
   $('files').hidden = t !== 'files'; $('notes').hidden = t !== 'notes';
   if (t === 'files') drawFiles();
   if (t === 'notes') drawNotes();
@@ -530,7 +526,7 @@ function mdEnter(ed, e, s, el, pre) { const tail = b => { const r = s.getRangeAt
   s.getRangeAt(0).selectNode(b); cmd('insertHTML', h);
   const n = ed.querySelector('br[data-new]'); if (n) { const p = n.parentElement; n.removeAttribute('data-new'); s.collapse(p, 0); } }
 let MDSEL = null; // selection kept while a heading menu is open
-const mdEd = btn => btn?.closest('.cview')?.querySelector('[contenteditable=true]') || $('ebody').querySelector('.mdoc[contenteditable=true]');
+const mdEd = btn => btn?.closest('.cview')?.querySelector('[contenteditable=true]');
 function mdFmt(i, btn) { const ed = mdEd(btn), [, , c, , v] = NFMT[i]; if (!ed) return; if (c) return mdCmd(ed, c, v);
   const s = getSelection(); MDSEL = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
   menuAt(btn, NHEAD.map(([tag, label]) => ({label, run: () => mdCmd(ed, 'formatBlock', tag)}))); }

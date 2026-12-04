@@ -28,95 +28,12 @@ function makeBranch() {
 }
 
 // ---- the log: chat or terminal ----
-let view = (() => { try { return localStorage.view === 'edit' ? 'edit' : 'chat'; } catch { return 'chat'; } })(); // Edit's panel shows the log as a terminal (#log.term)
-function setView(v) { view = v; try { localStorage.view = v; } catch {} applyView(); if (cur) drawLog(); }
-function applyView() { $('log').classList.toggle('term', view !== 'chat'); requestAnimationFrame(() => { grow(); termPad(); }); document.querySelectorAll('#head .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  panelLay(); simLay(); if (view === 'edit') { evDraw(); if (UI.pt === 'shell' && !UI.pc && cur) shellShow(); } }
-/* #285 Edit view. Tabs per project: ETABS[pid] = {tabs: [{rel|null, name, text, orig, img, err}], on}; open rels persist (localStorage etabs:<pid>).
-   ponytail: plain textarea (no highlight/line numbers); Untitled tabs not persisted. Panel: UI.ph px, UI.pc collapsed, UI.pt term|shell */
-function panelLay() { const m = $('main'), ed = view === 'edit' && !!cur;
-  m.classList.toggle('edit', ed); m.classList.toggle('shell', ed && UI.pt === 'shell'); m.classList.toggle('pc', ed && !!UI.pc);
-  const ph = UI.ph ?? 260; m.style.setProperty('--ph', (ph < 8 ? ph : 8 + Math.floor((ph - 8) / 20) * 20) + 'px'); /* #426 log = 8px pad-top + whole 20px rows ∴ scrolled-up rows never cut at the bottom; ponytail: flex-shrunk log (tiny window) stays fractional */
-  document.querySelectorAll('#ptabs > button[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === (UI.pt || 'term') && !UI.pc));
-  try { localStorage.ui = JSON.stringify(UI); } catch {} }
-function panelTab(k) { UI.pc = false; UI.pt = k; applyView(); }
-const ETABS = {};
-function etabs(pid = cur) { if (!ETABS[pid]) { let o = {}; try { o = JSON.parse(localStorage['etabs:' + pid] || '{}'); } catch {}
-  const tabs = (o.rels || []).map(rel => ({rel, name: rel.split('/').pop()})); ETABS[pid] = {tabs, on: Math.max(0, tabs.findIndex(t => t.rel === o.on))}; } return ETABS[pid]; }
-function evKeep(pid = cur) { const E = ETABS[pid]; if (E) try { localStorage['etabs:' + pid] = JSON.stringify({rels: E.tabs.filter(t => t.rel).map(t => t.rel), on: E.tabs[E.on]?.rel}); } catch {} if (pid === cur) fOpenMark(); }
-/* #435 flatten marks (box note text not kept: numbers only) → same format; gif/bmp can't be encoded by canvas. ponytail: bytes as JSON array, fine ≤ few MB */
-async function evSaveImg(t) { if (ED?.tab !== t) return; const ty = {png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp'}[t.rel.split('.').pop().toLowerCase()];
-  if (!ty) return toast('Only PNG, JPG and WebP can be saved', 'warn');
-  ED.sel = []; edDraw(true); const bl = await new Promise(r => $('edC').toBlob(r, 'image/' + ty, .92)); edDraw();
-  try { await call('write_bytes', {pid: cur, rel: t.rel, data: [...new Uint8Array(await bl.arrayBuffer())]}); } catch (e) { return toast(String(e), 'err'); }
-  Object.assign(t, {img: URL.createObjectURL(bl), ed: null, dirty: 0}); ED = null; $('ebody')._t = null; evDraw(true); toast('Saved ' + t.name, 'ok'); }
-const evDirty = t => !!t.dirty || (t.text !== undefined && t.text !== t.orig);
-function evOpen(rel) { const E = etabs(); let i = E.tabs.findIndex(t => t.rel === rel); if (i < 0) i = E.tabs.push({rel, name: rel.split('/').pop()}) - 1; E.on = i; evKeep(); evDraw(); }
-function evNew() { const E = etabs(), n = Math.max(0, ...E.tabs.map(t => +(t.name.match(/^Untitled-(\d+)$/)?.[1] || 0))) + 1;
-  E.on = E.tabs.push({rel: null, name: 'Untitled-' + n, text: '', orig: ''}) - 1; evDraw(); }
-function evPick(i) { etabs().on = i; evKeep(); evDraw(); }
-async function evClose(i) { const E = etabs(), t = E.tabs[i]; if (!t) return;
-  if (evDirty(t) && !await sure(`Close ${t.name} without saving?`, 'Discard changes', 'Cancel', undefined, true)) return;
-  E.tabs.splice(i, 1); if (E.on >= i && E.on > 0) E.on--; if ($('ebody')._t === t) $('ebody')._t = null; evKeep(); evDraw(); }
-async function evLoad(t, pid) { const abs = P(pid).path.replace(/[\\/]+$/, '') + '/' + t.rel;
-  try { if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(t.rel)) t.img = URL.createObjectURL(new Blob([await call('read_image', {path: abs})]));
-    else t.text = t.orig = await call('read_file', {pid, rel: t.rel}); } catch (e) { t.err = String(e); }
-  if (pid === cur) evDraw(); }
-async function evSave(t) { if (!t) return;
-  if (t.img) return evSaveImg(t);
-  try { if (t.rel) await call('write_file', {pid: cur, rel: t.rel, text: t.text});
-    else { const to = await T.dialog.save({defaultPath: P().path.replace(/[\\/]+$/, '') + '/' + t.name + '.txt'}); if (!to) return;
-      await call('save_as', {to, from: null, text: t.text}); const base = P().path.replace(/\\/g, '/').replace(/\/$/, '') + '/', f = to.replace(/\\/g, '/');
-      t.name = f.split('/').pop(); if (f.toLowerCase().startsWith(base.toLowerCase())) { t.rel = f.slice(base.length); evKeep(); } }
-    t.orig = t.text; evDraw(); evLint(t, 1); toast('Saved ' + t.name, 'ok'); } catch (e) { toast(String(e), 'err'); } }
-function evDraw(re) { if (view !== 'edit' || !cur) return;
-  const E = etabs(), t = E.tabs[E.on], b = $('ebody');
-  $('etabs').innerHTML = E.tabs.map((x, i) => `<div class="et${i === E.on ? ' on' : ''}${evDirty(x) ? ' dirty' : ''}" title="${esc(x.rel || x.name)}${x.rel ? ', Ctrl+click: also open in the side Code tab' : ''}" onclick="(event.ctrlKey || event.metaKey) && ${!!x.rel} ? previewFile(${esc(JSON.stringify(x.rel || ''))}, true) : evPick(${i})" onauxclick="if (event.button === 1) evClose(${i})">${icon(/\.(png|jpe?g|gif|webp|bmp)$/i.test(x.rel || '') ? 'image' : 'file')}${esc(x.name)}<button class="ib x" title="Close" onclick="event.stopPropagation(); evClose(${i})">${icon('x')}</button></div>`).join('')
-    + `<button class="ib add" title="New tab" onclick="evNew()">${icon('plus')}</button>`;
-  evBar(t); b.style.zoom = t?.img ? '' : UI.ez || 1;
-  const ta = b.querySelector('.ecode textarea'); if (ta && b._t) Object.assign(b._t, {ss: ta.selectionStart, se: ta.selectionEnd, sy: b.firstChild.scrollTop}); // caret + scroll survive tab switches
-  if ((ta || b.querySelector('.epv > .mdoc')) && b._t === t && !re) return; // keeps caret + undo of the open editor
-  if (t?.img && b._t === t && ED?.tab === t && !re) return;
-  edStash(); b._t = null;
-  if (!t) { b.innerHTML = empty('No files open', `<button class="btn sm" onclick="evNew()">${icon('plus')}New file</button><button class="btn sm ghost" onclick="UI.lc = false; setSide('files')">${icon('folder')}Open from Files</button>`); return; }
-  if (t.err) { b.innerHTML = empty(esc(t.err)); return; }
-  if (t.img) { b._t = t; /* #435 image tab = File viewer's editor: context bar + side tools; Save writes the flattened image back */
-    b.innerHTML = `<div class="evimg"><div class="vtools">${edToolsHtml()}</div><div class="vstage"><div id="edWrap"><canvas id="edC"></canvas></div></div></div>`;
-    const S = b.querySelector('.vstage'); new ResizeObserver(() => { if (ED?.tab === t) edNotes(); }).observe(S); vWire(S, 'img');
-    edInit(t.img, t.ed, t); return; }
-  if (t.text === undefined) { b.innerHTML = `<div style="flex:1;padding:14px">${skel(60)}</div>`; if (!t.loading) { t.loading = 1; evLoad(t, cur); } return; }
-  if (evFm(t)) { let h; try { h = evPv(t) === 'md' ? `<div class="mdoc">${mdDoc(t.text)}</div>` : codeHtml(JSON.stringify(JSON.parse(t.text), null, 2), 'json', !!UI.ew).replace('class="code', 'class="code' + (hlOn() ? '' : ' plain')); } catch (e) { h = `<div class="dim">${esc(String(e))}</div>`; }
-    b.innerHTML = `<div class="epv">${h}</div>`; if (evPv(t) !== 'md') return; /* JSON preview stays read-only */
-    b._t = t; const ed = b.querySelector('.mdoc'); document.execCommand('defaultParagraphSeparator', false, 'p');
-    mdEdit(ed, v => { t.text = v; $('etabs').querySelector('.et.on')?.classList.toggle('dirty', evDirty(t)); }, () => evSave(t)); ed.focus(); return; }
-  // #329 Code-tab look: highlighted .code pre (codeHtml) under a transparent textarea, both sized by the pre ∴ one scroller, no scroll sync
-  const ext = (t.rel || t.name).split('.').pop().toLowerCase(), hi = () => { b.querySelector('pre')?.remove(); b.querySelector('.ew').insertAdjacentHTML('afterbegin', codeHtml(t.text, ext).replace(/^<div[^>]*>|<\/div>$/g, '')); evMarks(t, 0); }; /* --lw on .code (CSS) ∴ textarea pads past the gutter */
-  b.innerHTML = '<div class="code ecode' + (UI.ew ? ' wrap' : '') + (hlOn() ? '' : ' plain') + '"><div class="ew"><textarea spellcheck="false" autocomplete="off"></textarea></div></div>'; b._t = t;
-  const a = b.querySelector('textarea'); a.value = t.text; hi();
-  let raf = 0; // ponytail: whole-file re-highlight per frame; fine ≤ ~5k lines, incremental per line if big files lag
-  a.oninput = () => { t.text = a.value; $('etabs').querySelector('.et.on')?.classList.toggle('dirty', evDirty(t)); cancelAnimationFrame(raf); raf = requestAnimationFrame(hi); clearTimeout(t.ltm); t.ltm = setTimeout(() => evLint(t), 700); };
-  a.onmousemove = e => { let tip = ''; const rows = b.querySelector('pre')?.children; /* pre = pointer-events:none ∴ hover tip via row rects */
-    for (const x of UI.nl ? [] : t.lint || []) { const r = rows?.[x.l - 1]?.getBoundingClientRect(); if (r && e.clientY >= r.top && e.clientY < r.bottom) tip += (tip ? '\n' : '') + (x.s === 'e' ? 'Error: ' : 'Warning: ') + x.m; }
-    if ((a.dataset.tip || '') !== tip) a.dataset.tip = tip; };
-  evLint(t);
-  a.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); evSave(t); }
-    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && 'biu'.includes(e.key) && isMd(t.rel || t.name)) { e.preventDefault(); evMd(1 + 'biu'.indexOf(e.key)); }
-    else if (e.key === 'Tab' && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); document.execCommand('insertText', false, '\t'); } }; /* execCommand keeps native undo */
-  if (t.ss != null) { a.setSelectionRange(t.ss, t.se); b.firstChild.scrollTop = t.sy; } a.focus(); }
-// #372 menu bar over the tabs: File/Edit/View dropdowns (menuAt) + quick toggles; items depend on the tab (text | md/json preview | image). UI.ew wrap, UI.ez zoom (CSS zoom on #ebody)
-const evFm = t => !!evPv(t) && fmtOn(t.rel || t.name); // #392 formatted view on (per file type, not per tab)
-const evPv = t => t?.text !== undefined && (isMd(t.rel || t.name) ? 'md' : /\.json$/i.test(t.rel || t.name) ? 'json' : ''); // preview kind or ''
-const evTa = () => $('ebody').querySelector('textarea');
-// #374 lint: UI.nl = off (default on). t.lint = [{l, s:'e'|'w', m}] for text t.lt. JSON checked here; rest → lib lint. rs = cargo check on the saved file ∴ only when clean (open/save)
-async function evLint(t, force) { const ext = (t.rel || t.name).split('.').pop().toLowerCase();
-  if (UI.nl || t.text === undefined || !LINTX.test(ext)) return evMarks(t);
-  if (ext === 'rs' && (!t.rel || evDirty(t))) return; // keeps last marks while editing
-  if (!force && t.lint && t.lt === t.text) return evMarks(t);
-  if (t.lbusy) { t.lagain = 1; return; }
-  const tx = t.text; t.lbusy = 1; const r = await lintOf(t.rel || t.name, tx); t.lbusy = 0;
-  Object.assign(t, {lint: r, lt: tx}); evMarks(t);
-  if (t.lagain) { t.lagain = 0; evLint(t); } }
-// t.lint shape [{l, s, m}]; shared by Edit view + Code tab (#392)
+// Chat is the only view: the Edit view, its editor, terminal and shell were removed 2026-12-04 (the user's call)
+try { delete localStorage.view; } catch {} // the old Chat/Edit choice
+// a new file: Pubbi makes it, asked in plain words (the box gets the start of the sentence)
+const askFile = () => { const p = $('prompt'); p.value = 'Make a new file called '; grow(); p.focus(); p.setSelectionRange(p.value.length, p.value.length); };
+function applyView() { requestAnimationFrame(() => grow()); simLay(); }
+// t.lint shape [{l, s, m}]; the Code tab's lint (#392)
 const LINTX = /^(json|m?js|cjs|jsx|tsx?|py|rs|html?)$/;
 async function lintOf(rel, tx) { const ext = rel.split('.').pop().toLowerCase(); let r = [];
   if (ext === 'json') { try { JSON.parse(tx); } catch (e) { const m = e.message, p = +(/position (\d+)/.exec(m) || [])[1]; r = [{l: +(/line (\d+)/.exec(m) || [])[1] || (p >= 0 ? tx.slice(0, p).split('\n').length : 1), s: 'e', m}]; } }
@@ -125,17 +42,8 @@ async function lintOf(rel, tx) { const ext = rel.split('.').pop().toLowerCase();
       s = tx.replace(/<script\b([^>]*)>([\s\S]*?)(?=<\/script>)|[^\n]/gi, (m, at, body) => body === undefined || /\bsrc=|type=["']?(?!module|text\/javascript)/i.test(at) ? m.replace(/[^\n]/g, '') : (/type=["']?module/i.test(at) && (x = 'mjs'), m.slice(0, m.length - body.length).replace(/[^\n]/g, '') + body)); }
     try { r = await call('lint', {pid: cur, rel, text: s, ext: x}); } catch { r = []; } }
   return r; }
-function evMarks(t, bar = 1) { const b = $('ebody'); if (b._t !== t) return; const rows = b.querySelector('.ecode pre')?.children; if (!rows) return;
-  for (const r of b.querySelectorAll('.le, .lw')) r.classList.remove('le', 'lw');
-  for (const x of UI.nl ? [] : t.lint || []) rows[x.l - 1]?.classList.add(x.s === 'e' ? 'le' : 'lw');
-  if (bar) evBar(t); }
-function evGo(l) { const a = evTa(); if (!a) return; const p = a.value.split('\n').slice(0, l - 1).join('\n').length + (l > 1);
-  a.focus(); a.setSelectionRange(p, p); $('ebody').querySelector('.ecode pre')?.children[l - 1]?.scrollIntoView({block: 'center'}); }
-const evProbs = (btn, t) => menuAt(btn, t.lint.map(x => ({label: `${x.l}: ${x.m}`.slice(0, 140), icon: x.s === 'e' ? 'x' : 'warn', run: () => evGo(x.l)})));
-function evCmd(c, v) { const a = evTa() || $('ebody').querySelector('.mdoc[contenteditable=true]'); if (!a) return; a.focus(); document.execCommand(c, false, v); } /* execCommand keeps native undo */
-function evSet(k, v, re = true) { if (k) UI[k] = v; try { localStorage.ui = JSON.stringify(UI); } catch {} evDraw(re); if (re && tab === 'code') drawRight(); } // re = rebuild body (wrap/preview); zoom only restyles. #392 Code tab shares fmt/lint/wrap ∴ redrawn too
-const evImg = () => !!(cur && etabs().tabs[etabs().on]?.img && VZ?.k === 'img'); // #438 image tab: zoom = the image (VZ), never the UI
-const evZp = p => evImg() ? vZp(p) : evSet('ez', Math.min(300, Math.max(50, p)) / 100, false), evZoom = d => evImg() ? (d ? vZp(zStep(Math.round(VZ.s * 100), d)) : vZoom(0)) : evZp(d ? zStep(Math.round((UI.ez || 1) * 100), d) : 100);
+// a setting of the Code tab (wrap, format, lint): saved, then the tab redrawn (re = rebuild; zoom only restyles)
+function evSet(k, v, re = true) { if (k) UI[k] = v; try { localStorage.ui = JSON.stringify(UI); } catch {} if (re && tab === 'code') drawRight(); }
 /* #393 one zoom control [−] N% [+]: ± snap to next multiple of 10 (66 → 70 → 80), drag on % = 1%/px, dblclick = 100%. get/set = JS exprs (set gets p = absolute %) ∵ bars re-render mid-drag */
 const zStep = (p, d) => d > 0 ? Math.floor(p / 10 + 1e-6) * 10 + 10 : Math.ceil(p / 10 - 1e-6) * 10 - 10;
 const zoomCtl = (get, set, tip = '') => `<span class="zctl"><button class="ib" title="Zoom out" onclick="(p => ${set})(zStep(${get}, -1))">${icon('minus')}</button><span class="zp" data-tip="Drag left/right to zoom${tip} | double-click: 100%" onpointerdown="zDrag(event, () => ${get}, p => ${set})" ondblclick="(p => ${set})(100)">${(0, eval)(get)}%</span><button class="ib" title="Zoom in" onclick="(p => ${set})(zStep(${get}, 1))">${icon('plus')}</button></span>`;
@@ -151,97 +59,13 @@ function dragOn(e, move, end, cap = true) { if (e.button) return; e.preventDefau
   addEventListener('pointermove', mv); K.forEach(k => addEventListener(k, stop)); if (cap) g.addEventListener('lostpointercapture', stop);
   g.classList.add('on'); document.body.classList.add('dragging'); document.body.style.cursor = cur; }
 function zDrag(e, get, set) { const x0 = e.clientX, p0 = get(); dragOn(e, ev => set(p0 + Math.round(ev.clientX - x0)), null, false); }
-function evMenu(k, btn) { const E = etabs(), t = E.tabs[E.on], tx = !!t && t.text !== undefined, pv = evPv(t), ed = tx && (!evFm(t) || pv === 'md');
-  const M = {
-    file: [{label: 'New file', icon: 'plus', run: evNew}, {label: 'Open from Files', icon: 'folder', run: () => { UI.lc = false; setSide('files'); }}, '-',
-      ...(tx || t?.img ? [{label: 'Save', icon: 'down', hint: 'Ctrl+S', run: () => evSave(t)}] : []), ...(t?.rel ? [{label: 'Open in Code tab', icon: 'code', run: () => previewFile(t.rel, true)}] : []),
-      ...(t ? ['-', {label: 'Close tab', icon: 'x', run: () => evClose(E.on)}] : [])],
-    edit: ed ? [{label: 'Undo', icon: 'undo', hint: 'Ctrl+Z', run: () => evCmd('undo')}, {label: 'Redo', icon: 'redo', hint: 'Ctrl+Y', run: () => evCmd('redo')}, '-',
-      {label: 'Cut', icon: 'cut', hint: 'Ctrl+X', run: () => evCmd('cut')}, {label: 'Copy', icon: 'copy', hint: 'Ctrl+C', run: () => evCmd('copy')},
-      {label: 'Paste', icon: 'paste', hint: 'Ctrl+V', run: () => navigator.clipboard.readText().then(v => evCmd('insertText', v), () => toast('Clipboard blocked: use Ctrl+V', 'warn'))},
-      {label: 'Select all', icon: 'expand', hint: 'Ctrl+A', run: () => evCmd('selectAll')},
-      ...(pv === 'json' ? ['-', {label: 'Format JSON', icon: 'braces', run: () => { try { const v = JSON.stringify(JSON.parse(t.text), null, 2); evTa().select(); evCmd('insertText', v); } catch (e) { toast(String(e), 'err'); } }}] : [])]
-      : [{title: evFm(t) ? 'JSON formatted view is read-only: switch it off in View to edit' : 'Nothing to edit'}],
-    /* #382: order = evBar icon order (preview, highlight, lint, wrap) */
-    view: [...(pv ? [{label: 'Formatted view' + (pv === 'json' ? ' (read-only)' : ''), icon: 'eye', check: evFm(t), run: () => { fmtFlip(t.rel || t.name); evSet(); }}] : []),
-      ...(tx ? [{label: 'Syntax highlighting', icon: 'code', check: hlOn(), off: evFm(t) && pv === 'md', run: hlSet}, {label: 'Lint (errors and warnings)', icon: 'bug', check: !UI.nl, run: () => evSet('nl', !UI.nl)}, {label: 'Word wrap', icon: 'wrap', check: !!UI.ew, run: () => evSet('ew', !UI.ew)}] : []), ...(tx || pv ? ['-'] : []),
-      {label: 'Show menu', icon: 'list', hint: 'Alt+M', check: !UI.nm, run: evMenuBar}, '-',
-      {label: 'Zoom in', icon: 'plus', run: () => evZoom(.1)}, {label: 'Zoom out', icon: 'minus', run: () => evZoom(-.1)}, {label: 'Reset zoom', icon: 'search', hint: Math.round((evImg() ? VZ.s : UI.ez || 1) * 100) + '%', run: () => evZoom(0)}]};
-  menuAt(btn, M[k]); }
-// #447 Show menu off → bar hidden, Alt+M (keydown below) brings it back
-function evMenuBar() { evSet('nm', !UI.nm, false); if (UI.nm) toast('Menu bar hidden: press Alt+M to show it again', 'info'); }
-function evBar(t) { const pv = evPv(t), tx = t?.text !== undefined;
-  $('emenu').style.display = UI.nm ? 'none' : '';
-  // #447 a menu open → hovering another title switches to it (menu bar behaviour)
-  $('emenu').innerHTML = ['File', 'Edit', 'View'].map(k => `<button class="mb" onclick="evMenu('${k.toLowerCase()}', this)" onmouseenter="MENU_A !== this && MENU_A?.closest('#emenu') && document.querySelector('.menu') && evMenu('${k.toLowerCase()}', this)">${k}</button>`).join('');
-  if (t?.img) { if (ED?.tab === t) edCtx(); else $('ectx').innerHTML = ''; return; } // #439 image: edCtx fills #ectx once loaded
-  const md = tx && isMd(t.rel || t.name), ed = tx && (!evFm(t) || md), mb = `class="ib" onmousedown="event.preventDefault()"`; // mousedown kept off the textarea ∴ its selection stays
-  $('ectx').innerHTML = !t || t.err || t.text === undefined ? '' : `<span class="vtn">${pv ? (evFm(t) ? 'Formatted' : 'Source') : 'Text'}</span><span class="sep"></span>`
-    + (md ? NFMT.map(([ic, l, , k], i) => `<button ${mb} title="${l}${k ? ' (' + k + ')' : ''}" onclick="evMd(${i}, this)">${icon(ic)}</button>`).join('') + (ed ? '<span class="sep"></span>' : '') : '')
-    + (ed ? `<button ${mb} title="Undo (Ctrl+Z)" onclick="evCmd('undo')">${icon('undo')}</button><button ${mb} title="Redo (Ctrl+Y)" onclick="evCmd('redo')">${icon('redo')}</button>` : '')
-    + '<span class="vur">' + (pv ?`<button class="ib${evFm(t) ? ' on' : ''}" title="Formatted view" onclick="fmtFlip(etabs().tabs[etabs().on].rel || etabs().tabs[etabs().on].name); evSet()">${icon('eye')}</button>` : '')
-    + (tx ? hlBtn('', evFm(t) && pv === 'md') : '') /* #373 same toggle as the Code tab (localStorage.codeHl) */
-    + (tx && !evFm(t) && !UI.nl && t.lint?.length ? `<button class="ib ez" title="Problems: click to jump" onclick="evProbs(this, etabs().tabs[etabs().on])">${['e', 'w'].map(s => { const n = t.lint.filter(x => x.s === s).length; return n ? `<span style="color:${s === 'e' ? 'var(--err)' : 'var(--warn)'}">${icon(s === 'e' ? 'x' : 'warn')}${n}</span>` : ''; }).join(' ')}</button>` : '')
-    + (tx ? `<button class="ib${UI.nl ? '' : ' on'}" title="Lint: errors/warnings in the gutter (JS/HTML scripts via node or the project's eslint, Python, Rust on save, JSON)" onclick="evSet('nl', !UI.nl)">${icon('bug')}</button>` : '')
-    + (tx ? `<button class="ib${UI.ew ? ' on' : ''}" title="Word wrap" onclick="evSet('ew', !UI.ew)">${icon('wrap')}</button>` : '')
-    + (tx ? '<span class="sep"></span>' : '') + `${zoomCtl('Math.round((UI.ez || 1) * 100)', 'evZp(p)', ', Ctrl+wheel')}</span>`; } /* left: mode name, formatting, undo/redo; right: view toggles + zoom */
-/* Markdown source formatting: the Notes bar's buttons (NFMT) written as Markdown into the textarea; evCmd's insertText keeps native undo.
-   Formatted view: the same buttons run as rich-text commands (mdFmt). Italic = _ so it never eats a ** of bold. */
-function evMd(i, btn) { const E = etabs(), t = E.tabs[E.on]; if (!t) return;
-  if (evFm(t)) return mdFmt(i, btn);
-  const [, , c, , v] = NFMT[i], a = evTa(); if (!a) return;
-  if (!c) return menuAt(btn, NHEAD.map(([, label], n) => ({label, run: () => evMdLine(() => n ? '#'.repeat(n) + ' ' : '', /^#{1,6} /)})));
-  const W = {bold: ['**'], italic: ['_'], underline: ['<u>', '</u>'], strikeThrough: ['~~']}[c];
-  if (W) return evMdWrap(...W);
-  if (v === 'pre') return a.value.slice(a.selectionStart, a.selectionEnd).includes('\n') ? evMdWrap('```\n', '\n```') : evMdWrap('`');
-  const L = /^\s*([-*+]|\d+\.) /;
-  evMdLine(...{insertUnorderedList: [() => '- ', L], insertOrderedList: [k => k + 1 + '. ', L], formatBlock: [() => '> ', /^> /]}[c]); }
-function evMdWrap(o, c = o) { const a = evTa(), s = a.value, i = a.selectionStart, j = a.selectionEnd;
-  if (s.slice(i - o.length, i) === o && s.slice(j, j + c.length) === c) { a.setSelectionRange(i - o.length, j + c.length); evCmd('insertText', s.slice(i, j)); return a.setSelectionRange(i - o.length, j - o.length); } // already wrapped → unwrap
-  evCmd('insertText', o + s.slice(i, j) + c); a.setSelectionRange(i + o.length, j + o.length); }
-// prefix every selected line with pre(k); all lines already carry it → removed (toggle). re = an older prefix of the same kind, replaced
-function evMdLine(pre, re) { const a = evTa(), s = a.value, st = s.lastIndexOf('\n', a.selectionStart - 1) + 1;
-  let en = s.indexOf('\n', Math.max(a.selectionStart, a.selectionEnd - (s[a.selectionEnd - 1] === '\n'))); if (en < 0) en = s.length;
-  const ls = s.slice(st, en).split('\n'), on = pre(0) && ls.every((l, k) => l.startsWith(pre(k))), out = ls.map((l, k) => on ? l.slice(pre(k).length) : pre(k) + l.replace(re, '')).join('\n');
-  a.setSelectionRange(st, en); evCmd('insertText', out); a.setSelectionRange(st, st + out.length); }
-$('ebody').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); evZoom(e.deltaY < 0 ? .1 : -.1); } }, {passive: false});
-// Shell tab: xterm.js (vendored in ui/xterm, MIT) loaded on first use; SH[pid] = {el, term, fit, dead}; one pty per project (lib shell_open)
-let XT; const SH = {};
-const xtLoad = () => XT ||= new Promise((ok, no) => { const add = (tag, k, v, then) => { const x = document.createElement(tag); x[k] = v; if (tag === 'link') x.rel = 'stylesheet'; x.onload = then; x.onerror = no; document.head.append(x); };
-  add('link', 'href', 'xterm/xterm.css'); add('script', 'src', 'xterm/xterm.js', () => add('script', 'src', 'xterm/addon-fit.js', ok)); });
-async function shellShow() { const pid = cur;
-  try { await xtLoad(); } catch { XT = null; return toast('Could not load the terminal', 'err'); }
-  if (pid !== cur || view !== 'edit') return;
-  let s = SH[pid];
-  if (!s) { const el = document.createElement('div'), bg = getComputedStyle($('shellbox')).backgroundColor;
-    const term = new Terminal({fontFamily: 'ui-monospace,"Cascadia Code",Consolas,monospace', fontSize: 13, cursorBlink: true, theme: {background: bg}}), fit = new FitAddon.FitAddon();
-    term.loadAddon(fit); s = SH[pid] = {el, term, fit, dead: true};
-    term.onData(d => s.dead ? shellStart(pid) : call('shell_write', {pid, d}).catch(() => {}));
-    term.onResize(({cols, rows}) => s.dead || call('shell_resize', {pid, cols, rows})); }
-  const box = $('shellbox'); if (s.el.parentNode !== box) box.replaceChildren(s.el);
-  if (!s.term.element) s.term.open(s.el);
-  s.fit.fit(); if (s.dead) shellStart(pid); s.term.focus(); }
-async function shellStart(pid) { const s = SH[pid]; s.dead = false;
-  try { await call('shell_open', {pid, cols: s.term.cols, rows: s.term.rows}); } catch (e) { s.dead = true; s.term.write('\r\n\x1b[31m' + e + '\x1b[0m\r\n'); } }
-// #317 DH = last visible dock height (hidden in Shell → keep the old one) → --dh pads #shellbox to Terminal's log+dock size
 // icoFit: bs = buttons in collapse order (first = drops its label first); stops once tight() is false
 function icoFit(bs, tight) { bs.forEach(b => b.classList.remove('ic')); for (const b of bs) { if (!tight()) return; b.classList.add('ic'); } }
 // #332 What next? presets: one line, labels drop from the last preset back, primary (Build) last; term view = [text] buttons, no icons ∴ skipped
 function readyFit() { const r = $('readytext'); if (!r.querySelector('.btn') || $('log').classList.contains('term') || r.classList.contains('full')) return; const t = () => r.scrollWidth > r.clientWidth; r.classList.remove('wrap'); icoFit([...r.querySelectorAll('.btn')].reverse(), t); r.classList.toggle('wrap', t()); } // icons still too wide → wrap
 { new ResizeObserver(() => readyFit()).observe($('readytext')); }
+// DH = last visible dock height → --dh keeps the floating side panels clear of the composer
 let DH = 0; new ResizeObserver(() => { const h = $('dock').offsetHeight; if (h) { DH = h; document.body.style.setProperty('--dh', h + 'px'); } }).observe($('dock'));
-new ResizeObserver(() => { const s = SH[cur]; if (s?.term.element && $('shellbox').offsetHeight) s.fit.fit(); }).observe($('shellbox'));
-// panel grip: drag = height (snaps shut under 60px, like the side rails), double-click = collapse
-$('pgrip').ondblclick = () => { UI.pc = !UI.pc; applyView(); };
-// #380 pointer capture (mouseup was lost when the panel collapsed under the cursor → stuck drag) + buttons==0 guard;
-// total panel = log + composer: log shrinks to 0 first, then the composer (PH, term grid), collapse only when the whole panel < 60px
-$('pgrip').onpointerdown = e => { const m = $('main'), d0 = DH, t0 = $('prompt').offsetHeight, rest = d0 - t0, k = t0 / Math.max(1, $('log').offsetHeight + t0);
-  dragOn(e, e => { const r = m.getBoundingClientRect(), tabs = $('ptabs').offsetHeight, total = r.bottom - e.clientY - tabs;
-    const was = UI.pc; UI.pc = total < 60;
-    if (!UI.pc) { const max = r.bottom - $('edv').getBoundingClientRect().top - 80 - tabs - rest, sp = Math.max(0, Math.min(total - rest, max)); /* #344 max = editor keeps 80px; sp = log + prompt */
-      if (UI.pt === 'shell') UI.ph = Math.max(0, Math.round(sp - t0));
-      else { PH = Math.max(LH, Math.round(sp * k / LH) * LH); UI.ph = Math.max(0, Math.round(sp - PH)); grow(); } } /* #442 log:prompt ratio from drag start, prompt = whole rows (panelLay snaps the log) */
-    panelLay(); if (was && !UI.pc && UI.pt === 'shell') shellShow(); }); };
 function drawLog() {
   const box = document.createElement('div'), l = logs[cur] || [];
   box.className = 'col';
@@ -261,7 +85,7 @@ function drawLog() {
 /* The chat follows its end smoothly (simple view). New content pushes the rest up in a glide; content that goes away (a thought, the ready replies,
    a step) leaves its room behind (FPAD) so nothing falls back down. The next content fills that room; what is left closes slowly once it is quiet. */
 const FPAD = Object.assign(document.createElement('div'), {id: 'fpad'}), FOL = {on: true, n: 0, c: 0, top: 0, pad: 0, raf: 0, t: 0, quiet: 0};
-const folOn = () => document.body.classList.contains('simple') && view === 'chat' && !!cur, folCalm = () => LOOK.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const folOn = () => document.body.classList.contains('simple') && !!cur, folCalm = () => LOOK.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches;
 function folPad(h) { FOL.pad = Math.max(0, h); FPAD.style.height = FOL.pad + 'px'; }
 function folReset() { cancelAnimationFrame(FOL.raf); Object.assign(FOL, {on: true, raf: 0, n: 0, c: 0}); folPad(0); }
 const folMax = () => { const l = $('log'); return Math.max(0, l.scrollHeight - l.clientHeight); };
@@ -295,23 +119,12 @@ function toEnd(stick, n = 0) {
 }
 // #251 jump pill = the live middle status while busy (Working pill's text), else New!
 function jumpTxt() { const j = $('jump'), w = busy[cur] && !$('workpill').hidden; j.classList.toggle('on', w); j.lastChild.textContent = w ? $('worktext').textContent : unseen ? 'New!' : ''; }
-$('log').addEventListener('scroll', () => { const j = $('jump'), e = atEnd(); if (e && !j.hidden) { unseen = 0; j.hidden = true; } else if (!e && j.hidden && busy[cur] && view === 'chat') { j.hidden = false; jumpTxt(); } }, {passive: true}); // #251 scrolled up mid-turn → status pill floats at the bottom
+$('log').addEventListener('scroll', () => { const j = $('jump'), e = atEnd(); if (e && !j.hidden) { unseen = 0; j.hidden = true; } else if (!e && j.hidden && busy[cur]) { j.hidden = false; jumpTxt(); } }, {passive: true}); // #251 scrolled up mid-turn → status pill floats at the bottom
 // #424 log shrinks (composer grew: thumbs, more lines) → scrollTop stays ∴ last msg slid under the dock fade; was at end → stay at end
-{ let wasEnd = true; $('log').addEventListener('scroll', () => { wasEnd = atEnd(); }, {passive: true}); new ResizeObserver(() => { if (wasEnd && view === 'chat' && !folOn()) $('log').scrollTop = $('log').scrollHeight; }).observe($('log')); }
+{ let wasEnd = true; $('log').addEventListener('scroll', () => { wasEnd = atEnd(); }, {passive: true}); new ResizeObserver(() => { if (wasEnd && !folOn()) $('log').scrollTop = $('log').scrollHeight; }).observe($('log')); }
 // #327 term grid: every block child of .col padded (margin-bottom) to a whole 20px row ∴ next block starts on a row; inline notes skipped (line box = 20px already)
-const LH = 20, gridRO = new ResizeObserver(es => { const t = view !== 'chat'; for (const e of es) { const h = e.borderBoxSize[0].blockSize; e.target.style.marginBottom = t && h ? Math.ceil(h / LH - .01) * LH - h + 'px' : ''; } });
-new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.classList.contains('col')) [...n.children].forEach(c => gridRO.observe(c)); else if (n.parentElement?.classList.contains('col')) gridRO.observe(n); } }).observe($('log'), {childList: true, subtree: true});
+const LH = 20; // the composer's row height
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.isConnected) linkify(n); }).observe($('log'), {childList: true, subtree: true});
-// #327 scroll: native momentum, then settle on a whole row (bottom = stays at the end; ponytail: snaps after scrollend, not mid-fling)
-// #339 scroll = whole rows, no smooth/snap-after: wheel → own row steps (acc keeps touchpad deltas), any other scroll (drag, keys) quantized instantly
-// bottom pad ≡ H − padTop (mod LH) ∴ scrollMax is a whole row too (end = on grid)
-// #342 dock pad-bottom = (log h + current pad) mod LH ∴ log height = whole rows → dock top lands on the log's row grid (stable: 2nd pass = same value)
-const termPad = () => { const l = $('log'), d = $('dock'); if (view === 'chat') return l.style.paddingBottom = d.style.paddingBottom = '';
-  d.style.paddingBottom = ''; l.style.paddingBottom = LH + ((l.clientHeight - parseFloat(getComputedStyle(l).paddingTop)) % LH + LH) % LH + 'px'; };
-new ResizeObserver(termPad).observe($('log'));
-let wAcc = 0; $('log').addEventListener('wheel', e => { if (view === 'chat' || e.ctrlKey || !e.deltaY) return; e.preventDefault(); const l = $('log');
-  wAcc += e.deltaY * (e.deltaMode === 1 ? LH : e.deltaMode === 2 ? l.clientHeight : 1); const n = Math.trunc(wAcc / LH); if (n) { wAcc -= n * LH; l.scrollTop = Math.round(l.scrollTop / LH) * LH + n * LH; } }, {passive: false});
-$('log').addEventListener('scroll', () => { const l = $('log'); if (view === 'chat') return; const t = Math.round(l.scrollTop / LH) * LH; if (Math.abs(t - l.scrollTop) > .5 && l.scrollHeight - l.scrollTop - l.clientHeight >= 2) l.scrollTop = t; }, {passive: true});
 // Claude's reply right after a failed tool: a code-picked lead-in line above it and a closing phrase after it.
 // Picked by a hash of the reply, so a redraw shows the same words.
 const OOPS = ['Whoops! My bad!', 'Uh-oh!', 'My mistake, sorry!', 'Oh no!', 'Oops!', 'Ah, that went wrong.', 'Hmm, that didn\'t work.', 'Oh dear!', 'Sorry about that!', 'Well, that\'s not right.'],
@@ -380,10 +193,10 @@ function sayNow(v) {
 function put(box, e) {
   if (e.part === 'preview' && e.old) return; // an earlier session's preview
   if (e.kind === 'user') box._gt = null; // a new turn starts a new thread
-  if (UI.gt && view === 'chat' && gtPut(box, e)) return;
+  if (UI.gt && gtPut(box, e)) return;
   const el = entry(e);
   if (!el) return;
-  if (e.kind === 'tool' && view === 'chat') {
+  if (e.kind === 'tool') {
     // a run of tool calls = one terminal window; tabs: shell commands, then one per file / other tool; the newest shows
     // (until a tab is clicked); its lines = each call, click one → just that call's details/output
     let g = box.lastElementChild;
@@ -400,13 +213,13 @@ function put(box, e) {
     if (name === 'Read' && /\.(png|jpe?g|gif|webp|bmp)$/i.test(f || '')) (box._shots ||= []).includes(f) || box._shots.push(f);
     return drawAct(g);
   }
-  if (e.kind === 'err' && view === 'chat') { // #107: red dot + bold "what → tool failed" (most recent tool call), else "Error"
+  if (e.kind === 'err') { // #107: red dot + bold "what → tool failed" (most recent tool call), else "Error"
     const g = box.lastElementChild?.classList.contains('tools') && box.lastElementChild, t = g && g._tabs.get(g._last);
     el.innerHTML = `<span class="et"${t ? ` title="${esc(t.title)}"` : ''}><span class="edot"></span>${t ? esc(toolName(t.es.at(-1))) + ' failed' : 'Error'}</span><span class="eo"></span>`;
     el.lastChild.append(e.text); el._err = e.text; el.classList.toggle('step', !!e.result_of); // of one step: never shown in the simple view
     if (t) { el.classList.add('efold'); el.firstChild.onclick = () => el.classList.toggle('open'); } // a failed tool starts collapsed to its title
   }
-  if (e.kind === 'claude' && view === 'chat') { const pv = box.querySelector('.qpin')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
+  if (e.kind === 'claude') { const pv = box.querySelector('.qpin')?.previousElementSibling || box.lastElementChild; if (pv?._err != null) oops(el, e, pv._err); }
   if (e.kind === 'claude' && box._shots?.length) { // images Claude read since its last message → thumbs on this one
     const imgs = box._shots.map(f => ({path: f, name: f.split(/[\\/]/).pop().replace(/^[0-9a-f]{8,}-(?!\d+\.\w+$)/, '')})); box._shots = []; // #239 att_save = <id>-<attachment stem>.<ext> → show the attachment's own name
     const th = document.createElement('div'); th.className = 'thumbs read'; el.querySelector('.msg')?.prepend(th);
@@ -431,8 +244,8 @@ function put(box, e) {
   const qs = box.querySelector('.qpin');
   if (el._txt) { const pv = qs ? qs.previousElementSibling : box.lastElementChild; // #463 same plain note again right after → one row "×N", time range on its head
     if (pv?._txt === el._txt) { pv.dataset.n = '×' + (pv._n = (pv._n || 1) + 1); const h = pv._head || pv;
-      if (view === 'chat' && e.ts && h._t0) h.dataset.ts = h._t0 === tm(e.ts) ? h._t0 : `${h._t0} – ${tm(e.ts)}`; return; } }
-  if (e.kind === 'note' && view === 'chat') { // #363 status notes in a row = one stack: head shows "first – last" time, See report moves to the bottom
+      if (e.ts && h._t0) h.dataset.ts = h._t0 === tm(e.ts) ? h._t0 : `${h._t0} – ${tm(e.ts)}`; return; } }
+  if (e.kind === 'note') { // #363 status notes in a row = one stack: head shows "first – last" time, See report moves to the bottom
     const pv = qs ? qs.previousElementSibling : box.lastElementChild;
     if (pv?.matches('.msg.note')) { const h = pv._head || pv; el._head = h; el.classList.add('nrun'); delete el.dataset.ts;
       if (e.ts && h._t0) h.dataset.ts = h._t0 === tm(e.ts) ? h._t0 : `${h._t0} – ${tm(e.ts)}`;
@@ -444,7 +257,7 @@ function put(box, e) {
 // live log + skeleton showing: the new row grows out of the Working… pill, and the skeleton respawns below it
 function hatch(box, el) {
   const s = $('skel').firstElementChild;
-  if (!box.isConnected || $('skel').hidden || view !== 'chat') return;
+  if (!box.isConnected || $('skel').hidden) return;
   $('skelts').textContent = tm(new Date().toISOString()); // skeleton's time = the latest post
   el.classList.add('born'); s.classList.remove('respawn'); void s.offsetWidth; s.classList.add('respawn');
   workTick(); // #189 new head row → skeleton drops its avatar now, not on the next 1s tick
@@ -464,43 +277,31 @@ function entry(e) {
   if (e.kind === 'part') return partRow(e);
   if (isProcess(e)) return null;
   if (e.kind === 'claude' && /^No response requested\.?$/.test(e.text.trim())) return null; // Claude's filler after a restart call
-  if (view === 'chat' && (e.kind === 'out' || e.kind === 'think')) return null;
-  if (view === 'chat' && e.kind === 'note' && /^Queue is empty/.test(e.text)) return null; // #363 noise in the status stack; still in logs (stop reason, line ~3545)
+  if ((e.kind === 'out' || e.kind === 'think')) return null;
+  if (e.kind === 'note' && /^Queue is empty/.test(e.text)) return null; // #363 noise in the status stack; still in logs (stop reason, line ~3545)
   const d = document.createElement('div');
   d.className = 'msg ' + e.kind;
   if (e.kind === 'user' && e.images?.length) { // older entries: url strings; newer: {url, name}
     const imgs = e.images.map((x, k) => typeof x === 'string' ? {url: x, name: `image ${k + 1}`} : x);
-    if (view !== 'chat') { // #312 term: no thumbs; image refs = accent [stem] tags (click → viewer), unreferenced images listed first
-      const st = imgs.map(x => stem(x.name)), used = new Set(), tag = k => `<span class="itag" data-k="${k}">${esc(st[k])}</span>`;
-      const body = esc(e.text).replace(/@?\[([^\]\n]+)\]/g, (m, n) => { const k = st.indexOf(n.replace(/&amp;/g, '&').trim()); if (k < 0) return m; used.add(k); return tag(k); });
-      d.innerHTML = imgs.map((x, k) => used.has(k) ? '' : tag(k) + ' ').join('') + body;
-      d.querySelectorAll('.itag').forEach(t => t.onclick = () => openViewer(imgs, +t.dataset.k, null));
-    } else {
     d.innerHTML = `<div class="thumbs">${imgs.map(x => `<img src="${x.url}" title="${esc(x.name)}">`).join('')}</div>`;
     d.querySelectorAll('.thumbs img').forEach((im, k) => im.onclick = () => openViewer(imgs, k, null));
     d.insertAdjacentHTML('beforeend', refPills(bare(e.text), [...imgs.map(x => x.name), ...fnames(e.text)]) + filedTags(e));
-  } }
-  else if (view !== 'chat') d.textContent = e.kind === 'tool' && e.detail ? e.text.split('  ')[0] + '(' + JSON.stringify(e.detail, null, 2) + ')'
-    // tool output: drop reminder blocks + blank-line runs (else a one-liner renders as a tall empty box)
-    : e.kind === 'out' ? e.text.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() : e.text;
+  }
   else if (e.kind === 'claude') d.innerHTML = md(e.text) + (e.cmd ? cmdOpts(e.cmd, e.text) : '');
-  else if (e.kind === 'user' && view === 'chat') { d.innerHTML = refPills(bare(e.text), fnames(e.text)) + filedTags(e); userChips(d); }
+  else if (e.kind === 'user') { d.innerHTML = refPills(bare(e.text), fnames(e.text)) + filedTags(e); userChips(d); }
   else if (e.pill) d.innerHTML = `<span class="npill${e.rb ? ' on' : builds[cur]?.busy && e === logs[cur]?.findLast(x => x.pill && !x.rb) ? ' on' : ''}">${icon(e.pill)}${esc(e.text)}</span>`; // #244 Thinking-pill look; shimmer while its build runs (#247 rb = report being written)
   else { d.textContent = e.kind === 'note' ? plainNote(e.text) : e.text; if (e.kind === 'note' && !e.act && !e.rid) d._txt = e.text; } // #463 _txt = collapsible repeat key
   if (e.kind === 'user' && e.texts?.length) { // big pastes stay chips in the bubble (texts saved in the log entry → open after a restart too)
     d.insertAdjacentHTML('beforeend', `<div class="tpills">${e.texts.map((x, k) => `<button class="rpill tchip" data-k="${k}">${icon('doc')}${esc(stem(x.name))} | ${tsize(x.text)}</button>`).join('')}</div>`);
     d.querySelectorAll('.tpills .tchip').forEach(b => b.onclick = () => textView(stem(e.texts[+b.dataset.k].name), e.texts[+b.dataset.k].text)); }
   // #169 ticks after the chain: as its own if, its `else` overwrote md() replies with plain text
-  if (e.kind === 'user' && e.st && view === 'chat') USEREL.set(e, d); // #248 tick sits after the timestamp (row head), not in the bubble
-  if (view === 'chat' && e.kind === 'note' && e.ts) d.dataset.ts = tm(e.ts); // shown above via CSS ::before
+  if (e.kind === 'user' && e.st) USEREL.set(e, d); // #248 tick sits after the timestamp (row head), not in the bubble
+  if (e.kind === 'note' && e.ts) d.dataset.ts = tm(e.ts); // shown above via CSS ::before
   if (e.rid) d.dataset.rid = e.rid;
-  if (view === 'chat' && e.act === 'pdf') { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${icon('pdf')}${esc(e.file.split(/[\\/]/).pop())}</button>`); d.lastElementChild.onclick = () => openPdf(e.file); }
-  if (view === 'chat' && e.fix?.label) { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${esc(e.fix.label)}</button>`); d.lastElementChild.onclick = () => fixGo(e.fix.url); }
-  if (view === 'chat' && e.kind === 'note' && NOTEACT[e.act]) d.insertAdjacentHTML('beforeend', ` <button class="btn sm" onclick="${NOTEACT[e.act][1]}">${NOTEACT[e.act][0]}</button>`);
-  if (view !== 'chat' && (e.kind === 'out' || e.kind === 'tool')) d.onclick = ev => getSelection().isCollapsed && !ev.target.closest('a') && d.classList.toggle('open'); // #312 2-line clamp ⇄ full (selecting text ≠ toggle)
-  if (view !== 'chat' && e.kind === 'claude' && e.cmd) d.insertAdjacentHTML('beforeend', cmdOpts(e.cmd, e.text)); // the term branch above sets plain text only: /command option buttons were missing
-  if (view !== 'chat' && (e.kind === 'user' || e.kind === 'claude')) return ircRow(e, d);
-  if (view !== 'chat' || (e.kind !== 'user' && e.kind !== 'claude')) return d;
+  if (e.act === 'pdf') { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${icon('pdf')}${esc(e.file.split(/[\\/]/).pop())}</button>`); d.lastElementChild.onclick = () => openPdf(e.file); }
+  if (e.fix?.label) { d.insertAdjacentHTML('beforeend', ` <button class="btn sm">${esc(e.fix.label)}</button>`); d.lastElementChild.onclick = () => fixGo(e.fix.url); }
+  if (e.kind === 'note' && NOTEACT[e.act]) d.insertAdjacentHTML('beforeend', ` <button class="btn sm" onclick="${NOTEACT[e.act][1]}">${NOTEACT[e.act][0]}</button>`);
+  if ((e.kind !== 'user' && e.kind !== 'claude')) return d;
   if (e.kind === 'claude') d.querySelectorAll(':not(pre) > code').forEach(fileChip);
   const row = chatRow(e.kind, d, e.ts); rxDraw(row, e); if (e.kind === 'user' && e.st) row.querySelector('.cm').insertAdjacentHTML('beforeend', tickHtml(e));
   return row;
@@ -544,13 +345,6 @@ const NOTEACT = {run: [icon('play') + 'Run', "call('run_step', {pid: cur, step: 
 const tm = ts => { const d = ts ? new Date(ts) : null; if (!d || isNaN(d)) return '';
   const t = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
   return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ', ' + t; };
-// #316 terminal view: header line [HH:MM] <@you>:/<Pubbi>: then the text below (@ = you're the channel admin)
-function ircRow(e, d) {
-  const w = document.createElement('div'), t = e.ts && new Date(e.ts), u = e.kind === 'user';
-  w.className = 'irc ' + e.kind;
-  w.innerHTML = `<div class="ih">${t && !isNaN(t) ? '<span class="its">[' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false}) + ']</span>' : ''}<span class="nk">&lt;${u ? '@' + esc(S.you?.nick || P()?.gh || 'You') : 'Pubbi'}&gt;:</span></div>`;
-  w.append(d); return w;
-}
 // #418 message ID = 4 base36 chars of FNV-1a(ts + kind): stable across reloads (log keeps ts), no stored field. ponytail: 1.7M space, collisions per project ≈ never
 const mid = (ts, kind) => { let h = 2166136261; for (const c of ts + kind) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36).slice(-4).padStart(4, '0'); };
 const midEntry = (pid, id) => (logs[pid] || []).findLast(e => e.ts && mid(e.ts, e.kind === 'user' ? 'user' : 'claude') === id); // ≠ user → 'claude' ∵ a .thead row's ts = its first tool entry's
@@ -743,7 +537,7 @@ async function repPdf(rid, pid = cur) { // rid = that task, none = 7-day (#413: 
 }
 // streaming text: #live is the bubble (deltas rewrite it); its row goes when the full entry lands
 function liveEl(pid) { const d = document.createElement('div'); d.className = 'msg claude'; d.id = 'live'; d.innerHTML = md(live[pid]);
-  return view === 'chat' ? chatRow('claude', d, new Date().toISOString()) : d; }
+  return chatRow('claude', d, new Date().toISOString()); }
 function addEntry(pid, e) {
   if (hand[pid] === true && !['err', 'ask', 'answered', 'part'].includes(e.kind)) return; // a handover turn: only the pill shows
   // writing plan/handover/changes = wrapping up → "Preparing plan…"; reading them (every fresh start) ≠ that, and real work after ends it

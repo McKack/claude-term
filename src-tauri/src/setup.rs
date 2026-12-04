@@ -602,7 +602,7 @@ pub(crate) fn dev_keys(st: St, id: String) -> Vec<(String, String)> {
     k
 }
 pub(crate) fn dev_file_keys(id: &str) -> Vec<(String, String)> {
-    store::dev_file(id).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| store::env_parse(&t)).unwrap_or_default()
+    store::dev_file(id).and_then(|p| store::env_text(&p).ok()).map(|t| store::env_parse(&t)).unwrap_or_default()
 }
 
 /// KEY=value pairs of a file the user picked (Add account › From a file…); only the parsed pairs go back.
@@ -618,7 +618,7 @@ pub(crate) fn dev_remove(st: St, id: String) {
     cfg.devs.retain(|d| d.id != id);
     for p in cfg.projects.iter_mut() { p.devs.retain(|d| d != &id); p.live.retain(|d| d != &id); }
     store::save(&cfg);
-    if let Some(p) = store::dev_file(&id) { let _ = std::fs::remove_file(p); }
+    if let Some(p) = store::dev_file(&id) { store::dev_drop(&p); }
 }
 
 /// The two numbers of an ECDSA signature (DER, as openssl writes it), 32 bytes each, as a token carries them.

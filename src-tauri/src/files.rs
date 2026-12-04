@@ -1,4 +1,4 @@
-//! Commands: files, lint, notes, terminal shells, images, browsers.
+//! Commands: files, lint, notes, `!` commands from the chat, images, browsers.
 use crate::*;
 
 /// A path inside the project (no escaping it with ..).
@@ -157,69 +157,47 @@ pub(crate) fn notes(st: St, pid: String, text: Option<String>) -> R<String> {
     Ok(String::new())
 }
 
-// ---- #285 Shell tab: the OS shell in a pty, one per project; bytes → event `shell` {pid, d} / {pid, exit} ----
-pub(crate) struct Shell { master: Box<dyn portable_pty::MasterPty + Send>, w: Box<dyn std::io::Write + Send>, child: Box<dyn portable_pty::Child + Send + Sync> }
-pub(crate) static SHELLS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, Shell>>> = std::sync::LazyLock::new(Default::default);
-
-/// Starts it if not running (false = was running already). async ∵ gh_env spawns gh.
+/// `!command` typed in the chat (as in Claude Code): run once in the project folder with the project's GitHub and gcloud
+/// logins, output back as {out, code, late}. PowerShell on Windows, $SHELL elsewhere. ponytail: no input and no live output;
+/// after 2 minutes it is ended (a server belongs in a run step, which keeps going).
 #[tauri::command(async)]
-pub(crate) fn shell_open(app: AppHandle, st: St, pid: String, cols: u16, rows: u16) -> R<bool> {
-    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
-    if SHELLS.lock().unwrap().contains_key(&pid) { return Ok(false); }
+pub(crate) fn bang(st: St, pid: String, cmd: String) -> R<Value> {
+    use std::io::Read;
     let p = st.project(&pid).ok_or("no such project")?;
-    let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
-    let pair = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
-    let sh = if cfg!(windows) { store::which("pwsh").map(|p| p.to_string_lossy().into_owned()).unwrap_or("powershell.exe".into()) }
-             else { std::env::var("SHELL").unwrap_or("/bin/sh".into()) };
-    let mut cmd = CommandBuilder::new(sh);
-    cmd.cwd(&p.path);
-    // dogfooding: app may run under Claude Code → its CLAUDE*/NO_COLOR vars would leak into `claude` typed here
-    for (k, _) in std::env::vars() { if k.starts_with("CLAUDE") || k == "NO_COLOR" { cmd.env_remove(k); } }
-    cmd.env("TERM", "xterm-256color");
-    for (k, v) in store::gh_env(&p.gh).into_iter().chain(store::gcloud_env(&p.gaccount, &p.gcp)) { cmd.env(k, v); }
-    let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
-    drop(pair.slave);
-    #[cfg(windows)] if let Some(h) = child.as_raw_handle() { adopt_raw(h as usize); } // ends with Pubbi, also after a crash
-    if let Some(id) = child.process_id() { track(id); } // exit cleanup + orphan check
-    let mut r = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let w = pair.master.take_writer().map_err(|e| e.to_string())?;
-    SHELLS.lock().unwrap().insert(pid.clone(), Shell { master: pair.master, w, child });
-    std::thread::spawn(move || {
-        use std::io::Read;
-        let (mut buf, mut rest) = ([0u8; 8192], Vec::new());
-        while let Ok(n) = r.read(&mut buf) {
-            if n == 0 { break; }
-            rest.extend_from_slice(&buf[..n]);
-            // keep a UTF-8 char split across reads for the next chunk
-            let ok = match std::str::from_utf8(&rest) { Ok(_) => rest.len(), Err(e) if e.error_len().is_none() => e.valid_up_to(), Err(_) => rest.len() };
-            let d = String::from_utf8_lossy(&rest[..ok]).into_owned();
-            rest.drain(..ok);
-            emit(&app, "shell", json!({"pid": pid, "d": d}));
-        }
-        SHELLS.lock().unwrap().remove(&pid);
-        emit(&app, "shell", json!({"pid": pid, "exit": true}));
-    });
-    Ok(true)
+    let (sh, flag) = if cfg!(windows) { (store::which("pwsh").or_else(|| store::which("powershell")).ok_or("PowerShell not found")?, "-Command") }
+                     else { (std::path::PathBuf::from(std::env::var("SHELL").unwrap_or("/bin/sh".into())), "-c") };
+    let mut c = store::command(&sh);
+    if cfg!(windows) { c.args(["-NoProfile", "-NonInteractive"]); }
+    c.args([flag, &cmd]).current_dir(&p.path).stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    for (k, _) in std::env::vars() { if k.starts_with("CLAUDE") || k == "NO_COLOR" { c.env_remove(k); } } // dogfooding under Claude Code
+    for (k, v) in store::gh_env(&p.gh).into_iter().chain(store::gcloud_env(&p.gaccount, &p.gcp)) { c.env(k, v); }
+    let mut ch = c.spawn().map_err(|e| e.to_string())?;
+    #[cfg(windows)] { use std::os::windows::io::AsRawHandle; adopt_raw(ch.as_raw_handle() as usize); }
+    track(ch.id());
+    let pipe = |r: Option<Box<dyn Read + Send>>| std::thread::spawn(move || { let mut b = Vec::new(); if let Some(mut r) = r { let _ = r.read_to_end(&mut b); } b });
+    let (o, e) = (pipe(ch.stdout.take().map(|x| Box::new(x) as _)), pipe(ch.stderr.take().map(|x| Box::new(x) as _)));
+    let t0 = std::time::Instant::now();
+    let (code, late) = loop {
+        if let Ok(Some(s)) = ch.try_wait() { break (s.code().unwrap_or(-1), false); }
+        if t0.elapsed() > std::time::Duration::from_secs(120) { kill_tree(ch.id()); let _ = ch.wait(); break (-1, true); }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    let mut out = String::from_utf8_lossy(&o.join().unwrap_or_default()).into_owned();
+    let err = String::from_utf8_lossy(&e.join().unwrap_or_default()).into_owned();
+    if !err.trim().is_empty() { if !out.is_empty() && !out.ends_with('\n') { out.push('\n'); } out.push_str(&err); }
+    let out = strip_ansi(&out);
+    let n = out.chars().count(); // the end matters most: keep the last 20 000 characters
+    let out = if n > 20_000 { format!("…\n{}", out.chars().skip(n - 20_000).collect::<String>()) } else { out };
+    Ok(json!({"out": out.trim_end(), "code": code, "late": late}))
 }
-
-#[tauri::command]
-pub(crate) fn shell_write(pid: String, d: String) -> R<()> {
-    use std::io::Write;
-    let mut m = SHELLS.lock().unwrap();
-    let s = m.get_mut(&pid).ok_or("shell not running")?;
-    s.w.write_all(d.as_bytes()).and_then(|_| s.w.flush()).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub(crate) fn shell_resize(pid: String, cols: u16, rows: u16) {
-    if let Some(s) = SHELLS.lock().unwrap().get(&pid) {
-        let _ = s.master.resize(portable_pty::PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+fn strip_ansi(s: &str) -> String {
+    let (mut o, mut it) = (String::new(), s.chars().peekable());
+    while let Some(c) = it.next() {
+        if c != '\x1b' { if c != '\r' { o.push(c); } continue; }
+        if it.peek() == Some(&'[') { it.next(); while let Some(x) = it.next() { if ('@'..='~').contains(&x) { break; } } }
     }
-}
-
-#[tauri::command]
-pub(crate) fn shell_kill(pid: String) {
-    if let Some(mut s) = SHELLS.lock().unwrap().remove(&pid) { let _ = s.child.kill(); }
+    o
 }
 
 /// Images Claude read (screenshots) → chat thumbnails. Any path ∵ screenshots live in temp/scratchpad, not the project;

@@ -104,7 +104,7 @@ let workT = null; const TURN0 = {}; // #225 pid → turn start (head avatar time
    own timer; the Working pill shows only when no running row is visible (Thinking, or a call outside the chat cards) */
 const PEND = {}; // pid → Map(tool id → start ms), cleared when the turn ends
 const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const runRows = () => !busy[cur] || view !== 'chat' || !$('handpill').hidden || !PEND[cur]?.size ? []
+const runRows = () => !busy[cur] || !$('handpill').hidden || !PEND[cur]?.size ? []
   : [...$('log').querySelectorAll('.termcard:not(.old) .tl > div')].filter(r => r._es?.some(e => PEND[cur].has(e.id)));
 const shRun = () => runRows().length > 0;
 function workTick() {
@@ -133,7 +133,7 @@ function workTick() {
 }
 // #189 live turn's Pubbi head after the last user msg (chat view, busy) → skeleton drops its own avatar
 function turnHead() {
-  const c = $('log').firstElementChild; if (!busy[cur] || view !== 'chat' || document.body.classList.contains('simple') /* Pubbi himself shows it */ || !c || c.id === 'skel') return null;
+  const c = $('log').firstElementChild; if (!busy[cur] || document.body.classList.contains('simple') /* Pubbi himself shows it */ || !c || c.id === 'skel') return null;
   const r = [...c.querySelectorAll(':scope > .crow.user, :scope > .crow.claude')], u = r.findLastIndex(x => x.classList.contains('user'));
   // #196/#232 newest head row (thead or text row with its own avatar) after the user msg ∴ only the bottom-most one sticks + rings
   return u < 0 ? null : r.slice(u + 1).findLast(x => !x.matches('.cont, .reply')) || null; // #233 .reply rows have no avatar (hang under their card)
@@ -166,10 +166,11 @@ document.addEventListener('mouseover', e => {
   tipFor(el);
 });
 // #389 title set later (readyMore, lint hover, drawChrome…) = native tip beside ours ∴ convert every title write at once; tip change on the hovered el → re-show
-new MutationObserver(ms => { for (const {target: n, attributeName: k} of ms) {
-  if (k === 'title') { if (n.hasAttribute('title')) { n.dataset.tip = n.title; n.removeAttribute('title'); } continue; }
+new MutationObserver(ms => { for (const {target: n, attributeName: k, oldValue: old} of ms) {
+  if (k === 'title') { if (n.hasAttribute('title')) { if (n.dataset.tip !== n.title) n.dataset.tip = n.title; n.removeAttribute('title'); } continue; }
+  if (old === n.dataset.tip) continue; // same text rewritten (once a second by drawGbar): re-showing flashed the tip
   if (n === tipEl || (n.dataset.tip && tipOver?.isConnected && tipOver.closest('[data-tip]') === n)) tipFor(n);
-} }).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['title', 'data-tip']});
+} }).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['title', 'data-tip'], attributeOldValue: true});
 ['mousedown', 'wheel', 'keydown'].forEach(t => document.addEventListener(t, hideTip, true));
 /* the project's AI: the shared picker (aiMenu), relay members only under Relays; a relay pick = its first account (relay_route moves on).
    A model picked in a cloud provider becomes that account's model. Claude accounts without their own model get Model and Effort at the bottom. */
@@ -222,7 +223,7 @@ async function openProject(pid) {
   if (info?.busy) busy[pid] = true; // never → false here: Rust busy is false during armed build steps while the UI must stay busy (status events own that)
   if (pid !== cur) return; // switched again while loading
   $('branch').hidden = true; used.then(u => { if (u.busy) busy[pid] = true; if (pid !== cur) return; $('branch').hidden = !u.branch; $('branch').textContent = u.branch; if (u.busy) drawChrome(); });
-  drawLog(); if (!prev) toEnd(true); drawChrome(); drawRight(); $('prompt').focus(); if (view === 'edit') applyView();
+  drawLog(); if (!prev) toEnd(true); drawChrome(); drawRight(); $('prompt').focus();
   suggest(pid); pollTeam(); drawSide(); askLegacy(pid);
   if (WEBSHOW[pid]) { delete WEBSHOW[pid]; if (!webUp()) webShow(); }
   if (WEBDUE[pid]) { webOpen(WEBDUE[pid]); delete WEBDUE[pid]; }

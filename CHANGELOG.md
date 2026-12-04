@@ -3,6 +3,12 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- The header has a Tasks icon (Tasks is open by default), a dark and light mode switch, and a "…" menu with the other panels and Settings. Opening a project no longer closes the right panel.
+- Scroll fades only dim the edge of a list to about two thirds instead of hiding it. Tooltips on the usage pie and the clock no longer flash once a second.
+- Pubbi has the app icon's body and eyes, and he is round in 3D: he turns his head far toward your pointer and nods, looks around by himself when you are away, an eye slides out of sight round the edge, he dips and squashes in a fast turn, hops into a new mood, and now and then spins all the way round. Click him and see.
+- Chat is the only view: the Edit view, its editor, terminal and shell are gone. The file viewer still edits images and text, and "New file" in Files asks Pubbi to make it.
+- Type `!` and a command in the chat (like `!git status`) to run it in the project folder: the output shows in the chat and the AI sees it with your next message.
+- Keys of developer accounts (Settings > Accounts: Apple, Google Play, servers, Cloudflare…) now live in the system keychain instead of plain files; older files move in the first time they are read.
 - Pubbi answers simple asks about the app himself, without the AI: "open settings", "go to accounts", "dark mode" (a button to press), "where is the font setting" (opens Settings right at it), "show my tasks", "open the build", "files", "notes", "open github" (opens that panel). For other short asks a small model in the app understands everyday words ("can I make the text bigger?", "hide the little guy", "how much usage do I have left") and asks "Did you mean this?" with Open it and Send to the AI. It understands Norwegian too. The usage pie in the AI chip is smaller, so it fits inside the pill. It downloads once (118 MB) and never acts or sends anything on its own. Anything else goes to the AI as before. A message that says the same as an open task is held with two buttons: add it to that task, or send it as new.
 - Settings and the dialogs have the new look too: solid cream (plum at night) with thick soft lines, headings in plain words instead of small spaced capitals, and the open tab in bold. Found keys name each project once. The file viewer, tool details and text windows match.
 - Usage is one pie beside the AI: its ring is the context, inside it the week behind the 5 hours. The new icon from the design file, and the installer refreshes the Windows icon cache so a new icon shows at once.

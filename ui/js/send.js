@@ -129,7 +129,7 @@ const readAll = pid => { (UNREAD[pid] || []).forEach(e => e.st !== 'fail' && tic
 const INBOX = {};
 function sendNow(pid, {text: t, atts: a, work}, e) {
   const images = a.filter(x => x.data), files = a.filter(x => x.path).map(x => x.path);
-  const rx = /^\s*\//.test(t) ? [] : rxNew(pid), nt = midTxt(pid, t) + noteTxt(a) + rxTxt(rx) + (P(pid).cont !== 'off' && (P(pid).ready || nextUp(pid).length) && !/^(\s*\/|Carry on with the next task)/.test(t) ? WAITNOTE : ''); // #418 reply refs quoted
+  const rx = /^\s*\//.test(t) ? [] : rxNew(pid), nt = midTxt(pid, t) + noteTxt(a) + rxTxt(rx) + (/^\s*\//.test(t) ? '' : bangTxt(pid)) + (P(pid).cont !== 'off' && (P(pid).ready || nextUp(pid).length) && !/^(\s*\/|Carry on with the next task)/.test(t) ? WAITNOTE : ''); // #418 reply refs quoted
   const sc = /^\s*\/([\w:-]+)/.exec(t); if (sc) LASTCMD[pid] = sc[1]; else delete LASTCMD[pid];
   if (e) { reBub(e, t, a); if (e.st !== 'pend') tick(e, 'pend'); }
   else e = userEntry(pid, t, a);
@@ -238,17 +238,11 @@ let sbEl = null; document.addEventListener('mousemove', e => { const t = e.targe
 // #378 drag the composer's top edge: cap = 75% of #main − room for the ribbon (its pull-up never pushes the composer) − composer chrome; under 40px → auto (empty size); term view snaps to the 20px grid
 $('cgrip').onpointerdown = e => { const t = $('prompt'), y0 = e.clientY, h0 = t.offsetHeight;
   dragOn(e, m => { const r = $('ready'), cap = $('main').clientHeight * .75 - (r.hidden ? 0 : r.scrollHeight) - ($('composer').offsetHeight - t.offsetHeight);
-    let h = Math.min(cap, h0 + y0 - m.clientY); if (view !== 'chat') h = Math.round(h / LH) * LH; PH = Math.max(h, parseFloat(getComputedStyle(t).minHeight) || 20); grow(); }); }; // #405 floor = empty composer height (text scrolls), never auto-fit mid-drag
+    let h = Math.min(cap, h0 + y0 - m.clientY); PH = Math.max(h, parseFloat(getComputedStyle(t).minHeight) || 20); grow(); }); }; // #405 floor = empty composer height (text scrolls), never auto-fit mid-drag
 $('cgrip').ondblclick = () => { PH = 0; grow(); }; // back to auto-fit
 new ResizeObserver(() => pbDraw()).observe($('prompt')); // width/scrollbar changes w/o typing (window, side panels) → mirror re-measured
 let chromeRAF = 0; // typing: one chrome redraw per frame, not per keystroke
-// #325 term view: refs = the attachments (no chips) ∴ deleting its last @[name] drops the attachment; chat keeps it (chip stays)
-// only refs present before this edit count (_pv) ∴ an attachment added in Chat view w/o a ref never vanishes on typing
-const attSync = () => { const p = $('prompt'), v = p.value, pv = p._pv || '', a = atts[cur] || [], has = (t, x) => new RegExp(`@\\[ ?${reEsc(stem(x.name))}\\]`).test(t), k = a.filter(x => has(v, x) || !has(pv, x)); p._pv = v; if (k.length < a.length) { // term view only (caller): thumbs are hidden, so a ref that vanished = removed; Undo puts it back
-    const pid = cur, gone = a.map((x, i) => [x, i]).filter(([x]) => !k.includes(x)); atts[cur] = k; drawAtts();
-    gone.forEach(([x, i]) => toast('Removed ' + x.name, 'info', ['Undo', () => { if (cur !== pid) return; const l = atts[cur] ||= []; l.splice(Math.min(i, l.length), 0, x); attRef(l.indexOf(x)); drawAtts(); }])); } };
-$('prompt').addEventListener('focus', e => e.target._pv = e.target.value);
-$('prompt').addEventListener('input', () => { if (cur && view !== 'chat') attSync(); grow(); slashSel = 0; drawSlash(); if (cur) { if (!chromeRAF) chromeRAF = requestAnimationFrame(() => { chromeRAF = 0; drawChrome(); }); keepDraft(); } });
+$('prompt').addEventListener('input', () => { grow(); slashSel = 0; drawSlash(); if (cur) { if (!chromeRAF) chromeRAF = requestAnimationFrame(() => { chromeRAF = 0; drawChrome(); }); keepDraft(); } });
 // Continue/auto-clear → "Reading handover…" pill (same spot as Working…) until Claude's first own line/tool or turn end
 const reading = {};
 const readNote = (pid, on) => { if (on) reading[pid] = true; else delete reading[pid]; if (pid === cur) drawChrome(); };

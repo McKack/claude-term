@@ -57,7 +57,7 @@ pub fn ssh_key_install(to: &str, k: &str, pw: &str) -> Result<(), String> {
 /// #166 website deploy key: ed25519 pair in a temp dir → SITE_SSH_PRIVATE_KEY + SITE_SSH_PUBLIC_KEY in `env`; rerun = same pubkey.
 /// Own private key pasted w/o pubkey → refuse (no overwrite). → pubkey (for the panel / ssh_key_install).
 pub fn deploy_key(env: &std::path::Path, comment: &str) -> Result<String, String> {
-    let have = env_parse(&std::fs::read_to_string(env).unwrap_or_default());
+    let have = env_parse(&env_text(env).unwrap_or_default());
     let get = |k: &str| have.iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v.clone());
     if let Some(k) = get("SITE_SSH_PUBLIC_KEY") { return Ok(k); }
     if get("SITE_SSH_PRIVATE_KEY").is_some() { return Err("SITE_SSH_PRIVATE_KEY is already set (your own key): clear it to make a new one".into()); }

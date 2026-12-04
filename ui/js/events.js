@@ -1,7 +1,6 @@
 // ---- events from Rust ----
 T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid || ''; try { ({
   goto: () => toProj(d.pid), // a desktop notification was clicked
-  shell: () => { const s = SH[d.pid]; if (!s) return; if (d.exit) { s.dead = true; s.term.write('\r\n\x1b[2m[shell ended: press a key for a new one]\x1b[0m\r\n'); } else { s.term.write(d.d); srvShell(d.pid, d.d); } },
   line: () => { if (d.kind === 'claude') live[d.pid] = '';
     if (d.task != null) { const l = logs[d.pid] || []; // a background agent's end notice: find its launch by agentId, drop repeats
       d.result_of ||= l.find(x => x.result_of && d.task && (x.text || '').includes('agentId: ' + d.task))?.result_of;

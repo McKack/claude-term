@@ -149,14 +149,14 @@ const bDone = pid => { const b = builds[pid]; if (!b?.t0) return; BTIME[bKey(pid
 // no status line: the clock is in the header, the meters (context, 5 hours, week) in the chat box, builds on the Build button, notifications with Pubbi
 function drawGbar() {
   const put = (el, h) => { if (el && el._h !== h) el.innerHTML = el._h = h; }, d = new Date();
-  put($('clock'), d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})); $('clock').title = d.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); // locale picks 24h / AM-PM
+  put($('clock'), d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})); const dt = d.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); if ($('clock').dataset.tip !== dt) $('clock').dataset.tip = dt; // locale picks 24h / AM-PM
   const p = cur && P(), bd = gbuilds(), bb = $('rmenu'), pc = bd.length ? bPct(bd[0].id) : null;
-  bb.classList.toggle('bld', !!bd.length); const bt = bd.length ? `Building ${bd.map(x => x.name).join(', ')}${pc == null ? '' : `, about ${pc}%`}` : ''; bb.dataset.bt = bt; const ti = bt || 'Tasks, Build, Agents, GitHub, Code, Browser'; if (bb.dataset.tip !== ti) bb.dataset.tip = ti;
+  bb.classList.toggle('bld', !!bd.length); const bt = bd.length ? `Building ${bd.map(x => x.name).join(', ')}${pc == null ? '' : `, about ${pc}%`}` : ''; bb.dataset.bt = bt; const ti = bt || 'More: Build, Agents, GitHub, Code, Browser, Settings'; if (bb.dataset.tip !== ti) bb.dataset.tip = ti;
   put($('gbell'), NUNREAD ? icon(snoozed() ? 'bell-off' : 'bell') + `<i class="gnum">${Math.min(NUNREAD, 99)}</i>` : ''); $('gbell').hidden = !NUNREAD || !p || botOn(); // only where Pubbi isn't
   if (!p) return;
   const u = S.usage[p.account] || {}, l = localUse(u), m = (k, v, t) => v == null ? '' : `<i class="um1 ${k}"><i style="width:${Math.max(4, Math.min(100, v))}%"></i></i>`;
   const tips = [ctx[cur] != null && `Chat memory ${ctx[cur]}%`, l ? `Used ${l}` : '', u.five_hour != null && `5 hours ${u.five_hour}%`, u.seven_day != null && `Week ${u.seven_day}%`].filter(Boolean).join(' | ');
-  if (!$('use')) return; put($('use'), ctx[cur] == null && (l || u.five_hour == null && u.seven_day == null) ? '' : upie(ctx[cur], l ? 0 : u.five_hour, l ? 0 : u.seven_day)); $('use').hidden = !$('use').innerHTML; if ($('use').title !== tips) $('use').title = tips;
+  if (!$('use')) return; put($('use'), ctx[cur] == null && (l || u.five_hour == null && u.seven_day == null) ? '' : upie(ctx[cur], l ? 0 : u.five_hour, l ? 0 : u.seven_day)); $('use').hidden = !$('use').innerHTML; if ($('use').dataset.tip !== tips) $('use').dataset.tip = tips;
   drawTimes();
 }
 setInterval(drawGbar, 1000);

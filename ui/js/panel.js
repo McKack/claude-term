@@ -71,8 +71,8 @@ const TABSET = {gh: () => openSettings('gh'), github: () => openSettings('gh'), 
 const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])]; // #404 tab btn + empty tab body
 $('rmenu').oncontextmenu = e => { e.preventDefault(); if (cur && !RC()) menuAt($('rmenu'), tabItems(tab)); };
 // the panels, behind one button in the header; the open one is ticked
-const panelItems = () => [...(document.body.classList.contains('simple') ? [{label: 'Files', icon: 'doc', run: () => barL('files')}, {label: 'Notes', icon: 'notepad', run: () => barL('notes')}, '-'] : []), ...[...$('rtabs').children].map(b => b.tagName !== 'BUTTON' ? '-' : {label: b.textContent.trim(), icon: b.querySelector('use').getAttribute('href').slice(3), check: b.classList.contains('on'),
-  hint: b.dataset.t === 'build' && gbuilds().length ? $('rmenu').dataset.bt : '', run: () => barR(b.dataset.t)})];
+const panelItems = () => !cur ? [{label: 'Settings', icon: 'gear', run: () => openSettings()}] : [...(document.body.classList.contains('simple') ? [{label: 'Files', icon: 'doc', run: () => barL('files')}, {label: 'Notes', icon: 'notepad', run: () => barL('notes')}, '-'] : []), ...[...$('rtabs').children].map(b => b.tagName !== 'BUTTON' ? '-' : {label: b.textContent.trim(), icon: b.querySelector('use').getAttribute('href').slice(3), check: b.classList.contains('on'),
+  hint: b.dataset.t === 'build' && gbuilds().length ? $('rmenu').dataset.bt : '', run: () => barR(b.dataset.t)}), '-', {label: 'Settings', icon: 'gear', run: () => openSettings()}];
 // #586 no build steps yet: the AI reads the project's files (buildAi, settings.js), or the user types them in; no guessing
 const MAC = {}; // pid → ships for macOS (ships_mac), once per app run
 function guessHtml() { const s = BAI[cur];
@@ -480,7 +480,7 @@ function thenMenu(el, w) { // w: 'm' = Settings project (mp), else the open proj
 const thenRow = p => `${stHead('Then', '', 'Runs in plain code when Pubbi finishes a task' + (S.own?.includes(p.id) ? '. Pubbi itself: a good build restarts into it' : ''))}${thenBtn(p).replace('"selbtn"', '"selbtn qw"')}`; // #192 under the NEXT list, styled as its label
 async function drawRight(force) {
   if ($('right').hidden || !cur) return;
-  document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); $('rmenu').classList.toggle('on', !RC()); // #421 collapsed → no active icon
+  document.querySelectorAll('#rtabs button').forEach(b => b.classList.toggle('on', !RC() && b.dataset.t === tab)); $('rmenu').classList.toggle('on', !RC() && tab !== 'gh'); $('tasksBtn').classList.toggle('on', !RC() && tab === 'gh'); // Tasks has its own header icon; #421 collapsed → no active icon
   if (document.body.classList.contains('simple') && $('right').classList.contains('dock') !== (tab === 'web')) layout();
   if (RC()) return tabDots();
   tabDots();

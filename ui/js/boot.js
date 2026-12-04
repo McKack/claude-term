@@ -39,6 +39,7 @@ const SNAP = 140, MAINW = 480; // ponytail: fixed guess of the header's need; me
 const rMin = () => 292, lMin = () => 232;
 let UI = {lw: 252, rw: 380, lc: false, rc: true, st: 'files'};
 try { Object.assign(UI, JSON.parse(localStorage.ui || '{}')); } catch {}
+if (UI.tk !== 2) { UI.tk = 2; if (UI.full) UI.full.rc = false; UI.rc = false; UI.tab = 'gh'; } // Tasks panel open by default (header list icon)
 UI.ew ??= true; // #386 Edit view word wrap on by default
 if (UI.tab) tab = {tasks: 'gh', env: 'gh', svc: 'gh'}[UI.tab] || UI.tab; // old Plan, .env and Services tabs → GitHub
 applyLook();
@@ -69,9 +70,9 @@ function simLay() {
   document.body.classList.toggle('home', !cur);
   const wb = $('wbar'), hd = $('head'), bar = !wb.hidden; // Windows: the header and the window bar are one
   if (bar !== (hd.parentNode === wb)) { bar ? wb.insertBefore(hd, wb.querySelector(':scope > button')) : $('main').prepend(hd); for (const x of [hd, hd.querySelector(':scope > .grow')]) x.toggleAttribute('data-tauri-drag-region', bar); }
-  const on = view === 'chat' && !!cur; if (on === document.body.classList.contains('simple') && on === !!UI.full) return;
+  const on = !!cur; if (on === document.body.classList.contains('simple') && on === !!UI.full) return;
   document.body.classList.toggle('simple', on);
-  if (on && !UI.full) { UI.full = {lc: UI.lc, rc: UI.rc}; UI.lc = UI.rc = true; }
+  if (on && !UI.full) { UI.full = {lc: UI.lc, rc: UI.rc}; UI.lc = true; } // the right panel (Tasks by default) stays as the user left it
   if (!on && UI.full) { Object.assign(UI, UI.full); delete UI.full; }
   layout(); drawSide(); drawRight(); bubsDraw();
 }
@@ -379,6 +380,7 @@ async function queueToTeam(btn) {
 }
 function drawRails() {
   drawAtp();
+  $('tasksBtn').classList.toggle('on', !RC() && tab === 'gh');
   document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', !LC() && b.dataset.s === sideTab())); // #421 every layout() (grip drag/dblclick too)
 }
 function expandRight(t) { if (t === 'web' && webSimple()) return webShow(); tab = t; UI.rc = false; layout('r'); drawRight(); }

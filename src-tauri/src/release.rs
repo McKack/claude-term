@@ -790,7 +790,7 @@ mod da_tests {
 /// #166 plain SSH/VPS: deploy pubkey → SITE_SSH_USER@SITE_SSH_HOST's authorized_keys w/ one password login (never stored).
 #[tauri::command(async)]
 pub(crate) fn site_key_install(st: St, pid: String, pw: String, dev: Option<String>) -> R<()> {
-    let env = store::env_parse(&std::fs::read_to_string(keys_file(&st, &pid, &dev)?).unwrap_or_default());
+    let env = store::env_parse(&store::env_text(&keys_file(&st, &pid, &dev)?).unwrap_or_default());
     let get = |k: &str| env.iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v.clone()).ok_or(format!("fill {k} first"));
     let (host, user, k) = (get("SITE_SSH_HOST")?, get("SITE_SSH_USER")?, get("SITE_SSH_PUBLIC_KEY")?);
     store::ssh_key_install(&format!("{user}@{host}"), &k, &pw).map_err(|e| e.replace("{who}", "SSH"))

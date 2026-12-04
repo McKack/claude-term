@@ -27,9 +27,9 @@ const unpad = t => t.replace(/\[\u2007\u2007([^\]\n]*?)\u2002\]/g, '@[$1]'), reE
 // #227 chat bubble: @[ref] (old logs: [ref]) naming one of the message's files → same pill
 const refPills = (t, names) => esc(unpad(t)).replace(/(?:#(?=\[\w{4}\])|@)?\[([^\]\n]+)\]/g, (m, n) => { if (m[0] === '#') n = '^' + n; /* #427 #[id] */ if (/^\^\w{4}$/.test(n)) return `<span class="rpill mref" onclick="midJump('${n.slice(1)}')" data-tip="Jump to that message">${icon('reply')}${n.slice(1)}</span>`; const f = names.find(x => stem(x) === n.replace(/&amp;/g, '&').trim() || x === n); return f ? `<span class="rpill">${icon(fIcon(f))}${n}</span>` : m; });
 function attRef(i) { // inserts [name w/o extension] at the caret; a space before/after only where the neighbour isn't one already
-  const el = $('prompt'), v = el.value, s = el.selectionStart ?? v.length, e = el.selectionEnd ?? s, r = view !== 'chat' ? `@[ ${stem(atts[cur][i].name)}]` : `@[${stem(atts[cur][i].name)}]`; // #325 term: "@[ " ∴ mirror shows "[icon name]" w/ a space (mono slots)
+  const el = $('prompt'), v = el.value, s = el.selectionStart ?? v.length, e = el.selectionEnd ?? s, r = `@[${stem(atts[cur][i].name)}]`;
   const ins = (s && !/\s/.test(v[s - 1]) ? ' ' : '') + r + (e < v.length && /\s/.test(v[e]) ? '' : ' ');
-  el.setRangeText(ins, s, e, 'end'); el._pv = el.value; el.focus(); grow(); keepDraft();
+  el.setRangeText(ins, s, e, 'end'); el.focus(); grow(); keepDraft();
 }
 // #270 remove → its @[name] tags go too (+ one trailing space), unless another attachment shares the name
 function rmAtt(i) { const n = stem(atts[cur].splice(i, 1)[0].name), p = $('prompt');
