@@ -3,6 +3,7 @@
 User-facing changes, newest first.
 
 ## Unreleased
+- Say "connect Stripe" (or Supabase, Vercel, Cloudflare, Resend) in the chat and Pubbi shows the connect card at once, without asking the AI.
 - The header has a Tasks icon (Tasks is open by default), a dark and light mode switch, and a "…" menu with the other panels and Settings. Opening a project no longer closes the right panel.
 - Scroll fades only dim the edge of a list to about two thirds instead of hiding it. Tooltips on the usage pie and the clock no longer flash once a second.
 - Pubbi has the app icon's body and eyes, and he is round in 3D: he turns his head far toward your pointer and nods, looks around by himself when you are away, an eye slides out of sight round the edge, he dips and squashes in a fast turn, hops into a new mood, and now and then spins all the way round. Click him and see.

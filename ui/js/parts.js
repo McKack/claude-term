@@ -115,6 +115,7 @@ const RULES = [
   [/^(?:open |show |go to )(?:the )?(accounts?|projects?|extensions|connections|skills|appearance|look|notifications)(?: settings| page| tab)?$/, m => (openSettings(PAGEW[m[1]]), 'Here you go.')],
   [/^(?:open |show |go to )?(?:the )?(build|release|agents)(?: (?:and|&) release)? settings$/, m => (openSettings(PAGEW[m[1]]), 'Here you go.')],
   [/^(?:(?:make it|switch to|turn on|use|go) )?(dark|light)(?: mode| theme)?$/, m => (addEntry(cur, {kind: 'part', part: 'confirm', action: 'theme', theme: m[1], text: `Want it ${m[1]}?`}), '')],
+  [/^(?:connect|add|set up|link|sign (?:in|up) (?:to|for)|make an? (?:new )?)\s*(?:my |an? )?(stripe|supabase|vercel|cloudflare|resend)(?: account)?$/, m => cur ? (chatConnect(m[1]), '') : null],
   [/^(?:change|switch) (?:the )?(?:theme|look|colou?rs?)$/, () => (chatPart('look'), '')],
   [/^(?:change |set up |turn off |turn on )?(?:the )?notifications?$/, () => (chatPart('notify'), '')],
   [/^(?:where(?:'s| is| are| can i find| do i find)|find|how do i (?:change|set|turn (?:on|off)))\s+(.+)$/, m => { const h = sMatch(m[1]); if (!h) return null;
