@@ -6,6 +6,7 @@ What changed for people using Pubbi, newest first. One short line per change.
 
 - When the AI clicks or types in a page, Pubbi rides a cursor there first, presses, and types letter by letter, so you can follow each step.
 - The page preview is 16:10 (a phone 10:16), as wide as the free part of the chat, with round corners and the app's scrollbar. It can float over the app to try any size.
+- Fixed: Pubbi and his note didn't show while he fills in Stripe's test card. Stripe now keeps its form in its own frame, so the page around it draws him.
 - Run, Build and Deploy buttons spin until the step is under way, then say how it went.
 - Build & Release has Stores: send the build, texts and screenshots to Google Play (internal testing), App Store Connect (TestFlight) and Steam (a build you set live). The texts live in the project's store folder, and Pubbi can write them.
 - Tasks are one list in the order Pubbi takes them: the queue first, then the plan and the handover, with the New task field at the top and its actions in the "…" menu.

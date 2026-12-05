@@ -112,18 +112,21 @@ pub(crate) fn tool() -> Value {
 // declined" and you can watch it happen. A click or key of yours stops it. Pay stays your press. Live mode is never touched.
 const STRIPE_TEST: &str = r#"(() => { const h = location.hostname, href = location.href;
   const hosted = h === 'checkout.stripe.com' && /cs_test_/.test(href), card = h === 'js.stripe.com' && /pk_test_/.test(href);
-  if (!hosted && !card) return;
-  const F = [['email', /^email$/, 'test@example.com'], ['cc-number', /^card-?number$/i, '4242424242424242'], ['cc-exp', /^(cardExpiry|exp-date)$/, '1234'],
+  if (!hosted && !card && window.top !== window) return;
+  const F =[['email', /^email$/, 'test@example.com'], ['cc-number', /^card-?number$/i, '4242424242424242'], ['cc-exp', /^(cardExpiry|exp-date)$/, '1234'],
     ['cc-csc', /^(cardCvc|cvc)$/, '123'], ['cc-name', /^(billingName|name)$/, 'Test Customer'], ['postal-code', /^(billingPostalCode|postal|postalCode)$/, '12345']];
   const find = ([ac, rx]) => [...document.querySelectorAll('input')].find(i => (i.autocomplete === ac || rx.test(i.id) || rx.test(i.name)) && i.getClientRects().length && !i.disabled);
   const setV = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, wait = ms => new Promise(r => setTimeout(r, ms));
   let stop = false, began = false, note = null;
   const yours = e => { if (e.isTrusted && began) stop = true; }; addEventListener('keydown', yours, true); addEventListener('pointerdown', yours, true);
-  const say = t => { if (!hosted || !document.body) return; if (!note) { note = document.createElement('div');
+  // card fields sit in Stripe's small frames on the project's own page: they tell the page where to draw Pubbi and what to say
+  const up = m => parent.postMessage(Object.assign({__pubbi: 1}, m), '*');
+  if (card) addEventListener('message', e => { if (e.source === parent && e.data && e.data.__pubbistop === 1) stop = true; });
+  const say = t => { if (card) return up({say: t}); if (window.top !== window || !document.body) return; if (!note) { note = document.createElement('div');
       note.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;max-width:560px;padding:14px 20px;border-radius:18px;background:#1c1920;color:#faf2e5;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);cursor:pointer';
       note.onclick = () => note.remove(); document.body.append(note); } note.textContent = t; };
-  // Pubbi at his keyboard beside the field he types in (the top page only; a card field's own small frame has no room)
-  const pub = () => { if (!hosted || !document.body || typeof MARK === 'undefined') return null; const sv = 'http://www.w3.org/2000/svg';
+  // Pubbi at his keyboard beside the field he types in, drawn by the top page (a card field's own small frame has no room)
+  const pub = () => { if (window.top !== window || !document.body|| typeof MARK === 'undefined') return null; const sv = 'http://www.w3.org/2000/svg';
     const E = (n, at, ...k) => { const e = document.createElementNS(sv, n); for (const a in at) e.setAttribute(a, at[a]); e.append(...k); return e; };
     const bg = x => { for (let n = x; n; n = n.parentElement) { const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g); if (m && (m[3] === undefined || +m[3] > .5)) return .2126 * m[0] + .7152 * m[1] + .0722 * m[2] < 128; } return false; };
     const dk = bg(document.body), PB = dk ? '#faf2e5' : '#1c1920', PE = dk ? '#1c1920' : '#faf2e5', box = document.createElement('div'), root = box.attachShadow({mode: 'closed'});
@@ -134,14 +137,14 @@ const STRIPE_TEST: &str = r#"(() => { const h = location.hostname, href = locati
     const h1 = E('circle', {r: 12, fill: PB, stroke: PE, 'stroke-width': 2}), h2 = E('circle', {r: 12, fill: PB, stroke: PE, 'stroke-width': 2});
     const svg = E('svg', {viewBox: '-90 -140 180 190', width: 126, height: 133}, E('ellipse', {cx: 0, cy: 44, rx: 72, ry: 6, fill: '#000', opacity: '.18'}), body, kb, h1, h2);
     svg.style.cssText = 'position:fixed;left:0;top:0;overflow:visible;transition:opacity .3s;filter:drop-shadow(0 3px 8px rgba(0,0,0,.3))'; root.append(svg); document.documentElement.append(box);
-    const P = {i: null, on: false, at: {x: innerWidth - 150, y: innerHeight + 20}, live: true};
-    const step = () => { if (!P.live) return; const t = performance.now() / 1000, r = P.i?.getBoundingClientRect();
+    const P = {r: null, on: false, at: {x: innerWidth - 150, y: innerHeight + 20}, live: true};
+    const step = () => { if (!P.live) return; const t = performance.now() / 1000, r = P.r?.();
       if (r) { const left = r.left - 140 >= 4, gx = left ? r.left - 140 : Math.min(innerWidth - 130, r.right + 12), gy = Math.max(4, Math.min(innerHeight - 140, r.top + r.height / 2 - 96));
         P.at.x += (gx - P.at.x) * .14; P.at.y += (gy - P.at.y) * .14; }
       const b = Math.sin(t * 2.4) * 2, tap = k => P.on ? -Math.max(0, Math.sin(t * 16 + k * Math.PI)) * 7 : 0;
       svg.style.transform = `translate(${P.at.x}px,${P.at.y}px)`; body.setAttribute('transform', `translate(0 ${-62 + b}) scale(.3) translate(-250 -258)`);
       h1.setAttribute('transform', `translate(-28 ${4 + tap(0)})`); h2.setAttribute('transform', `translate(28 ${4 + tap(1)})`); requestAnimationFrame(step); };
-    step(); return {to: i => P.i = i, typing: on => P.on = on, end: () => { svg.style.opacity = '0'; setTimeout(() => { P.live = false; box.remove(); }, 400); }}; };
+    step(); return {to: i => P.r = typeof i === 'function' ? i : () => i.getBoundingClientRect(), typing: on => P.on = on, end: () => { svg.style.opacity = '0'; setTimeout(() => { P.live = false; box.remove(); }, 400); }}; };
   let me = null;
   const type = async (i, text) => { i.scrollIntoView({block: 'center', behavior: 'smooth'}); me?.to(i); await wait(450); i.focus(); me?.typing(true); i.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
     const ring = i.style.outline; i.style.outline = '3px solid #f66994'; i.style.outlineOffset = '2px';
@@ -150,13 +153,26 @@ const STRIPE_TEST: &str = r#"(() => { const h = location.hostname, href = locati
       i.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: ch}));
       i.dispatchEvent(new KeyboardEvent('keyup', k)); await wait(60 + Math.random() * 90); }
     me?.typing(false); i.dispatchEvent(new Event('change', {bubbles: true})); i.style.outline = ring; i.blur(); await wait(300); };
-  const run = async () => { began = true; me = pub(); say("Pubbi is filling in Stripe's test card. Click anywhere to take over.");
+  const run = async () => { began = true; me = card ? {to: i => { const r = i.getBoundingClientRect(); up({to: [r.left, r.top, r.width, r.height]}); }, typing: on => up({typing: !!on}), end: () => up({end: 1})} : pub(); say("Pubbi is filling in Stripe's test card. Click anywhere to take over.");
     for (const f of F) { if (stop) break; const i = find(f); if (!i || i.value) continue; await type(i, f[2]); }
     say(stop ? 'You took over. The test card is 4242 4242 4242 4242, any future date and any CVC.' : "Done: Stripe's test card, so no money moves. Press Pay when you're ready.");
     me?.end(); setTimeout(() => note?.remove(), 12000); };
+  // the top page (the project's own, or Stripe's checkout, whose form sits in a js.stripe.com frame too): draws Pubbi beside
+  // the frame that is typing, and a click or key of yours there stops it too
+  if (window.top === window) { let mine = null; const busy = new Set();
+    const halt = e => { if (e.isTrusted && mine) for (const f of busy) f.contentWindow?.postMessage({__pubbistop: 1}, 'https://js.stripe.com'); };
+    addEventListener('keydown', halt, true); addEventListener('pointerdown', halt, true);
+    addEventListener('message', e => { const m = e.data; if (e.origin !== 'https://js.stripe.com' || !m || m.__pubbi !== 1) return;
+      const f = [...document.querySelectorAll('iframe')].find(x => x.contentWindow === e.source); if (!f) return;
+      if (typeof m.say === 'string') say(m.say.slice(0, 200));
+      if (Array.isArray(m.to)) { busy.add(f); mine = mine || pub(); const [x, y, w, hh] = m.to.map(Number);
+        mine?.to(() => { const r = f.getBoundingClientRect(); return {left: r.left + x, top: r.top + y, right: r.left + x + w, height: hh}; }); }
+      if (typeof m.typing === 'boolean') mine?.typing(m.typing);
+      if (m.end) { busy.delete(f); mine?.end(); mine = null; setTimeout(() => note?.remove(), 12000); } }); }
+  if (!hosted && !card) return;
   const ready = () => hosted ? find(F[1]) : F.some(find);
   const go = () => { const ob = new MutationObserver(() => { if (!began && ready()) { ob.disconnect(); setTimeout(run, card ? 400 + Math.random() * 300 : 900); } });
-    ob.observe(document.body, {childList: true, subtree: true}); if (ready()) { ob.disconnect(); setTimeout(run, 900); } };
+    ob.observe(document.body, {childList: true, subtree: true}); setTimeout(() => ob.disconnect(), 60000); if (ready()) { ob.disconnect(); setTimeout(run, 900); } };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', go) : go(); })();"#;
 
 // The view's frame inside the page (a native view can't be clipped by the app): round corners in the app's background colour
