@@ -561,7 +561,7 @@ const DEVK = {
   apple: {name: 'Apple Developer', ic: 'apple', svc: ['appstore'], url: 'https://developer.apple.com/account',
     keys: ['APPLE_TEAM_ID', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY']},
   play: {name: 'Google Play', ic: 'android', svc: ['play'], url: 'https://play.google.com/console', keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
-  steam: {name: 'Steam', ic: 'monitor', svc: ['steam'], url: 'https://partner.steamgames.com/', keys: ['STEAM_WEB_API_KEY']},
+  steam: {name: 'Steam', ic: 'monitor', svc: ['steam'], url: 'https://partner.steamgames.com/', keys: ['STEAM_WEB_API_KEY', 'STEAM_BUILD_USER', 'STEAM_BUILD_PASSWORD']},
   // shared services: one account's keys serve many projects (per-app keys like a webhook secret stay in the project)
   vercel: {name: 'Vercel', ic: 'cloud', svc: ['vercel'], url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], hint: 'Hosting'},
   supabase: {name: 'Supabase', ic: 'layers', svc: ['supabase'], url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], hint: 'Database'},
@@ -591,7 +591,8 @@ const DEVGUIDE = {
   play: [{t: 'Make the service account', how: 'Pick a Google account and its Cloud project: Pubbi makes the account with gcloud and saves its JSON key here.',
       x: () => { setTimeout(devGcp); return `<span class="row"><select id="dkGacc" class="grow" onchange="devGcpList()"></select><button class="ib" title="Add a Google account" onclick="devGLogin(this)">${icon('plus')}</button><select id="dkGcp" class="grow"></select><button class="btn sm primary" onclick="devPlay()">Make service account</button></span>`; }, keys: ['PLAY_SERVICE_ACCOUNT_JSON']},
     {t: 'Invite it in Play Console', how: 'Users and permissions › <b>Invite new users</b>: paste the email from step 1 (it is copied) and give it the release rights.', url: 'https://play.google.com/console/users-and-permissions'}],
-  steam: [{t: 'Make a Web API key', how: 'In Users &amp; Permissions › <b>Manage Groups</b>, open your group and click <b>Create WebAPI Key</b>, then copy it.', url: 'https://partner.steamgames.com/pub/groups/', keys: ['STEAM_WEB_API_KEY']}],
+  steam: [{t: 'Make a Web API key', how: 'In Users &amp; Permissions › <b>Manage Groups</b>, open your group and click <b>Create WebAPI Key</b>, then copy it.', url: 'https://partner.steamgames.com/pub/groups/', keys: ['STEAM_WEB_API_KEY']},
+    {t: 'Add a build account', how: 'Builds go up through a Steam account of their own: make one, add it in Users &amp; Permissions with <b>Edit App Metadata</b> and <b>Publish App Changes To Steam</b>, then type its login here. Steam asks for a Steam Guard code once.', url: 'https://partner.steamgames.com/pub/groups/', keys: ['STEAM_BUILD_USER', 'STEAM_BUILD_PASSWORD']}],
   vercel: [{t: 'Make a token', how: 'Click <b>Create Token</b>, name it Pubbi, pick your team as scope and <b>No expiration</b>, then copy the token (shown once).', url: 'https://vercel.com/account/tokens', keys: ['VERCEL_TOKEN'], check: 1}],
   supabase: [{t: 'Sign in to Supabase', how: 'Sign in, or make a free account. Your projects are linked later, per project, with this token.', url: 'https://supabase.com/dashboard/sign-in'},
     {t: 'Make an access token', how: 'Click <b>Generate new token</b>, name it Pubbi, then copy the token that starts with <span class="mono">sbp_</span> (shown once).', url: 'https://supabase.com/dashboard/account/tokens', keys: ['SUPABASE_ACCESS_TOKEN'], check: 1}],

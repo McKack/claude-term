@@ -45,7 +45,8 @@ fn ensure(app: &AppHandle, pid: &str, url: &tauri::Url, at: Option<[f64; 4]>) ->
     let mut sid = [0u8; 16];
     for (i, b) in pid.bytes().enumerate() { sid[i % 16] ^= b.rotate_left((i / 16) as u32); }
     let b = tauri::webview::WebviewBuilder::new(&l, tauri::WebviewUrl::External(url.clone()))
-        .data_directory(profile(pid)).data_store_identifier(sid).focused(false).initialization_script(LOGS).initialization_script_for_all_frames(format!("const MARK = {}; {STRIPE_TEST}", mark()))
+        .data_directory(profile(pid)).data_store_identifier(sid).focused(false).initialization_script(LOGS).initialization_script(FRAME).initialization_script_for_all_frames(format!("const MARK = {}; {STRIPE_TEST}", mark()))
+        .on_page_load(|v, p| if matches!(p.event(), tauri::webview::PageLoadEvent::Finished) { frame(&v) })
         .on_navigation(move |u| { let ok = web_ok(u); if ok { emit(&a, "weburl", json!({"pid": id, "url": u.as_str()})); } ok })
         // one page per project: a link for a new tab opens here; a sized popup (sign-in) stays a window, it talks back to its opener
         .on_new_window(move |u, f| {
@@ -60,7 +61,7 @@ fn ensure(app: &AppHandle, pid: &str, url: &tauri::Url, at: Option<[f64; 4]>) ->
 /// The Browser tab's placeholder of project `pid`: rect None → hide. nav → load url (else only move/resize).
 /// No IPC for these views: capabilities need `remote.urls` for external pages. Navigations → event `weburl` (address bar).
 #[tauri::command(async)]
-pub(crate) fn web_view(app: AppHandle, pid: String, url: String, rect: Option<[f64; 4]>, zoom: f64, nav: bool) -> R<()> {
+pub(crate) fn web_view(app: AppHandle, pid: String, url: String, rect: Option<[f64; 4]>, zoom: f64, nav: bool, bg: Option<String>) -> R<()> {
     let e = |e: tauri::Error| e.to_string();
     let _one = lock(&ONE);
     let l = label(&pid);
@@ -77,6 +78,9 @@ pub(crate) fn web_view(app: AppHandle, pid: String, url: String, rect: Option<[f
         if nav { v.navigate(u).map_err(e)?; }
     }
     v.set_zoom(zoom).map_err(e)?;
+    if let Some(c) = bg.filter(|c| c.len() < 40 && c.chars().all(|c| c.is_ascii_alphanumeric() || "#(),. ".contains(c))) {
+        let new_bg = *lock(&BG) != c; if new_bg { *lock(&BG) = c; } if new_bg || new { frame(&v); }
+    }
     *lock(&SHOWN) = Some(l.clone());
     if let Some(s) = lock(&PARKED).as_mut() { s.remove(&l); }
     v.show().map_err(e)
@@ -155,6 +159,23 @@ const STRIPE_TEST: &str = r#"(() => { const h = location.hostname, href = locati
     ob.observe(document.body, {childList: true, subtree: true}); if (ready()) { ob.disconnect(); setTimeout(run, 900); } };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', go) : go(); })();"#;
 
+// The view's frame inside the page (a native view can't be clipped by the app): round corners in the app's background colour
+// (`__clframe(colour)`, set again after every load) and a scrollbar like the app's. A page's own scrollbar styles still win.
+const FRAME: &str = r#"if (window.top === window && !window.__clframe) { let box = null, c0 = '';
+  const put = c => { c0 = c || c0; if (!c0 || !document.documentElement) return;
+    if (!box) { box = document.createElement('div'); const r = box.attachShadow({mode: 'closed'});
+      r.innerHTML = '<style>i{position:fixed;width:14px;height:14px}</style>' + ['top:0;left:0', 'top:0;right:0', 'bottom:0;left:0', 'bottom:0;right:0'].map(x => '<i style="' + x + '"></i>').join(''); box.r = r; }
+    box.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646';
+    box.r.querySelectorAll('i').forEach((i, k) => { i.style.background = 'radial-gradient(circle at ' + ['100% 100%', '0 100%', '100% 0', '0 0'][k] + ', transparent 13.5px, ' + c0 + ' 14px)'; });
+    if (!box.isConnected) document.documentElement.append(box); };
+  Object.defineProperty(window, '__clframe', {value: put});
+  const css = document.createElement('style');
+  css.textContent = '::-webkit-scrollbar{width:14px;height:14px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-thumb{background:#8a829099;border-radius:99px;border:4px solid transparent;background-clip:content-box;min-height:40px}::-webkit-scrollbar-thumb:hover{background:#f66994;border:3px solid transparent;background-clip:content-box}';
+  const go = () => { (document.head || document.documentElement).prepend(css); put(); };
+  if (document.documentElement) go(); else document.addEventListener('readystatechange', go, {once: true}); }"#;
+static BG: Mutex<String> = Mutex::new(String::new()); // the app's colour around the view, for the frame's corners
+fn frame(v: &Webview) { let c = lock(&BG).clone(); if !c.is_empty() { let _ = v.eval(format!("window.__clframe && window.__clframe({})", json!(c))); } }
+
 const LOGS: &str = r#"if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !window.__clog) { const L = window.__clog = [];
   const add = (k, x) => { L.push(k + ': ' + x.slice(0, 400)); if (L.length > 60) L.shift(); };
   for (const k of ['error', 'warn']) { const o = console[k]; console[k] = (...a) => { add(k, a.map(v => { try { return v instanceof Error ? v.stack : typeof v === 'object' ? JSON.stringify(v) : String(v); } catch { return '?'; } }).join(' ')); o.apply(console, a); }; }
@@ -176,15 +197,39 @@ const yours = e => { if (a.local) return ''; const n = name(e), f = e.form || e.
 // Pubbi himself in the page: glides to the element, points at it and says what to do, beside a frame around it. Drawn over the page in a closed
 // shadow root, never in the way: clicks go through and he fades under the mouse. Follows the element, goes when it is pressed or gone.
 const PUB = {sv: 'http://www.w3.org/2000/svg', el(n, at, ...kids) { const e = document.createElementNS(this.sv, n); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; }};
+// dark or light page where he stands: the first solid background under the element, else the page's colour scheme. He takes the opposite, like in the app.
+const dkAt = e => { const r = e.getBoundingClientRect(); let n = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.x + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.bottom + 20))) || e;
+  for (; n; n = n.parentElement) { const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g); if (m && (m[3] === undefined || +m[3] > .5)) return .2126 * m[0] + .7152 * m[1] + .0722 * m[2] < 128; }
+  return /dark/.test(getComputedStyle(document.documentElement).colorScheme) && matchMedia('(prefers-color-scheme: dark)').matches; };
+// Pubbi's cursor: an arrow in his colours with him riding on it. Before the AI clicks or types, it glides there and presses, so every step can be
+// followed. Returns how long that takes; it waits where it pressed and fades after a while. Never in the way: no pointer events.
+const pcur = e => { e.scrollIntoView({block: 'center', inline: 'nearest'}); let C = window.__clcur;
+  if (!C || !C.box.isConnected) { const box = document.createElement('div'), root = box.attachShadow({mode: 'closed'});
+    box.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647';
+    const arrow = PUB.el('path', {d: 'M0 0V25L6.5 19L11 29L15.5 27L11 17.5H19.5Z', 'stroke-width': 2, 'stroke-linejoin': 'round'}), ring = PUB.el('circle', {r: 0, fill: 'none', stroke: '#f66994', 'stroke-width': 3}),
+      me = PUB.el('g', {transform: 'translate(24 30) scale(.08) translate(-250 -258)'}, PUB.el('path', {d: MARK[0]}), PUB.el('path', {d: MARK[1]}), PUB.el('path', {d: MARK[2]})),
+      svg = PUB.el('svg', {width: 64, height: 64, viewBox: '-3 -3 64 64'}, ring, arrow, me);
+    svg.style.cssText = 'position:fixed;left:0;top:0;overflow:visible;transform-origin:3px 3px;transition:opacity .3s;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))';
+    root.append(svg); document.documentElement.append(box);
+    C = {box, svg, arrow, ring, me, x: innerWidth * .72, y: innerHeight - 40}; Object.defineProperty(window, '__clcur', {value: C, configurable: true, enumerable: false}); }
+  const dk = dkAt(e), PB = dk ? '#faf2e5' : '#1c1920', PE = dk ? '#1c1920' : '#faf2e5', [b, e1, e2] = C.me.children;
+  C.arrow.setAttribute('fill', PB); C.arrow.setAttribute('stroke', PE); b.setAttribute('fill', PB); e1.setAttribute('fill', PE); e2.setAttribute('fill', PE);
+  clearTimeout(C.fade); C.svg.style.opacity = '1';
+  const r = e.getBoundingClientRect(), tx = e.matches('input,textarea,[contenteditable=true]') ? r.x + Math.min(28, r.width / 2) : r.x + r.width / 2, ty = r.y + r.height / 2;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, x0 = C.x, y0 = C.y, d = Math.hypot(tx - x0, ty - y0), ms = still ? 0 : Math.round(Math.min(700, Math.max(260, d * 1.1))), t0 = performance.now();
+  const at = (x, y, k = 1) => `translate(${x - 3}px,${y - 3}px) scale(${k})`;
+  const press = () => { C.svg.style.transform = at(tx, ty); C.svg.animate?.([{transform: at(tx, ty)}, {transform: at(tx, ty, .8)}, {transform: at(tx, ty)}], {duration: 220}); C.ring.animate?.([{r: '2px', opacity: 1}, {r: '24px', opacity: 0}], {duration: 450}); };
+  const step = now => { const k = ms ? Math.min(1, (now - t0) / ms) : 1, q = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2, arc = Math.sin(k * Math.PI) * Math.min(60, d * .15);
+    C.svg.style.transform = at(x0 + (tx - x0) * q, y0 + (ty - y0) * q - arc); if (k < 1) requestAnimationFrame(step); else press(); };
+  requestAnimationFrame(step); C.x = tx; C.y = ty; C.fade = setTimeout(() => { C.svg.style.opacity = '0'; }, 6000);
+  return ms + 260; };
 const light = (e, say) => { const L = window.__cllit; if (L && L.e === e && L.box.isConnected && L.say === say) return; const from = L?.at; L?.end(); e.scrollIntoView({block: 'center', inline: 'nearest'});
   const box = document.createElement('div'), root = box.attachShadow({mode: 'closed'}), f = document.createElement('div'), g = document.createElement('div'), css = (x, o) => { for (const k in o) x.style.setProperty(k, o[k], 'important'); };
   css(box, {position: 'fixed', inset: '0', 'z-index': '2147483647', 'pointer-events': 'none', display: 'block', margin: '0', padding: '0', border: '0', background: 'none'});
   css(f, {position: 'fixed', border: '4px solid #f66994', 'border-radius': '12px', 'box-shadow': '0 0 0 3px #fff, 0 0 0 9999px rgba(20,12,24,.28)', 'box-sizing': 'border-box'});
   css(g, {position: 'fixed', left: '0', top: '0', background: '#fff', color: '#1c1920', border: '2px solid #f66994', font: '600 15px/1.35 system-ui, sans-serif', padding: '10px 15px', 'border-radius': '18px 18px 18px 5px', width: 'max-content', 'max-width': '230px', 'box-sizing': 'border-box', 'box-shadow': '0 4px 18px rgba(0,0,0,.3)', transition: 'opacity .2s'});
   // dark or light page where he stands: the first solid background under the element, else the page's colour scheme. He takes the opposite, like in the app.
-  const dk = (() => { const r = e.getBoundingClientRect(); let n = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.x + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.bottom + 20))) || e;
-    for (; n; n = n.parentElement) { const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g); if (m && (m[3] === undefined || +m[3] > .5)) return .2126 * m[0] + .7152 * m[1] + .0722 * m[2] < 128; }
-    return /dark/.test(getComputedStyle(document.documentElement).colorScheme) && matchMedia('(prefers-color-scheme: dark)').matches; })();
+  const dk = dkAt(e);
   const PB = dk ? '#faf2e5' : '#1c1920', PE = dk ? '#1c1920' : '#faf2e5';
   css(g, {background: dk ? '#26222b' : '#fff', color: dk ? '#f3ece2' : '#1c1920'});
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1); g.textContent = cap(say || 'this step is yours');
@@ -221,7 +266,7 @@ const keyAt = () => { const want = new RegExp(a.words, 'i'), btn = [...document.
   for (const rx of [/\b(reveal|show|view|display|vis|avslør)\b/i, /\b(copy|kopier)/i]) { const c = btn.filter(e => rx.test(tx(e))).map(e => [e, row(e)]).filter(x => x[1]).sort((x, y) => x[1][1] - y[1][1]); if (c.length) return [c[0][0], rx.test('copy') ? 'press to copy the key' : 'press to show the key']; }
   const m = a.start && [...document.querySelectorAll('code,span,div,td,p,input,button')].filter(e => shown(e) && !e.children.length && T(e.value || e.textContent).startsWith(a.start)).pop(); if (m) return [m, 'copy this key'];
   const mk = btn.find(e => /\b(create|generate|new|add)\b.{0,24}\b(key|token|secret)/i.test(tx(e))); return mk ? [mk, 'make a key here'] : null; };
-const stop = (e, n) => { light(e); return {yours: n}; };
+const stop = (e, n) => { if (window.__clcur) window.__clcur.svg.style.opacity = '0'; light(e); return {yours: n}; };
 const R = window.__clref || [];
 const at = () => { const e = R[a.ref]; if (!e || !e.isConnected) throw 'no element ' + a.ref + ': read again'; return e; };
 switch (a.do) {
@@ -236,10 +281,21 @@ switch (a.do) {
     const cover = hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !e.labels?.[0]?.contains(hit) ? (hit.id ? '#' + hit.id : hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : hit.tagName) : '';
     e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new MouseEvent('mousedown', o)); e.focus?.(); e.dispatchEvent(new PointerEvent('pointerup', o)); e.dispatchEvent(new MouseEvent('mouseup', o)); e.click();
     return {did: 'clicked "' + name(e) + '"' + (cover ? ' (a person could not: ' + cover + ' covers it)' : '')}; }
-  case 'type': { const e = at(); if (!a.local && secretField(e)) return stop(e, name(e) || 'this field'); e.scrollIntoView({block: 'center'}); e.focus();
-    if (e.isContentEditable) e.textContent = a.text; else if (e.tagName === 'SELECT') { const op = [...e.options].find(x => T(x.text) === T(a.text) || x.value === a.text); if (!op) throw 'options: ' + [...e.options].map(x => T(x.text)).slice(0, 40).join(', '); e.value = op.value; }
-    else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, a.text);
-    e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); return {did: 'typed into "' + name(e) + '"'}; }
+  case 'type': { const e = at(); if (!a.local && secretField(e)) return stop(e, name(e) || 'this field'); e.scrollIntoView({block: 'center'});
+    const r = e.getBoundingClientRect(), o = {bubbles: true, cancelable: true, composed: true, clientX: r.x + 8, clientY: r.y + r.height / 2, view: window};
+    e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new MouseEvent('mousedown', o)); e.focus(); e.dispatchEvent(new PointerEvent('pointerup', o)); e.dispatchEvent(new MouseEvent('mouseup', o));
+    const done = () => { e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); };
+    if (e.isContentEditable) { e.textContent = a.text; done(); return {did: 'typed into "' + name(e) + '"'}; }
+    if (e.tagName === 'SELECT') { const op = [...e.options].find(x => T(x.text) === T(a.text) || x.value === a.text); if (!op) throw 'options: ' + [...e.options].map(x => T(x.text)).slice(0, 40).join(', '); e.value = op.value; done(); return {did: 'picked "' + T(op.text) + '" in "' + name(e) + '"'}; }
+    // letter by letter, at most about 2.5 s: a long text goes a few letters per step
+    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set, t = String(a.text ?? ''), n = Math.max(1, Math.ceil(t.length / 150)), ticks = Math.ceil(t.length / n), ms = Math.round(Math.min(70, Math.max(12, 2500 / Math.max(1, ticks))));
+    set.call(e, ''); e.dispatchEvent(new Event('input', {bubbles: true}));
+    for (let i = 0; i < ticks; i++) setTimeout(() => { const ch = t.slice(i * n, (i + 1) * n), k = {key: ch, bubbles: true, cancelable: true, composed: true};
+      if (n === 1) e.dispatchEvent(new KeyboardEvent('keydown', k)); set.call(e, t.slice(0, (i + 1) * n)); e.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: ch}));
+      if (n === 1) e.dispatchEvent(new KeyboardEvent('keyup', k)); if (i === ticks - 1) e.dispatchEvent(new Event('change', {bubbles: true})); }, i * ms);
+    if (!t) done();
+    return {did: 'typed into "' + name(e) + '"', ms: ticks * ms + 60}; }
+  case 'cursor': return pcur(at());
   case 'key': { const e = document.activeElement || document.body; if (a.key === 'Enter' || a.key === ' ') { const y = yours(e); if (y) return stop(e, y); }
     const o = {key: a.key, code: a.key.length === 1 ? (a.key === ' ' ? 'Space' : /[a-z]/i.test(a.key) ? 'Key' + a.key.toUpperCase() : /\d/.test(a.key) ? 'Digit' + a.key : '') : a.key, bubbles: true, cancelable: true, composed: true};
     const go = e.dispatchEvent(new KeyboardEvent('keydown', o)); if (go && a.key === 'Enter') { if (e.tagName === 'INPUT' && e.form) e.form.requestSubmit(); else if (/^(A|BUTTON|SUMMARY)$/.test(e.tagName)) e.click(); }
@@ -682,7 +738,11 @@ async fn act(app: &AppHandle, st: &Arc<State>, pid: &str, a: &Value) -> Result<V
         "shot" => return shot(&v, &here).await,
         _ => {}
     }
+    if matches!(action, "click" | "type") { // Pubbi's cursor goes there first, so the user can follow each step
+        if let Ok(ms) = page(&v, json!({"do": "cursor", "ref": a["ref"]})).await { tokio::time::sleep(Duration::from_millis(ms.as_u64().unwrap_or(0).min(1500))).await; }
+    }
     let r = page(&v, json!({"do": action, "ref": a["ref"], "text": a["text"], "key": a["key"], "dy": a["dy"], "local": loc})).await?;
+    if let Some(ms) = r["ms"].as_u64() { tokio::time::sleep(Duration::from_millis(ms.min(4000))).await; }
     if let Some(y) = r["yours"].as_str() {
         emit(app, "webyours", json!({"pid": pid, "label": hide(y)}));
         watch(app, st, pid, Goal::Press);

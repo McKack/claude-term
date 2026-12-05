@@ -30,6 +30,8 @@ srv.listen(0, '0.0.0.0', () => {
     ok('console text', /boom/.test(await T('console')), 'no boom');
     let r = await T('click', {ref: ref(t, 'Plain')}); ok('click', /^clicked "Plain"[\\s\\S]*clicked </.test(r), r);
     r = await T('type', {ref: ref(t, 'Nick'), text: 'Sam'}); ok('type', /typed Sam/.test(r), r);
+    r = await T('eval', {js: '[!!window.__clcur, getComputedStyle(document.documentElement).getPropertyValue("--x") === "", !!window.__clframe].join()'}); ok('Pubbi cursor and the frame are in the page', r === '"true,true,true"', r);
+    const long = 'x'.repeat(400); r = await T('type', {ref: ref(t, 'Nick'), text: long}); ok('long text typed whole', r.includes('typed ' + long), r.slice(0, 80));
     r = await T('click', {ref: ref(t, 'Covered')}); ok('covered is told', /#lid covers it/.test(r), r);
     r = await T('eval', {js: '1 + 1'}); ok('eval local', r === '2', r);
     const t0 = Date.now(); r = await T('shot'); ok('screenshot (' + (Date.now() - t0) + ' ms, tab closed)', /^image\\/jpeg \\d{4,}/.test(r), r);

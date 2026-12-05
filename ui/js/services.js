@@ -47,7 +47,7 @@ const SERVICES = {
     get keys() { return ['cloudflare', 'directadmin'].includes(siteOf().dns) ? DEVK[siteOf().dns].keys : []; },
     get steps() { return dnsSteps(); },
     get links() { return siteOf().dns === 'cloudflare' ? [['Cloudflare DNS', 'https://dash.cloudflare.com/']] : []; }},
-  steam: {name: 'Steam', note: 'Game releases', keys: ['STEAM_APP_ID', 'STEAM_WEB_API_KEY'],
+  steam: {name: 'Steam', note: 'Game releases', keys: ['STEAM_APP_ID', 'STEAM_WEB_API_KEY', 'STEAM_BUILD_USER', 'STEAM_BUILD_PASSWORD'],
     steps: ['App|Pay the app fee and make the app in Steamworks', devStep('steam', 'STEAM_WEB_API_KEY', 'Steam', 'Web API key')], links: [['Steamworks', 'https://partner.steamgames.com/apps'], ['Web API key', 'https://steamcommunity.com/dev/apikey']]},
 };
 // #40 website hosts: fields (.env keys) + easiest setup path per kind. ponytail: static list, add one = an entry

@@ -217,7 +217,7 @@ function partHtml(k, pid) { const p = P(pid), f = PARTS[k]?.[1]; if (!p || !f) r
 const inPart = () => !$('onb') && !$('dlg').open && !!$('log').querySelector('.part .pbody');
 function partRow(e) {
   if (e.part === 'preview') { const d = document.createElement('div'); d.className = 'msg claude part pv';
-    if (webSimple()) { d.append(PVBOX); if (PVBOX.dataset.pid !== cur) { PVBOX.dataset.pid = cur; PVBOX.replaceChildren(); requestAnimationFrame(drawWeb); } } // one box, moved along
+    if (webSimple()) { if (PVFLOAT) d.innerHTML = `<div class="ptext">The preview floats over the app.</div><button class="btn sm" onclick="prevFloat(false)">${icon('wrest')}Put it back here</button>`; else d.append(PVBOX); if (PVBOX.dataset.pid !== cur) { PVBOX.dataset.pid = cur; PVBOX.replaceChildren(); requestAnimationFrame(drawWeb); } } // one box, moved along
     else d.innerHTML = `<div class="ptext">${esc(e.text)}</div><button class="btn sm" onclick="webShow()">${icon('globe')}Open</button>`;
     return chatRow('claude', d, e.ts); }
   const d = document.createElement('div'); d.className = 'msg claude part';

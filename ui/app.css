@@ -134,6 +134,10 @@ input[type=range] { padding:0; border:0; background:none; accent-color:var(--acc
 .tsum { display:none; } .simple #log .col > :is(.tools, .crow.thead, .msg.err.step) { display:none; } .hasbot .simple #log .col > .msg.err { display:none; } .simple #log .oops { display:none; } .simple #log .oops + p { margin-top:0; }
 /* preview in the chat */
 .simple #log .crow.claude:has(#pvbox) .cb { flex:1 1 100%; max-width:calc(100% - var(--gut)); } #pvbox #web { border-radius:12px; overflow:hidden; background:var(--bg); min-height:200px; } #pvbox #web.away { background:color-mix(in srgb, var(--accent) 12%, var(--bg)); display:grid; place-items:center; } #pvbox #web.away::after { content:'Scroll here to see the page'; color:var(--dim); } #pvnotes { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+/* the preview floating over the app: moved by its address row, sized by the corner grip, any size */
+#pvbox.float { position:fixed; z-index:30; top:76px; right:28px; width:min(1000px, 70vw); height:min(700px, 80vh); margin:0; padding:14px 14px 18px; box-sizing:border-box; display:flex; flex-direction:column; background:var(--card); border:2px solid var(--line2); border-radius:var(--r-lg); box-shadow:var(--shadow); }
+#pvbox.float .pvhead { cursor:grab; } #pvbox.float .pvhead:active { cursor:grabbing; } #pvbox.float #web { flex:1; min-height:0; height:auto !important; } #pvbox.float #pvnotes { max-height:30%; overflow:auto; flex:none; } #pvbox.float .phone { flex:none; }
+#pvbox .pvsize { position:absolute; left:18px; bottom:0; font-size:var(--fs-xs); } .pvgrip { position:absolute; right:0; bottom:0; width:30px; height:30px; cursor:nwse-resize; border-radius:0 0 var(--r-lg) 0; background:linear-gradient(135deg, transparent 52%, var(--dim) 52% 58%, transparent 58% 68%, var(--dim) 68% 74%, transparent 74%); opacity:.7; } .pvgrip:hover { opacity:1; }
 .pvn > b { flex:none; width:24px; height:24px; border-radius:50%; background:var(--you); color:#fff; font:700 12px/24px system-ui; text-align:center; } #pvbox .phone { margin-inline:auto; }
 /* what you write is your bubble */
 #meav { display:none; } .simple #meav { --bc:var(--you); display:block; position:absolute; right:-92px; bottom:0; width:68px; height:68px; } .simple #meav .av { width:68px; height:68px; border:3px solid var(--you); display:grid; } .simple #meav .av .i { width:32px; height:32px; }
@@ -752,7 +756,7 @@ body.dragging { cursor:col-resize; user-select:none; } body.dragging iframe { po
 #web { width:100%; height:calc(100vh - 175px); border:1px solid var(--line); border-radius:var(--r); background:#fff; }
 /* phone preview: a 390×844 viewport (iPhone-ish) in a bezel, shrunk with zoom to fit the panel */
 /* bezel = padding on a dark box (not a border: the screen's own rounded clip avoids light AA seams at the corners) */
-.phone { margin:0 auto; width:414px; height:868px; padding:12px; box-sizing:border-box; border-radius:48px; background:#111; box-shadow:0 0 0 1px var(--line2), var(--shadow); }
+.phone { margin:0 auto; width:414px; height:662px; padding:12px; box-sizing:border-box; border-radius:48px; background:#111; box-shadow:0 0 0 1px var(--line2), var(--shadow); }
 .phone .screen { position:relative; height:100%; border-radius:36px; overflow:hidden; background:#000; display:flex; flex-direction:column; }
 .phone .screen::after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit; background:radial-gradient(ellipse at center, transparent 62%, #0000002e 100%); }
 .phone .sbar { height:30px; flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 26px; color:#fff; font:600 13px system-ui, sans-serif; position:relative; }

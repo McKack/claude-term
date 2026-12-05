@@ -30,6 +30,8 @@ mod connect;
 use browser::*;
 mod servers;
 use servers::*;
+mod stores;
+use stores::*;
 use local::*;
 use claude::opencode::opencode_models;
 
@@ -451,7 +453,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rel_fix, win_sys, lic_credits, lic_write, ctx_pick, 
+        .invoke_handler(tauri::generate_handler![rel_fix, store_info, store_upload, win_sys, lic_credits, lic_write, ctx_pick, 
             fullscreen, state, ui_reply, open_project, use_project, slow_note, add_project, remove_project, update_project, send, interrupt,
             continue_now, set_habits, set_lessons, set_you, connect::svc_connect, connect::svc_say, connect::svc_tell, connect::svc_live, browser::web_pick, dev_save, dev_keys, dev_found, dev_import, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,

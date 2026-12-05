@@ -342,7 +342,21 @@ function fileChip(c) { const t = (c.dataset.f || c.textContent).trim(); if (!FIL
 function userChips(d) { for (const n of [...d.childNodes]) { if (n.nodeType !== 3) continue; const parts = n.data.split(/(\s+)/); if (!parts.some(x => FILE_RE.test(x.replace(/^["'(]+|["'),.;:!?]+$/g, '')))) continue;
   n.replaceWith(...parts.flatMap(x => { const t = x.replace(/^["'(]+|["'),.;:!?]+$/g, ''), i = x.indexOf(t); if (!t || !FILE_RE.test(t)) return [x]; const c = document.createElement('code'); c.textContent = t; fileChip(c); return [x.slice(0, i), c, x.slice(i + t.length)]; })); } }
 // note buttons (#170 Built! / Build failed): label, handler (cur = the project shown)
-const NOTEACT = {run: [icon('play') + 'Run', "call('run_step', {pid: cur, step: 'run'})"], restart: ['Restart into it', "call('restart_into', {pid: cur})"], rep: [icon('list') + 'See report', 'repOpen(this.parentElement.dataset.rid)'], out: ['See output', "rightTab('build'); setTimeout(() => $('buildOut')?.scrollIntoView({block: 'nearest'}))"]};
+/* a Run, Build or Deploy press: the button spins until the step is under way (Run: until the project prints its address, at most 25 s), then a toast says how it went */
+const RUNWAIT = {};
+async function stepGo(btn, step, pid = cur) {
+  if (btn?.disabled) return; const h = btn?.innerHTML, busy = {run: 'Starting…', deploy: 'Deploying…', build: 'Building…'}[step] || 'Working…';
+  if (btn) { btn.disabled = true; btn.innerHTML = `<i class="spin"></i>${busy}`; }
+  try {
+    const seen = step === 'run' && new Promise(res => { const t = setTimeout(() => res(''), 25e3); RUNWAIT[pid] = l => { const u = l.match(URL_RX)?.[0]; if (u) { clearTimeout(t); res(u); } }; });
+    const ok = await call('run_step', {pid, step});
+    if (!ok) toast(`The ${step} step didn't start: see its output in Build & Release.`, 'err', ['See output', () => rightTab('build')]);
+    else if (seen) { const u = await seen; toast(u ? `The project is running at ${u}.` : 'The project started but printed no address yet: see its output in Build & Release.', u ? 'ok' : 'warn'); }
+    else toast({deploy: 'Deployed.', build: 'Built.'}[step] || 'Done.', 'ok');
+  } catch (e) { toast(`The ${step} step failed: ${e}`, 'err'); }
+  delete RUNWAIT[pid]; if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = h; }
+}
+const NOTEACT = {run: [icon('play') + 'Run', "stepGo(this, 'run')"], restart: ['Restart into it', "call('restart_into', {pid: cur})"], rep: [icon('list') + 'See report', 'repOpen(this.parentElement.dataset.rid)'], out: ['See output', "rightTab('build'); setTimeout(() => $('buildOut')?.scrollIntoView({block: 'nearest'}))"]};
 // chat look: avatar (Pubbi's icon | your GitHub picture) + name | time over the bubble
 const tm = ts => { const d = ts ? new Date(ts) : null; if (!d || isNaN(d)) return '';
   const t = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});

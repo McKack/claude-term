@@ -547,7 +547,15 @@ const webSimple = () => document.body.classList.contains('simple'), prevOf = pid
 const webUp = () => webSimple() ? PVBOX.isConnected : !RC() && tab === 'web';
 const webShow = () => { if (!webSimple()) return webUp() ? drawWeb() : barR('web'); if (webUp() && logs[cur].at(-1)?.part === 'preview') drawWeb(); else { prevDrop(); addEntry(cur, {kind: 'part', part: 'preview', text: 'Preview'}); drawLog(); } toEnd(true); };
 const prevDrop = () => { logs[cur] = (logs[cur] || []).filter(e => e.part !== 'preview'); delete PVBOX.dataset.pid; PVBOX.remove(); saveLog(cur); };
-function prevClose() { const v = prevOf(cur); if (v.on) prevPick(); prevDrop(); drawLog(); syncWeb(); }
+function prevClose() { const v = prevOf(cur); if (v.on) prevPick(); if (PVFLOAT) prevFloat(false, true); prevDrop(); drawLog(); syncWeb(); }
+/* the preview floats over the app (moved and sized freely, to try the page at any size) instead of sitting in the chat; its chat row says so */
+let PVFLOAT = false;
+function prevFloat(on = !PVFLOAT, quiet) { PVFLOAT = on; PVBOX.classList.toggle('float', on); PVBOX.style.cssText = '';
+  if (on) document.body.append(PVBOX); if (quiet) return; drawLog(); requestAnimationFrame(() => { drawWeb(); if (!on) toEnd(true); }); }
+function prevMove(e) { if (!PVFLOAT || e.target.closest('button, input, select, a, .seg')) return; const r = PVBOX.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  dragOn(e, ev => { Object.assign(PVBOX.style, {left: Math.max(0, Math.min(innerWidth - 160, ev.clientX - dx)) + 'px', top: Math.max(0, Math.min(innerHeight - 80, ev.clientY - dy)) + 'px', right: 'auto'}); syncWeb(); }); }
+function prevSize(e) { const r = PVBOX.getBoundingClientRect();
+  dragOn(e, ev => { Object.assign(PVBOX.style, {left: r.left + 'px', top: r.top + 'px', right: 'auto', width: Math.max(360, Math.min(innerWidth - r.left, ev.clientX - r.left + 10)) + 'px', height: Math.max(300, Math.min(innerHeight - r.top, ev.clientY - r.top + 10)) + 'px'}); syncWeb(); }); }
 const webSeen = () => { const l = $('log').getBoundingClientRect(), r = PVBOX.querySelector('#web, #webnone')?.getBoundingClientRect(); return !!r && Math.min(r.bottom, l.bottom) - Math.max(r.top, l.top) >= Math.max(24, r.height * .1); }; // 10% in view is enough: the page shows in the visible part
 async function prevPick() { const v = prevOf(cur), pid = cur; v.on = !v.on; prevDraw(); try { await call('web_pick', {pid, a: {do: 'pick', on: v.on, n: v.seq}}); } catch (e) { v.on = false; toast(String(e), 'err'); } prevDraw(); }
 setInterval(async () => { const pid = cur, v = pid && PREV[pid]; if (!v?.on || !webUp() || prevOf.busy) return; prevOf.busy = true;
@@ -592,17 +600,18 @@ async function drawWeb() {
       <a class="mono" data-url="${esc(purl)}" style="display:block;overflow-wrap:anywhere;color:var(--accent);cursor:pointer">${esc(purl)}</a></div></div>${fix}`;
   }
   // reload ↔ go: typing a different address turns it into "go"
-  host.innerHTML = `<div class="row" style="margin-bottom:8px"><button class="ib" id="wgo" title="Reload" onclick="webGo()">${icon('refresh')}</button>
+  host.innerHTML = `<div class="row pvhead" style="margin-bottom:8px" onpointerdown="prevMove(event)"><button class="ib" id="wgo" title="Reload" onclick="webGo()">${icon('refresh')}</button>
     <input id="wurl" class="grow sel mono" style="min-width:0" value="${esc(url)}" onkeydown="if(event.key==='Enter')webGo()"
       oninput="const g = this.value !== webUrl[cur]; $('wgo').innerHTML = icon(g ? 'go' : 'refresh'); $('wgo').title = g ? 'Go' : 'Reload'">
-    <span class="seg"><button class="${webPhone ? '' : 'on'}" title="Desktop" onclick="webPhone=false; drawWeb()">${icon('monitor')}</button><button class="${webPhone ? 'on' : ''}" title="Phone" onclick="webPhone=true; drawWeb()">${icon('phone')}</button></span>${chat ? `<button class="ib" title="Open in another browser" onclick="webElse(this)">${icon('go')}</button><button class="ib" title="Close the preview" onclick="prevClose()">${icon('x')}</button>` : ''}</div>
+    <span class="seg"><button class="${webPhone ? '' : 'on'}" title="Desktop" onclick="webPhone=false; drawWeb()">${icon('monitor')}</button><button class="${webPhone ? 'on' : ''}" title="Phone" onclick="webPhone=true; drawWeb()">${icon('phone')}</button></span>${chat ? `<button class="ib${PVFLOAT ? ' on' : ''}" title="${PVFLOAT ? 'Put the preview back in the chat' : 'Float the preview over the app: move it and try any size'}" onclick="prevFloat()">${icon(PVFLOAT ? 'wrest' : 'expand')}</button><button class="ib" title="Open in another browser" onclick="webElse(this)">${icon('go')}</button><button class="ib" title="Close the preview" onclick="prevClose()">${icon('x')}</button>` : ''}</div>
     ${phone}${webPhone ? `<div class="phone"><div class="screen"><div class="sbar"><b id="ptime">${new Date().toTimeString().slice(0, 5)}</b><i class="cam"></i><span class="bat"></span></div>
       <div id="web"></div></div></div>` : url ? `<div id="web"></div>` : `<div id="webnone">${webNone()}</div>`}`
+    + (chat && PVFLOAT ? `<small class="dim pvsize" id="pvsize"></small><div class="pvgrip" title="Drag to resize" onpointerdown="prevSize(event)"></div>` : '')
     + (chat ? url ? '<div id="pvnotes"></div>' : '' : `<div class="row" style="margin-top:8px"><small class="dim">Open in</small><select id="bsel" class="grow">${opts || '<option value="">no Chromium browser found</option>'}</select>
       <button class="btn" onclick="openIn()">Open</button></div>`);
   if (chat) prevDraw();
   const ph = host.querySelector('.phone'); // fit the 414px-wide phone into the panel (zoom keeps its 390px viewport)
-  if (ph) ph.style.zoom = Math.min(1, (host.clientWidth - 4) / 414, (chat ? prevH() : innerHeight - 330) / 868);
+  if (ph) ph.style.zoom = Math.min(1, (host.clientWidth - 4) / 414, (chat ? PVFLOAT ? host.clientHeight - 90 : prevH() : innerHeight - 330) / 662);
   syncWeb(); webOwn(); if (chat) toEnd(true);
 }
 // as high as fits with its address row over it and, while it is the newest message, the comments and time under it
@@ -644,17 +653,24 @@ let webAt = ''; const webNav = {}; // pid → address its view has loaded
 function syncWeb() {
   const el = $('web'), z = LOOK.scale / 100, r = el?.getBoundingClientRect();
   const chat = el && PVBOX.contains(el), lap = e => { const b = e.getBoundingClientRect(); return b.width > 4 && b.right > r.left + 2 && b.left < r.right - 2; };
-  if (chat && !el.closest('.phone')) { const h = prevH() + 'px'; if (el.style.height !== h) { const end = atEnd(); el.style.height = h; if (end) toEnd(true); return; } }
-  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip') || chat && (!webSeen() || [$('side'), $('right')].some(x => !x.classList.contains('rail') && !x.classList.contains('dock') && lap(x)));
+  if (chat && !PVFLOAT) { const lr = $('log').getBoundingClientRect(); let a = lr.left, b = lr.right; // the free part of the chat: open side panels float over it
+    for (const x of [$('side'), $('right')]) { if (!x || x.classList.contains('rail') || x.classList.contains('dock')) continue; const q = x.getBoundingClientRect(); if (q.width < 5) continue; if (q.left + q.width / 2 < lr.left + lr.width / 2) a = Math.max(a, q.right); else b = Math.min(b, q.left); }
+    const w = el.closest('.phone') ? 0 : Math.max(320, Math.min(b - a - 48, Math.round(prevH() * 1.6))), h = Math.round(w / 1.6) + 'px';
+    const ml = w && Math.round(a + (b - a - w) / 2 - PVBOX.parentElement.getBoundingClientRect().left) + 'px';
+    if (w && (el.style.height !== h || PVBOX.style.width !== w + 'px' || PVBOX.style.marginLeft !== ml)) { const end = atEnd(); PVBOX.style.width = w + 'px'; PVBOX.style.marginLeft = ml; el.style.height = h; if (end) toEnd(true); return; } }
+  if (chat && PVFLOAT) { const s = $('pvsize'); if (s && r) s.textContent = `${Math.round(r.width)} × ${Math.round(r.height)}`; }
+  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip') || chat && !PVFLOAT && (!webSeen() || [$('side'), $('right')].some(x => !x.classList.contains('rail') && !x.classList.contains('dock') && lap(x)));
   el?.classList.toggle('away', !!chat && cover);
-  const lg = chat && $('log').getBoundingClientRect(), top = lg ? Math.max(r.top, lg.top) : r?.top, bot = lg ? Math.min(r.bottom, lg.bottom) : r?.bottom; // in the chat: only the part inside the log
+  const lg = chat && !PVFLOAT && $('log').getBoundingClientRect(), top = lg ? Math.max(r.top, lg.top) : r?.top, bot = lg ? Math.min(r.bottom, lg.bottom) : r?.bottom; // in the chat: only the part inside the log
   const rect = r?.width && r.height && !cover && bot - top > 4 ? [r.x, top, r.width, bot - top].map(v => v * z) : null;
   const ph = el?.closest('.phone'), wz = ph ? z * (+ph.style.zoom || 1) : 1; // phone: keep its 390px viewport
-  const url = webUrl[cur] || '', nav = !!rect && url !== webNav[cur], key = JSON.stringify([cur, rect, wz, url]);
+  const url = webUrl[cur] || '', nav = !!rect && url !== webNav[cur], bg = el && webBg(el), key = JSON.stringify([cur, rect, wz, url, bg]);
   if (key === webAt && !nav) return; webAt = key; if (nav) webNav[cur] = url;
   if (!cur) return;
-  call('web_view', {pid: cur, url, rect, zoom: wz, nav}).catch(e => { if (nav) toast(String(e), 'err'); });
+  call('web_view', {pid: cur, url, rect, zoom: wz, nav, bg}).catch(e => { if (nav) toast(String(e), 'err'); });
 }
+// the colour around the view, for the page's round corners: the first solid background behind #web
+const webBg = el => { for (let n = el.parentElement; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/rgba\(.*, 0\)$|transparent/.test(c)) return c; } return getComputedStyle(document.body).backgroundColor; };
 let webScroll = 0; $('log').addEventListener('scroll', () => { if (webSimple() && PVBOX.isConnected) { webScroll = Date.now(); syncWeb(); } }); // the native view follows every scroll step, cut to the part of it inside the chat; under 10% in view it steps aside
 setInterval(syncWeb, 250);
 function openIn() {

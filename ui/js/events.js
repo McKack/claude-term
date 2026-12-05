@@ -1,6 +1,7 @@
 // ---- events from Rust ----
 T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid || ''; try { ({
   goto: () => toProj(d.pid), // a desktop notification was clicked
+  store_up: () => { (STUP[d.pid] ||= {})[d.store] = d.t; if (d.pid === cur && tab === 'build') drawRight(); }, // stores.rs progress line
   line: () => { if (d.kind === 'claude') live[d.pid] = '';
     if (d.task != null) { const l = logs[d.pid] || []; // a background agent's end notice: find its launch by agentId, drop repeats
       d.result_of ||= l.find(x => x.result_of && d.task && (x.text || '').includes('agentId: ' + d.task))?.result_of;
@@ -56,7 +57,7 @@ T.event.listen('clauracle', ({payload: {event, data: d}}) => { EVPID = d?.pid ||
   commands: () => { if (Array.isArray(d.agents)) { agSkillOff(d.pid, CCAGS[d.pid], d.agents); CCAGS[d.pid] = d.agents = d.agents.filter(a => !AGHIDE.test(a.name)); try { localStorage.ccags = JSON.stringify(CCAGS); localStorage.removeItem('ccag'); } catch {} }
     if (Array.isArray(d.models) && d.models.length) { CMODELS = d.models; try { localStorage.cmodels = JSON.stringify(d.models); } catch {} }
     if (Array.isArray(d.commands)) cmds[d.pid] = [{name: 'ask', argumentHint: '<question>', description: 'Pubbi: ask a question; answered, never filed as a task'}, {name: 'build', argumentHint: '[windows|linux|macos|ios|android|all]', description: 'Pubbi: build a local copy and run it; or build one target / all'}, {name: 'janitor', description: 'Pubbi: run the Storage Janitor now (old build caches, Claude Code versions and temp files)'}, ...d.commands.map(c => typeof c === 'string' ? {name: c} : c)]; },
-  build: () => { const b = builds[d.pid] ||= {out: ''}; if (d.line != null) b.out += d.line + '\n';
+  build: () => { const b = builds[d.pid] ||= {out: ''}; if (d.line != null) b.out += d.line + '\n'; if (d.step === 'run' && d.line) RUNWAIT[d.pid]?.(d.line);
     if (d.step === 'run' && /^\$ /.test(d.line || '')) /\b(tauri|electron)\b/i.test(d.line) ? delete SRV[d.pid] : srvStart(d.pid); /* a desktop app's server is not a page of its own */
     if (d.step === 'run') srvScan(d.pid, d.line);
     if (d.step === 'run' && b.live !== (d.done == null)) { b.live = d.done == null; if (d.pid === cur && tab === 'build') drawRight(); }

@@ -185,6 +185,7 @@ async function relWizard(p, force, cached) { // cached → draw RELC as is (call
   const pid = cur, k = p.stage ? SK.indexOf(p.stage) : -1, to = RELTO[pid] ?? Math.max(k, 0);
   if (!cached && (force || !RELC[pid] || Date.now() - RELC[pid].t > 60e3)) {
     const c = await call('release_check', {pid}).catch(e => ({err: String(e)}));
+    c.stores = await call('store_info', {pid}).catch(() => null);
     c.staged = await call('stage', {pid, action: 'list'}).catch(() => []); // #266
     if (siteOf(p).domain && (p.targets || []).some(x => x === 'ios' || x === 'android')) c.site = await call('site_check', {urls: ['privacy', 'terms'].map(k => siteUrl(k, p))}).catch(() => null);
     const was = RELC[pid]?.c?.ci, now = c.ci; RELC[pid] = {c, t: Date.now()};
@@ -224,7 +225,45 @@ async function relWizard(p, force, cached) { // cached → draw RELC as is (call
   return {sok: !sleft, bok, bi: bi && row({...bi, id: '', go: ''}), stg: stg.length, done,
     stage: stHead('Stage', (sleft ? `<span class="pill dim">${si.length - sleft}/${si.filter(x => !x.ai).length}</span>` : '<span class="pill">ready</span>') + re) + `<div class="row tgtrow" style="gap:8px;margin-bottom:8px"><span class="dim" data-tip="Stage">${icon('layers')}</span>${seg}</div>
     <div>${si.map(row).join('')}</div>`,
-    rel: stHead('Release') + `<div class="nextstep" style="margin-top:0"><p>${done ? `${esc(c.tag)} released, build v${esc(v)} to release it next` : why ? esc(why) : 'Ready to release!'}</p>${act}</div><div class="btnrow col" style="margin-top:8px">${ask}</div>`};
+    rel: stHead('Release') + `<div class="nextstep" style="margin-top:0"><p>${done ? `${esc(c.tag)} released, build v${esc(v)} to release it next` : why ? esc(why) : 'Ready to release!'}</p>${act}</div><div class="btnrow col" style="margin-top:8px">${ask}</div>` + storeRows(p, c)};
+}
+/* Stores (stores.rs): the build from the newest file, texts and screenshots from store/ in the repo; nothing goes public */
+const STORES = [['play', 'Google Play', 'android', 'internal testing'], ['appstore', 'App Store', 'ios', 'a build for TestFlight, texts on the version being prepared'], ['steam', 'Steam', '', 'a build on no branch, you set it live']];
+const STUP = {}, STX = {}; // pid → {store: progress line}; pid → store texts being written
+function storeRows(p, c) {
+  const si = c.stores; if (!si) return '';
+  const on = STORES.filter(([k, , t]) => t ? (p.targets || []).includes(t) : !si.steam.miss.includes('STEAM_APP_ID') || svcOf(p).includes('steam'));
+  if (!on.length) return '';
+  const rows = on.map(([k, n, , what]) => { const s = si[k], up = STUP[cur]?.[k], done = !!s.last?.v && s.last.v === si.version, sh = s.langs.reduce((a, l) => a + l.shots, 0);
+    const d = up || (s.miss.length ? `Missing ${s.miss.join(', ')}` : [s.file || (k === 'steam' ? '' : 'no build yet'), s.langs.length ? `${s.langs.map(l => l.lang).join(', ')}: ${sh} screenshot${sh === 1 ? '' : 's'}` : k === 'steam' ? '' : 'no store texts yet', done ? `v${s.last.v} sent` : ''].filter(Boolean).join(' | '));
+    const btn = up ? '<button class="btn sm" disabled><i class="spin"></i>Sending…</button>' : s.miss.length ? `<button class="btn sm" onclick="svcJump('${k}')">Set up</button>`
+      : s.file || s.langs.length ? `<button class="btn sm" onclick="storeUp('${k}')">${done ? 'Send again' : 'Send'}</button>` : '';
+    return `<div class="row" style="gap:8px;align-items:flex-start;padding:3px 0"><span style="width:24px;flex:none;display:inline-flex;justify-content:center;padding-top:2px;color:var(${done ? '--ok' : '--dim'})">${icon(done ? 'check' : 'up')}</span>
+      <span class="grow"><span${done ? ' style="color:var(--text)"' : ''}>${n}: ${what}</span><small class="dim" style="display:block">${esc(d)}</small></span>${btn}</div>`; }).join('');
+  const none = on.every(([k]) => k === 'steam' || !si[k].langs.length);
+  return stHead('Stores', infoI('Sends the newest build, and the texts and screenshots in the store folder of this project, to each store. Nothing goes public: submitting for review or going live stays yours.'))
+    + rows + (on.some(([k]) => k !== 'steam') ? `<div class="btnrow col" style="margin-top:8px"><button class="btn" ${STX[cur] ? 'disabled><i class="spin"></i>Writing the store texts…' : `onclick="storeTexts()">${icon('sparkle')}${none ? 'Write the store texts' : 'Update the store texts'}`}</button></div>` : '');
+}
+async function storeUp(k, code) {
+  const pid = cur, n = STORES.find(x => x[0] === k)[1];
+  (STUP[pid] ||= {})[k] = 'Starting…'; drawRight();
+  try { const r = await call('store_upload', {pid, store: k, code: code || null}); addEntry(pid, {kind: 'note', text: r, ts: Date.now()}); toast(r, 'ok'); }
+  catch (e) { e = String(e);
+    if (e.startsWith('steam_guard:')) { delete STUP[pid][k]; drawRight(); const two = e.endsWith('2fa');
+      const ok = await sure(`Steam asks for a ${two ? 'code from the Steam app' : 'code from your email'}`, 'Send', 'Cancel', `Steam Guard checks this computer once.<br><input id="sgCode" autocomplete="one-time-code" placeholder="Code" style="width:100%;margin-top:10px">`);
+      const c = ok && $('sgCode')?.value.trim(); if (c) return storeUp(k, (two ? '2fa:' : '') + c); if (ok) toast('No code typed, so nothing was sent to Steam.', 'warn'); }
+    else toast(`${n}: ${e}`, 'err'); }
+  delete STUP[pid]?.[k]; if (RELC[pid]) RELC[pid].t = 0; if (pid === cur && tab === 'build') drawRight();
+}
+// the AI writes the texts as files in the repo (fastlane's file names), so they are read and changed like code
+async function storeTexts() {
+  const pid = cur, ts = P(pid).targets || [];
+  const text = `Write the app store texts for this project as plain text files, from what the app really does (read the README and the code; invent no numbers, reviews or claims).`
+    + (ts.includes('android') ? ` Google Play: store/play/en-US/title.txt (max 30 chars), short_description.txt (max 80), full_description.txt (max 4000), release_notes.txt (max 500, this version's changes).` : '')
+    + (ts.includes('ios') ? ` App Store: store/appstore/en-US/name.txt (max 30), subtitle.txt (max 30), description.txt (max 4000), keywords.txt (comma separated, max 100), promotional_text.txt (max 170), release_notes.txt (max 4000).` : '')
+    + ` Improve files that exist; no Markdown. Screenshots go in store/<store>/<lang>/screenshots/ as PNG: say which screens would make good ones, don't make images. Commit when done.`;
+  if (STX[pid] || !await sure(`Run in the background?\n\n${text}\n${estTok()}`, 'Run')) return;
+  STX[pid] = 1; drawRight(); await bgAI(pid, 'Store texts', text); delete STX[pid]; if (RELC[pid]) RELC[pid].t = 0; if (pid === cur && tab === 'build') drawRight();
 }
 /* #123 recheck CI while a run is in flight (one timer per project; only while Build & Release shows it) */
 const CIPOLL = {};
@@ -461,7 +500,7 @@ async function buildHtml(p, has, live, force) {
     ${li(3, stHead('Build', `<button class="ib" title="How it is built" onclick="buildSet()">${icon('pen')}</button>`) + (w?.bi || '') + (has ? `<div class="btnrow">${[['build', 'hammer'], ['run', 'play']].map(([s, ic]) => s === 'run' && builds[cur]?.live
           ? `<button class="btn" onclick="builds[cur].live=false; call('stop_run', {pid:cur}).then(drawRight)">${icon('stop')}Stop</button>` /* Run ⇄ Stop while the app runs */
           : s === 'build' && builds[cur]?.busy ? buildingBtn()
-          : `<button class="btn${s === 'build' && due ? ' due' : ''}" ${p.build[s] ? '' : 'disabled'} ${s === 'build' && due ? 'title="This version is not built yet" ' : ''}onclick="${s === 'build' ? (due ? 'relBuild()' : 'buildNow()') : `call('run_step', {pid:cur, step:'${s}'})`}">${icon(ic)}${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div><div class="bbar${bBusy(cur) ? ' on' : ''}" title="${builds[cur]?.busy ? 'Building…' : ciBusy(cur) ? 'CI building…' : 'No build running'}"></div>${ciBusy(cur) ? `<small class="dim"><i class="spin"></i> CI: ${esc(RELC[cur].c.ci.workflowName)} ${esc(RELC[cur].c.ci.status)} | <a data-url="${esc(RELC[cur].c.ci.url)}" style="cursor:pointer">view run</a></small>` : ''}`
+          : `<button class="btn${s === 'build' && due ? ' due' : ''}" ${p.build[s] ? '' : 'disabled'} ${s === 'build' && due ? 'title="This version is not built yet" ' : ''}onclick="${s === 'build' ? (due ? 'relBuild()' : 'buildNow()') : `stepGo(this, '${s}')`}">${icon(ic)}${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div><div class="bbar${bBusy(cur) ? ' on' : ''}" title="${builds[cur]?.busy ? 'Building…' : ciBusy(cur) ? 'CI building…' : 'No build running'}"></div>${ciBusy(cur) ? `<small class="dim"><i class="spin"></i> CI: ${esc(RELC[cur].c.ci.workflowName)} ${esc(RELC[cur].c.ci.status)} | <a data-url="${esc(RELC[cur].c.ci.url)}" style="cursor:pointer">view run</a></small>` : ''}`
         : guessHtml()))}
     ${li(4, w ? w.rel : stHead('Release') + skel('b100'), ok.slice(0, 3).every(Boolean) || !!w?.stg)}</ol>`)
       + actHtml()

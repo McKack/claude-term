@@ -638,26 +638,34 @@ fn ec_raw(der: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// App Store Connect token (ES256, 5 minutes), signed by openssl like the Mac signing files.
-fn asc_token(kid: &str, issuer: &str, pem: &str, now: u64) -> R<String> {
-    let url = |b: &[u8]| crate::claude::opencode::b64(b).replace('+', "-").replace('/', "_").replace('=', "");
+pub(crate) fn asc_token(kid: &str, issuer: &str, pem: &str, now: u64) -> R<String> {
     let head = json!({"alg": "ES256", "kid": kid, "typ": "JWT"}).to_string();
-    let body = json!({"iss": issuer, "iat": now, "exp": now + 300, "aud": "appstoreconnect-v1"}).to_string();
-    let msg = format!("{}.{}", url(head.as_bytes()), url(body.as_bytes()));
+    let body = json!({"iss": issuer, "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"}).to_string(); // 20 min, Apple's longest
+    let msg = format!("{}.{}", b64url(head.as_bytes()), b64url(body.as_bytes()));
+    let sig = ssl_sign(pem, &msg).map_err(|e| e.unwrap_or_else(|| "ASC_PRIVATE_KEY isn't a readable .p8 key: load it again".into()))?;
+    Ok(format!("{msg}.{}", b64url(&ec_raw(&sig).ok_or("ASC_PRIVATE_KEY isn't an App Store Connect key")?)))
+}
+
+pub(crate) fn b64url(b: &[u8]) -> String { crate::claude::opencode::b64(b).replace('+', "-").replace('/', "_").replace('=', "") }
+
+/// SHA-256 signature of `msg` with a PEM private key (EC → DER, RSA → PKCS#1 v1.5) through openssl.
+/// Err(None) = the key isn't readable; Err(Some(why)) = anything else.
+pub(crate) fn ssl_sign(pem: &str, msg: &str) -> Result<Vec<u8>, Option<String>> {
     // openssl reads the key from a file only: a folder of its own, removed right after
-    let d = std::env::temp_dir().join(format!("clauracle-asc-{}-{}", std::process::id(), store::new_id()));
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let d = std::env::temp_dir().join(format!("clauracle-sig-{}-{}", std::process::id(), store::new_id()));
+    std::fs::create_dir_all(&d).map_err(|e| Some(e.to_string()))?;
     #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)); }
     let f = |n: &str| d.join(n).to_string_lossy().into_owned();
-    let sign = || -> R<Vec<u8>> {
-        std::fs::write(f("key"), pem.replace("\\n", "\n").trim().to_string() + "\n").map_err(|e| e.to_string())?;
-        std::fs::write(f("msg"), &msg).map_err(|e| e.to_string())?;
+    let sign = || -> Result<Vec<u8>, Option<String>> {
+        std::fs::write(f("key"), pem.replace("\\n", "\n").trim().to_string() + "\n").map_err(|e| Some(e.to_string()))?;
+        std::fs::write(f("msg"), msg).map_err(|e| Some(e.to_string()))?;
         let o = store::run("openssl", &["dgst", "-sha256", "-sign", &f("key"), "-out", &f("sig"), &f("msg")], None, &[]);
-        if !o.ok { return Err(if o.stderr.contains("not found") { "openssl isn't installed, so the key can't be checked here".into() } else { "ASC_PRIVATE_KEY isn't a readable .p8 key: load it again".to_string() }) }
-        ec_raw(&std::fs::read(f("sig")).map_err(|e| e.to_string())?).ok_or("ASC_PRIVATE_KEY isn't an App Store Connect key".into())
+        if !o.ok { return Err(o.stderr.contains("not found").then(|| "openssl isn't installed, so the key can't be used here".to_string())) }
+        std::fs::read(f("sig")).map_err(|e| Some(e.to_string()))
     };
     let r = sign();
     let _ = std::fs::remove_dir_all(&d);
-    Ok(format!("{msg}.{}", url(&r?)))
+    r
 }
 
 #[test]
