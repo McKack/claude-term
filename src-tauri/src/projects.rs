@@ -1,7 +1,7 @@
 //! Commands: app state, projects, sending messages, agents, answers.
 use crate::*;
 
-// async + locks dropped before the file reads (PLAN/HANDOVER/CHANGES per project): ran on the window thread holding cfg
+// async + locks dropped before the file reads (PLAN/HANDOVER/change file per project): ran on the window thread holding cfg
 #[tauri::command(async)]
 pub(crate) fn state(st: St) -> Value {
     let t = std::time::Instant::now();
@@ -23,7 +23,7 @@ pub(crate) fn state(st: St) -> Value {
            "projects_dir": store::projects_root(&cfg).to_string_lossy(), "local_dir": local::dir(&cfg), "agent_models": cfg.agent_models, "agent_effort": cfg.agent_effort}), paths)
     };
     let per = |f: &dyn Fn(&str) -> Value| paths.iter().map(|(id, p)| (id.clone(), f(p))).collect::<serde_json::Map<String, Value>>();
-    // next steps from TASKS.md (ready bar, Tasks tab), every plan file with tasks (Plan tab ⓘ / merge), last few done (CHANGES.md),
+    // next steps from TASKS.md (ready bar, Tasks tab), every plan file with tasks (Plan tab ⓘ / merge), last few done (the change file),
     // TASKS.md "## Waiting on the user" → Plan tab suggestions (Accept/Dismiss), parse only
     out["queues"] = json!(per(&|p| json!(claude::queue(p))));
     out["plans"] = json!(per(&|p| json!(claude::plans(p))));
@@ -84,6 +84,9 @@ pub(crate) async fn detect(st: &St<'_>, path: String) -> Option<store::Who> {
 /// A new project starts with the suggested GitHub + AI account (the repo owner's, if it's one of ours).
 #[tauri::command]
 pub(crate) async fn add_project(st: St<'_>, path: String) -> R<Value> {
+    let norm = |a: &str| a.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let want = norm(&path);
+    if let Some(p) = st.cfg.lock().unwrap().projects.iter().find(|p| norm(&p.path) == want) { return Ok(json!(p)); } // the same folder twice = the project it already is
     let who = detect(&st, path.clone()).await;
     let mut cfg = st.cfg.lock().unwrap();
     let p = match &who {

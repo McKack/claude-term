@@ -141,12 +141,28 @@ function vZoom(f, e) {
 function fileView(f) {
   VF = f; const pdf = /\.pdf$/i.test(f.path || ''), wrap = localStorage.diffWrap !== '0', md = !!fmtKind(f.name) && f.text != null;
   if (md) f.html = docHtml(f.text, f.name, wrap); // #371/#392 formatted/raw per file type (fmtOn)
-  vWin(`${icon(pdf ? 'pdf' : 'term')}<span class="vname">${esc(f.name)}</span>`, `<button class="btn primary sm" onclick="vSaveAs()">Save as…</button>`,
+  vWin(`${icon(pdf ? 'pdf' : 'doc')}<span class="vname">${esc(f.name)}</span>`, `<button class="btn primary sm" onclick="vSaveAs()">Save as…</button>`,
     (pdf ? '' : (md ? `<button class="ib${fmtOn(f.name) ? ' on' : ''}" title="Formatted view" onclick="fmtFlip(VF.name); fileView(VF)">${icon('eye')}</button>` : '') + (/class="code/.test(f.html) || md ? hlBtn('', isMd(f.name) && mdOn()) : '') + `<button class="ib${wrap ? ' on' : ''}" title="Wrap long lines" onclick="const s=$('dlg').querySelector('.vtext');try{localStorage.diffWrap=s.classList.toggle('wrap')?'1':'0'}catch{}this.classList.toggle('on',s.classList.contains('wrap'))">${icon('wrap')}</button>
       <button class="ib" title="Copy all" onclick="navigator.clipboard.writeText(VF.text);toast('Copied','ok')">${icon('copy')}</button>`)
     + (f.path ? `<button class="ib" title="Show in folder" onclick="T.opener.revealItemInDir(VF.path).catch(e=>toast(String(e),'err'))">${icon('folder')}</button>` : ''),
     pdf ? `<iframe class="vdoc" src="${f.url}"></iframe>` : `<div class="dscroll vtext sel${wrap ? ' wrap' : ''}">${f.html}</div>`, null, pdf ? null : 'text');
+  if (!pdf) vChatAdd();
 }
+// beside a text file: ask Pubbi about it. The question goes to the project's chat with the file named; his replies show here too.
+const VCHAT = {}; // pid + file → [{q, at: where the chat log stood when it was sent}]
+const vKey = () => cur + '|' + (VF?.rel || VF?.name || '');
+function vChatAdd() { const V = $('dlg').querySelector('.viewer'); if (!cur || !V || VF?.text == null || V.querySelector('.vchat')) return;
+  V.insertAdjacentHTML('beforeend', `<div class="vchat"><div class="vch">${icon('sparkle')}<b>Ask Pubbi about this file</b></div><div class="vcl" id="vcl"></div>
+    <div class="addf"><input id="vcq" placeholder="Change, explain or check something" onkeydown="if (event.key === 'Enter') vAsk()"><button class="ib" title="Send to Pubbi" onclick="vAsk()">${icon('up')}</button></div></div>`);
+  vChatDraw(); clearInterval(vChatAdd.t); vChatAdd.t = setInterval(() => $('vcl') ? vChatDraw() : clearInterval(vChatAdd.t), 700); }
+function vAsk() { const i = $('vcq'), q = i?.value.trim(); if (!q) { i?.focus(); return toast('Type what you want to know or change about this file first.', 'info', null, false); }
+  (VCHAT[vKey()] ||= []).push({q, at: (logs[cur] || []).length}); sayNow(`About ${VF.rel || VF.name}: ${q}`); i.value = ''; vChatDraw(); }
+function vChatDraw() { const el = $('vcl'); if (!el) return; const L = logs[cur] || [], qs = VCHAT[vKey()] || [];
+  const h = qs.length ? qs.map(({q, at}) => { const end = L.findIndex((e, k) => k > at + 1 && e.kind === 'user'), said = L.slice(at, end < 0 ? L.length : end).filter(e => e.kind === 'claude' && e.text);
+    return `<div class="vq">${esc(q)}</div>` + (said.length ? said.map(e => `<div class="va">${md(e.text)}</div>`).join('')
+      : `<div class="va dim">${busy[cur] ? '<span class="spin"></span> Pubbi is on it' : 'Sent to Pubbi'}</div>`); }).join('')
+    : `<p class="empty">Ask about this file: what a part does, what to change, or what looks wrong. Pubbi answers here and in the chat.</p>`;
+  if (el._h === h) return; const end = el.scrollHeight - el.scrollTop - el.clientHeight < 30; el.innerHTML = el._h = h; if (end) el.scrollTop = el.scrollHeight; }
 async function vSaveAs() {
   const to = await T.dialog.save({defaultPath: VF.name}); if (!to) return;
   try { await call('save_as', {to, from: VF.path || null, text: VF.path ? null : VF.text}); toast('Saved ' + to.split(/[\\/]/).pop(), 'ok'); } catch (e) { toast(String(e), 'err'); }

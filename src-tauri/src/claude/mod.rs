@@ -39,19 +39,23 @@ const HANDOVER_RULES: &str = "
 # Handover (Pubbi)
 - TASKS.md at the project root = the ONE task list: an ordered \"## Queue\" of open tasks (first = next) holding only
   work you can start now. \"## Waiting on the user\" = YOUR OWN ideas needing the user's yes (shown as suggestions): rare,
-  only clearly high-value ones, never already in the Queue, done (CHANGES.md) or asked by the user. A user's request
+  only clearly high-value ones, never already in the Queue, done (the change file) or asked by the user. A user's request
   stays in the Queue even while blocked on an answer (skip it until answered; never demote it to Waiting).
   HANDOVER.md lets a fresh session resume: goal, current state, how to build and test, gotchas; no task list. Each
   under ~50 lines. If HANDOVER.md (or TODO.md) still has open tasks, move them into TASKS.md. In a git repo
-  where these aren't tracked, add them to .git/info/exclude. Finished work goes to CHANGES.md (newest first, one line
-  per change), not the task list or handover. PLAN.md is only for a plan written in Plan mode. Every Queue item must be finishable: never add standing items or rules
+  where these aren't tracked, add them to .git/info/exclude. Finished work goes to the change file, docs/CHANGELOG.md
+  (CHANGELOG.md at the root if the project keeps it there): one short line per user-facing change under
+  \"## Unreleased\", newest first, plain words, no dates or internal names; it is committed with the work and the
+  release turns that heading into the version. An old CHANGES.md: fold what still matters into it, then delete it.
+  CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and SUPPORT go in docs/; README and LICENSE stay at the root.
+  PLAN.md is only for a plan written in Plan mode. Every Queue item must be finishable: never add standing items or rules
   (\"respond to the user\", \"always do X\"); rules go to HANDOVER.md. Empty Queue = done.
 - Gotchas don't grow HANDOVER.md: code-area ones go to .claude/rules/<area>.md with \"paths:\" frontmatter (e.g.
   ui/**), loaded only when a matching file is touched; topic recipes (release, live tests) go to .claude/notes/<topic>.md,
   listed in HANDOVER.md with one \"read when …\" line each. One line per gotcha, only what a later change would get
   wrong, not a log of what was done; under ~40 lines a file, prune stale ones when you add one.
 - Each new user request goes into the Queue at once (reworded, by priority), so nothing is lost across sessions.
-- Finishing a task: verify it, update TASKS.md, HANDOVER.md and CHANGES.md, commit if the project's rules allow, then call
+- Finishing a task: verify it, update TASKS.md, HANDOVER.md and the change file, commit if the project's rules allow, then call
   mcp__clauracle__ready as the LAST action of the turn.
 - Do NOT call ready, stop and say why instead, when something failed you can't fix or the queue is empty.
 - Questions for the user go through mcp__clauracle__ask (numbered, options with your recommendation marked). They
@@ -76,13 +80,17 @@ const ISSUE_RULES: &str = "
   --add-label needs-user` + one comment saying exactly what they must do, then move on (ready). Pubbi shows it under
   \"Waiting on you\" and puts it back in the queue when they unblock it. Never file a separate issue for that.
 - HANDOVER.md lets a fresh session resume: goal, current state, how to build and test, gotchas, rules; no task list,
-  no open items; under ~50 lines (prune stale notes when you add one). Finished work goes to CHANGES.md (newest first,
-  one line per change). In a git repo where these aren't tracked, add them to .git/info/exclude.
+  no open items; under ~50 lines (prune stale notes when you add one). Finished work goes to the change file, docs/CHANGELOG.md
+  (CHANGELOG.md at the root if the project keeps it there): one short line per user-facing change under
+  \"## Unreleased\", newest first, plain words, no dates or internal names; it is committed with the work and the
+  release turns that heading into the version. An old CHANGES.md: fold what still matters into it, then delete it.
+  CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and SUPPORT go in docs/; README and LICENSE stay at the root.
+  In a git repo where these aren't tracked, add them to .git/info/exclude.
 - Gotchas don't grow HANDOVER.md: code-area ones go to .claude/rules/<area>.md with \"paths:\" frontmatter (e.g.
   ui/**), loaded only when a matching file is touched; topic recipes (release, live tests) go to .claude/notes/<topic>.md,
   listed in HANDOVER.md with one \"read when …\" line each. One line per gotcha, only what a later change would get
   wrong, not a log of what was done; under ~40 lines a file, prune stale ones when you add one.
-- Finishing a task: verify it, `gh issue close N -c <one-line summary>`, update HANDOVER.md and CHANGES.md, commit if
+- Finishing a task: verify it, `gh issue close N -c <one-line summary>`, update HANDOVER.md and the change file, commit if
   the project's rules allow, then call mcp__clauracle__ready as the LAST action of the turn.
 - Close an issue only when EVERY part of the ask is done: go through the ask file (if any) and the issue body part by
   part first. A part left out or skipped goes on the issue as a comment (what is left, neutral wording) and the issue
@@ -104,7 +112,7 @@ next session by itself.";
 const AUTO_ANSWER_RULES: &str = "
 # Auto mode with answers: the user is away
 Work ONE task per session from the task queue, then hand over with mcp__clauracle__ready. When a question has a
-sensible recommended answer, decide it yourself, go with that, and note the decision in CHANGES.md. Only questions
+sensible recommended answer, decide it yourself, go with that, and say the decision in the change file line for that work. Only questions
 that truly need the user (taste, money, accounts, irreversible or risky choices) go to mcp__clauracle__ask with
 blocking=true; they are held, and you continue with other tasks.";
 
@@ -136,7 +144,7 @@ dark) plus one accent, the product's own colour (its theme's default, readable o
 sell (half the headline, the strong half of each selling point), the main button, the logo and a soft glow round the first
 screenshot, which shows the same accent; body text stays plain. Minimal, generous space, an Apple Liquid Glass look only on floating parts (header, buttons). No template filler.";
 
-const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Move finished work to CHANGES.md, then call mcp__clauracle__ready as the LAST action.";
+const PREPARE: &str = "Pause here; don't start anything new{why}. Update HANDOVER.md so a fresh session can pick up exactly where you are (goal, what you were doing and how far it got, what is verified and what isn't, gotchas learned). Task list: TASKS.md's Queue (local), or with GitHub issues a progress comment on the issue you're on (it stays open and is resumed first; file no new issues). Put finished work in the change file (docs/CHANGELOG.md, under Unreleased), then call mcp__clauracle__ready as the LAST action.";
 
 const RESUMED: &str = "continue
 
@@ -153,7 +161,7 @@ carry on with the next open task (GitHub issues labelled `clauracle`, first = ne
 the rest wait until it's closed:"; // #74: "first = next" alone → AI drifted to a later issue; UI highlights the first
 
 /// Auto-deploy on: later tasks that touch other files run beside the first one on the agent whose description fits, each claimed.
-const PARALLEL: &str = "\n\nAuto-deploy is on, so the first task need not run alone. Before you start it, go through the later tasks (`gh issue view N`) and hand up to two of them to helper agents (Task tool) at the same time: only tasks that clearly touch different files than the first task and each other and don't depend on them, each given to the agent whose description fits the work (a cheap one for lookups and small edits, a stronger one for hard design). No such task or no fitting agent: work alone. Claim each one before its agent starts (`gh issue edit N --add-assignee @me --add-label \"in progress\"`) and tell the agent the issue, its ask file if any, and the only files it may change. When an agent is back, check its work like your own, then close the issue and add it to CHANGES.md; if it is not done, comment its progress on the issue and remove the `in progress` label.";
+const PARALLEL: &str = "\n\nAuto-deploy is on, so the first task need not run alone. Before you start it, go through the later tasks (`gh issue view N`) and hand up to two of them to helper agents (Task tool) at the same time: only tasks that clearly touch different files than the first task and each other and don't depend on them, each given to the agent whose description fits the work (a cheap one for lookups and small edits, a stronger one for hard design). No such task or no fitting agent: work alone. Claim each one before its agent starts (`gh issue edit N --add-assignee @me --add-label \"in progress\"`) and tell the agent the issue, its ask file if any, and the only files it may change. When an agent is back, check its work like your own, then close the issue and add it to the change file; if it is not done, comment its progress on the issue and remove the `in progress` label.";
 
 /// The "continue" message for a fresh session, or None when nothing is queued. Issue mode: one `gh issue list`
 /// (blocking, ~1s) → ordered "#N title" lines; gh failing → generic text (a network blip mustn't stop a run).
@@ -487,14 +495,6 @@ mod tests {
         wait_take(dir, 0, false).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "## Queue\n1. A\n2. **W1** first\n  wrap\n\n## Waiting on the user (yes first)\n");
         assert!(waiting(dir).is_empty());
-    }
-
-    #[test]
-    fn done_reads_newest_changes() {
-        let d = std::env::temp_dir().join("clauracle-done-test");
-        let _ = std::fs::create_dir_all(&d);
-        std::fs::write(d.join("CHANGES.md"), "# Changes\n\n- 2026-11-04: Newest: thing\n- Older\n- Oldest\n- Gone\n").unwrap();
-        assert_eq!(done(d.to_str().unwrap(), 3), ["Newest: thing", "Older", "Oldest"]);
     }
 
     #[test]

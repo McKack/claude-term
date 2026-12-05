@@ -344,7 +344,10 @@ pub fn release(dir: &str, user: &str, tag: &str, files: &[String], ci: bool, mai
         }
     }
     let sha = sha.map_or_else(|| run("git", &["rev-parse", "HEAD"], Some(dir), &[]).stdout.trim().to_string(), str::to_string);
-    let mut a = vec!["release", "create", tag, "--title", tag, "--generate-notes", "--target", &sha];
+    // the change file's lines for this version (or Unreleased) are the notes; none written = GitHub makes them
+    let notes = change_notes(dir, tag);
+    let mut a = vec!["release", "create", tag, "--title", tag, "--target", &sha];
+    match &notes { Some(n) => a.extend(["--notes", n.as_str()]), None => a.push("--generate-notes") }
     a.extend(files.iter().map(String::as_str));
     let o = run("gh", &a, Some(dir), &env);
     if o.ok && !ci {
@@ -357,6 +360,7 @@ pub fn release(dir: &str, user: &str, tag: &str, files: &[String], ci: bool, mai
             for id in l.stdout.split_whitespace() { run("gh", &["run", "cancel", id], Some(&dir), &env); }
         });
     }
+    if o.ok && notes.is_some() { let _ = change_ship(dir, tag); } // Unreleased → the version; committed with the next work
     if o.ok { Ok(o.stdout.trim().to_string()) } else { Err(o.stderr.trim().to_string()) }
 }
 

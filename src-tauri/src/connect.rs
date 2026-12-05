@@ -208,7 +208,7 @@ fn ignored(app: &AppHandle, p: &store::Project) -> R<()> {
 /// App keys → the project's .env: never over another value, never into a file git would commit.
 fn app_keys(app: &AppHandle, p: &store::Project, kv: &[(String, String)]) -> R<()> {
     let file = std::path::Path::new(&p.path).join(".env");
-    let old = store::env_parse(&std::fs::read_to_string(&file).unwrap_or_default());
+    let old = store::env_parse(&store::env_text(&file).unwrap_or_default());
     ignored(app, p)?;
     let (mut put, mut kept): (Vec<(&str, Option<&str>)>, Vec<&str>) = (vec![], vec![]);
     for (k, v) in kv.iter().filter(|(k, _)| !vaulted(k)) {
@@ -220,7 +220,7 @@ fn app_keys(app: &AppHandle, p: &store::Project, kv: &[(String, String)]) -> R<(
 /// What the app itself needs, made from the account's key: Resend → a key that can only send; Supabase → the address and keys of
 /// the project named like this folder (another one only when the user says so: `use_project`).
 fn prepare(app: &AppHandle, p: &store::Project, s: &Svc, key: &str) -> R<()> {
-    let has = |k: &str| store::env_parse(&std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default()).iter().any(|(x, v)| x == k && !v.is_empty());
+    let has = |k: &str| store::env_parse(&store::env_text(&std::path::Path::new(&p.path).join(".env")).unwrap_or_default()).iter().any(|(x, v)| x == k && !v.is_empty());
     match s.kind {
         "resend" if !has("RESEND_API_KEY") => {
             let name: String = format!("{} (Pubbi)", p.name).chars().take(50).collect();
@@ -315,7 +315,7 @@ fn selects(tool: &str, args: &Value) -> bool {
     tool == "execute_sql" && args["query"].as_str().is_some_and(|q| { let q = q.trim_start().to_lowercase(); ["select", "with", "explain"].iter().any(|w| q.starts_with(w)) })
 }
 fn work(s: &Svc, p: &store::Project, key: &str, tool: &str, args: &Value) -> R<String> {
-    let env = || store::env_parse(&std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
+    let env = || store::env_parse(&store::env_text(&std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
     match (s.kind, tool) {
         ("supabase", "use_project") => return release::supabase_fill(p, key, Some(args["ref"].as_str().unwrap_or(""))),
         ("vercel", "put_env") => return put_env(s, key, &env(), args),

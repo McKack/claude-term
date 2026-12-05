@@ -20,6 +20,8 @@ mod build;
 pub use build::*;
 mod tasks;
 pub use tasks::*;
+mod changes;
+pub use changes::*;
 
 pub const MAIN: &str = "Main"; // the account `claude` itself is logged in as (no stored token)
 /// Debug builds: scripts/live.js runs a copy with its own settings, keychain entries and app ID, beside the user's Pubbi.

@@ -89,12 +89,13 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
     if step == "build" { let _ = std::fs::write(&marker, ""); }
     if cfg!(windows) && step == "build" { free_locked_exes(&p.path); }
     let sign = store::sign_env(&p.path);
+    let vault = store::vault_env(&p.path); // .env in the keychain: only what Pubbi runs gets the values
     let mut cmds = if matches!(only, Some("linux" | "macos")) { vec![] } else { vec![(cmd.clone(), shell(&cmd), None::<String>)] }; // linux/macos alone = only their WSL / Mac pass
     // #131: Windows + Linux target + WSL → 2nd pass in WSL (args set by Rust, no cmd.exe quoting); WSLENV forwards signing keys
     if cfg!(windows) && step == "build" && (only == Some("linux") || only.is_none() && !local && p.targets.iter().any(|t| t == "linux")) && store::wsl_ok() {
         let mut w = tokio::process::Command::new("wsl");
         w.args(["-e", "bash", "-lc", &store::wsl_script(pid, &cmd)])
-            .env("WSLENV", sign.iter().map(|(k, _)| k.as_str()).chain(std::env::var("WSLENV").ok().as_deref()).collect::<Vec<_>>().join(":"));
+            .envs(vault.iter().cloned()).env("WSLENV", sign.iter().chain(&vault).map(|(k, _)| k.as_str()).chain(std::env::var("WSLENV").ok().as_deref()).collect::<Vec<_>>().join(":"));
         #[cfg(windows)]
         w.creation_flags(0x0800_0000);
         cmds.push((format!("wsl: {cmd} (Linux)"), w, None));
@@ -129,7 +130,7 @@ pub async fn run_step(app: &AppHandle, st: &Arc<State>, pid: &str, step: &str) -
             break;
         }
     }
-    c.current_dir(&p.path).envs(sign.iter().cloned()).envs(store::gh_env(&p.gh)).envs(store::gcloud_env(&p.gaccount, &p.gcp))
+    c.current_dir(&p.path).envs(vault.iter().cloned()).envs(sign.iter().cloned()).envs(store::gh_env(&p.gh)).envs(store::gcloud_env(&p.gaccount, &p.gcp))
         .stdin(if input.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     if step == "run" { c.env("BROWSER", "none"); } // the Browser tab shows it, so the dev server opens no window of its own

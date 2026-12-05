@@ -65,9 +65,8 @@ input:focus, select:focus, textarea:focus { border-color:var(--accent); }
 input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 input[type=range] { padding:0; border:0; background:none; accent-color:var(--accent); } /* F17: one reset, not per use */
 .dim { color:var(--dim); } .faint { color:var(--faint); } .err { color:var(--err); } .ok { color:var(--ok); } small { font-size:var(--fs-sm); }
-.row { display:flex; gap:8px; align-items:center; } .qw { display:block; width:calc(100% - 38px); text-align:left; } /* #441 = #newTask width (row − 30px .ib − 8px gap) */ .wrap { flex-wrap:wrap; } .grow { flex:1; min-width:0; }
+.row { display:flex; gap:8px; align-items:center; } .qw { display:block; width:100%; text-align:left; } /* #441 = the New task field width */ .wrap { flex-wrap:wrap; } .grow { flex:1; min-width:0; }
 .label { font-size:var(--fs-sm); font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
-.btn.cxab { font-size:var(--fs-sm); font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); } .btn.cxab:hover { color:var(--accent); }
 .pill { font-size:var(--fs-sm); padding:1px 8px; border-radius:99px; background:var(--soft); color:var(--accent); white-space:nowrap; } .pill.dim { background:none; padding-inline:2px; color:var(--dim); } /* plain info; a filled .pill = waits on you or active now */ .pill.err { background:color-mix(in srgb, var(--err) 12%, transparent); color:var(--err); }
 .hint { font-size:var(--fs); color:var(--dim); margin:0 0 8px; } .val { font-size:var(--fs-sm); font-variant-numeric:tabular-nums; color:var(--dim); min-width:4ch; text-align:right; } /* #404 one count look: accent = attention, dim = progress n/m */
 /* #404 one grip look = composer's: rounded, inset, accent 30% */
@@ -847,6 +846,19 @@ dialog::backdrop { background:#0000004d; backdrop-filter:blur(2px); }
 h1, h2, h3, dialog h2, .brandname, #pname, .sh h3 { font-family:var(--head); font-weight:600; letter-spacing:0; }
 .btn { border-width:2px; font-weight:700; padding:3px 14px; } .btn.sm { padding:1px 10px; } .btn.primary { border-color:var(--primary); } .btn.ghost { border-color:transparent; }
 .btn.big { border:2px solid var(--text); font-weight:800; padding:11px 22px; } .btn.big:hover { background:var(--hover); } .btn.big.primary { background:var(--primary); border-color:var(--primary); color:var(--ink); } .btn.big.primary:hover { background:var(--primary2); }
+/* no tiny parts: the smallest text is 12.5px, badges and small icon buttons grow with it */
+:root { --fs-xs:12.5px; --fs-sm:13.5px; --fs:14.5px; --fs-md:15px; --ib-md:30px; --ib-sm:24px; }
+/* buttons: two heights, both easy to hit (36px regular, 32px small); no tracked capitals for section labels */
+.btn { min-height:36px; padding:5px 16px; } .btn.sm { min-height:32px; padding:3px 12px; }
+.label, .acard h5, .menu .mcap, .ordiv { text-transform:none; letter-spacing:0; font-size:var(--fs); font-weight:700; color:var(--dim); }
+.gnum { min-width:18px; height:18px; font:700 var(--fs-xs)/18px system-ui; padding:0 4px; } .av { font-size:12.5px; }
+.qedit svg, .edpair .edsw2 svg { width:14px; height:14px; } .att .anote svg { width:13px; height:13px; } .spin { width:16px; height:16px; } .termcard .tl .i { width:14px; height:14px; }
+/* an empty state's actions: centred, as wide as their words */
+.erow { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:6px; } .erow > .btn { padding:8px 20px; border-color:var(--text); }
+/* one add field: a pill like the composer, the + inside it */
+.addf { display:flex; align-items:center; gap:6px; margin-top:6px; background:var(--card); border:2px solid var(--line); border-radius:99px; padding:4px 4px 4px 18px; } .addf:focus-within { border-color:var(--accent); }
+.addf > input { flex:1; min-width:0; border:0 !important; background:none !important; box-shadow:none !important; outline:none; border-radius:0 !important; padding:8px 0; font:inherit; font-weight:600; } .addf > input::placeholder { color:var(--faint); font-weight:500; }
+.addf > .ib { --ib:36px; flex:none; border-radius:99px; background:var(--primary); color:var(--ink); } .addf > .ib:hover { background:var(--primary2); color:var(--ink); } .addf:has(> input:placeholder-shown) > .ib { background:var(--hover); color:var(--dim); }
 .seg { background:var(--card); border:1.5px solid var(--line); border-radius:99px; padding:3px; } .seg button { border-radius:99px; font-weight:700; padding:4px 12px; } .seg button.on { background:var(--primary); color:var(--ink); box-shadow:none; }
 .menu { border-radius:18px; } .menu button { border-radius:12px; }
 #wbar:has(> #head), #main > #head { border-bottom:0; }
@@ -872,12 +884,12 @@ h1, h2, h3, dialog h2, .brandname, #pname, .sh h3 { font-family:var(--head); fon
 .simple .msg code.fchip.fchip { background:var(--chip); color:var(--text); font-weight:700; padding:1px 10px; font-size:14px; } .simple .msg .fchip .i { display:none; }
 /* work: plain step lines under what he said, a star ticks each */
 .simple #log:not(.term) .col > .tools.tools.termcard { display:block; margin:-10px 0 0 var(--gut); padding:0; background:none; border:0; box-shadow:none; outline:0; } .simple #log .col > .tools > :not(.steps) { display:none; }
-.simple .steps { display:flex; flex-direction:column; gap:4px; } .step { display:flex; align-items:center; gap:10px; font-size:14px; color:var(--dim); } .step b { font-weight:800; } .step .tk { width:14px; height:14px; flex:none; fill:var(--pubbi); } .step.now { color:var(--text); font-weight:700; } .step.now .tk { fill:none; stroke:var(--pubbi); stroke-width:40; }
+.simple .steps { display:flex; flex-direction:column; gap:4px; } .step { display:flex; align-items:center; gap:10px; font-size:14px; color:var(--dim); } .step b { font-weight:800; } .step .tk { width:20px; height:20px; flex:none; } .step.now { color:var(--text); font-weight:700; } .step.now .tk { animation:tkhop .5s ease-in-out infinite alternate; } @keyframes tkhop { to { transform:translateY(-3px); } } /* the step he is on: Pubbi hops */
 /* what needs you: the pink card, at the text's edge */
 .simple #log .crow.claude:has(.part:not(.pv)) > .av { visibility:hidden; } .simple #log .crow.claude:has(.part:not(.pv)) .cb { max-width:620px; }
 .simple #log .crow.claude .msg.claude.part:not(.pv) { padding:20px 22px; } .simple #log .msg.part:not(.pv) > .ptext { font-size:20px; margin-bottom:12px; } .simple #log .msg.part:not(.pv) .pbody { margin-top:0; font-size:15px; color:var(--text); }
 .simple #log .msg.part:not(.pv) .pbody :is(small, .dim) { color:var(--text); font-size:15px; } .simple #log .part .btn { padding:12px 22px; font-size:15px; }
-.simple #qr:not([hidden]) { padding:0; } #qr button { padding:8px 16px; font-size:14px; }
+.simple #qr:not([hidden]) { padding:0; } #qr button { padding:8px 16px; font-size:14px; } #qr button { display:inline-flex; align-items:center; gap:8px; } #qr button > .i { width:16px; height:16px; flex:none; color:var(--pubbi); } /* a suggestion: Pubbi's sparkle in front */
 /* the composer */
 .simple #dock #composer { padding:14px 14px 10px 22px; } .simple #prompt { font-size:16px; } .simple #status { opacity:1; } .simple #status > button:not(#aisel):not(.pill) { display:none; }
 .simple #aisel { background:var(--chip); border-radius:99px; padding:6px 12px; font-size:14px; font-weight:700; color:var(--dim); } .simple #aisel > svg:first-child { display:none; } .simple #aisel b.lb { font:600 14px var(--head); color:var(--text); }
@@ -906,3 +918,19 @@ dialog.tview { background:var(--bg); backdrop-filter:none; -webkit-backdrop-filt
 
 /* his shapes are redrawn every frame: a press on one would be gone by the release (no click), so the frame takes every click */
 :is(#botsvg, #onbbot) * { pointer-events:none; }
+
+/* the file viewer's chat with Pubbi, on the right */
+.viewer:has(> .vchat) { grid-template-columns:auto minmax(0,1fr) minmax(280px,32%); } .viewer:has(> .vchat) > .vctx { grid-column:1/3; }
+.vchat { grid-row:2/4; grid-column:3; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border-left:1px solid var(--line); min-height:0; }
+.vch { display:flex; gap:8px; align-items:center; font-size:var(--fs-md); } .vch .i { width:18px; height:18px; color:var(--pubbi); }
+.vcl { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:10px; font-size:var(--fs-md); } .vcl .empty { text-align:left; padding:0; }
+.vcl .vq { align-self:flex-end; max-width:90%; background:var(--ysoft); border-radius:18px 18px 6px 18px; padding:8px 14px; font-weight:600; overflow-wrap:anywhere; } .vcl .va { overflow-wrap:anywhere; } .vcl .va > :first-child { margin-top:0; } .vcl .va .spin { display:inline-block; vertical-align:-3px; margin-right:6px; }
+/* Tasks: the New task field and the Tasks/Handover row share one look: a 44px pill, the row's buttons inside it at the end */
+#atp .addf { height:52px; box-sizing:border-box; margin:0 0 4px; padding:2px 2px 2px 16px; } #atp .addf > .ib { --ib:36px; }
+#atp .qbar { display:flex; align-items:center; gap:2px; height:52px; box-sizing:border-box; margin:0; padding:2px 4px 2px 2px; background:var(--card); border:2px solid var(--line); border-radius:99px; }
+#atp .qbar > .seg { border:0; padding:0; background:none; } #atp .qbar > .label { padding-left:12px; } #atp .qbar > .ib { --ib:34px; border-radius:99px; } #atp .qbar > .btn { min-height:34px; }
+/* concentric: 46px pills, 4px around everything inside (2px border + 4px gap + 34px parts) */
+#atp .addf { height:46px; padding:4px 4px 4px 18px; } #atp .addf > .ib { --ib:34px; }
+#atp .qbar { height:46px; padding:4px; gap:4px; } #atp .qbar > .seg { display:flex; gap:2px; } #atp .qbar > .seg button { height:34px; padding:0 16px; display:inline-flex; align-items:center; gap:6px; }
+#atp .qbar > .ib { --ib:34px; } #atp .qbar > .btn { min-height:34px; height:34px; }
+#atp .sh + .addf { margin-top:2px; } #atp .tlist + .sh { margin-top:14px; } /* a little air before each group (Plan, Handover) */

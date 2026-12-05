@@ -171,7 +171,7 @@ pub(crate) fn bang(st: St, pid: String, cmd: String) -> R<Value> {
     c.args([flag, &cmd]).current_dir(&p.path).stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     for (k, _) in std::env::vars() { if k.starts_with("CLAUDE") || k == "NO_COLOR" { c.env_remove(k); } } // dogfooding under Claude Code
-    for (k, v) in store::gh_env(&p.gh).into_iter().chain(store::gcloud_env(&p.gaccount, &p.gcp)) { c.env(k, v); }
+    for (k, v) in store::gh_env(&p.gh).into_iter().chain(store::gcloud_env(&p.gaccount, &p.gcp)).chain(store::vault_env(&p.path)) { c.env(k, v); }
     let mut ch = c.spawn().map_err(|e| e.to_string())?;
     #[cfg(windows)] { use std::os::windows::io::AsRawHandle; adopt_raw(ch.as_raw_handle() as usize); }
     track(ch.id());

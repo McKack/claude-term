@@ -236,7 +236,7 @@ pub(crate) fn supabase_fill(p: &store::Project, tok: &str, want: Option<&str>) -
         .into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) };
     let ps = api("projects")?;
     let ps = ps.as_array().cloned().unwrap_or_default();
-    let env = store::env_parse(&std::fs::read_to_string(&envp).unwrap_or_default());
+    let env = store::env_parse(&store::env_text(&envp).unwrap_or_default());
     let named = want.filter(|w| !w.is_empty()).map(String::from);
     let old = env.iter().find(|(k, _)| k == "SUPABASE_URL").and_then(|(_, u)| u.split("//").nth(1)?.split('.').next().map(String::from)).filter(|r| !r.is_empty());
     let dir = std::path::Path::new(&p.path).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
@@ -264,7 +264,7 @@ pub(crate) fn site_auto(st: St, pid: String, host: String) -> R<String> {
     let p = st.project(&pid).ok_or("no such project")?;
     let (p, host) = match host.strip_suffix('2') { Some(h) => (site_second(&p)?, h.to_string()), None => (p, host) }; // the same step for the second address
     let envp = std::path::Path::new(&p.path).join(".env");
-    let text = std::fs::read_to_string(&envp).unwrap_or_default();
+    let text = store::env_text(&envp).unwrap_or_default();
     let get = |k: &str| store::env_parse(&text).into_iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v).ok_or(format!("fill {k} first"));
     let fill = |k: &str, v: &str| store::env_put(&envp, &[(k, Some(v))]).map(|_| v.to_string()); // fresh read ∵ text is from before the API call
     let err = |e: ureq::Error| match e { ureq::Error::Status(c, r) => format!("{c}: {}", r.into_string().unwrap_or_default()), e => e.to_string() };
@@ -470,7 +470,7 @@ fn site_second(p: &store::Project) -> R<store::Project> {
 }
 
 fn site_env(p: &store::Project) -> impl Fn(&str) -> R<String> {
-    let env = store::env_parse(&std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
+    let env = store::env_parse(&store::env_text(&std::path::Path::new(&p.path).join(".env")).unwrap_or_default());
     move |k| env.iter().find(|(x, v)| x == k && !v.is_empty()).map(|(_, v)| v.clone()).ok_or(format!("fill {k} first"))
 }
 
@@ -838,13 +838,16 @@ pub(crate) async fn release_check(st: St<'_>, pid: String) -> R<Value> {
     let p = st.project(&pid).ok_or("no such project")?;
     tauri::async_runtime::spawn_blocking(move || {
         let root = std::path::PathBuf::from(&p.path);
-        let files: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().to_uppercase(), e.path())).collect();
+        let ls = |d: std::path::PathBuf| -> Vec<(String, std::path::PathBuf)> { std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().to_uppercase(), e.path())).collect() };
+        let files = ls(root.clone());
+        // GitHub finds README and the community files in .github/, the root and docs/ (that order); LICENSE only counts at the root
+        let docs: Vec<_> = ls(root.join(".github")).into_iter().chain(files.iter().cloned()).chain(ls(root.join("docs"))).collect();
         let has = |pre: &[&str]| files.iter().any(|(n, _)| pre.iter().any(|x| n.starts_with(x)));
         // #264 licence id guessed from the file text → preselect on Confirm. ponytail: first-match keywords, not SPDX matching
         let lic_f = files.iter().find(|(n, _)| ["LICENSE", "LICENCE", "COPYING"].iter().any(|x| n.starts_with(x))).map(|(_, f)| f);
         let lic_id = lic_f.and_then(|f| std::fs::read_to_string(f).ok()).map_or("", |t| lic_guess(&t));
         let lic_file = lic_f.and_then(|f| f.file_name()).map(|n| n.to_string_lossy().to_string()); // #363 row label = real name
-        let readme = files.iter().find(|(n, _)| n.starts_with("README")).and_then(|(_, f)| std::fs::read_to_string(f).ok()).map_or(0, |t| t.lines().count());
+        let readme = docs.iter().find(|(n, _)| n.starts_with("README")).and_then(|(_, f)| std::fs::read_to_string(f).ok()).map_or(0, |t| t.lines().count());
         let ver = version_of(&root);
         let git = |a: &[&str]| store::run("git", a, Some(&p.path), &[]);
         // #119: highest version tag incl. remote ones (gh release create tags on GitHub only → describe saw v0.1.1 after v0.1.2)
@@ -884,11 +887,11 @@ pub(crate) async fn release_check(st: St<'_>, pid: String) -> R<Value> {
         let tag_t = if tag.ok { ct(&["log", "-1", "--format=%ct", tag.stdout.trim()]) } else { 0 };
         let code_t = store::code_time(&p.path);
         // an uncommitted edit counts as updated: the Fix writes README without committing it
-        let readme_old = tag_t > 0 && code_t > tag_t && ct(&["log", "-1", "--format=%ct", "--", "README*"]) < tag_t
-            && git(&["status", "--porcelain", "--", "README*"]).stdout.trim().is_empty();
+        let readme_old = tag_t > 0 && code_t > tag_t && ct(&["log", "-1", "--format=%ct", "--", "README*", "docs/README*", ".github/README*"]) < tag_t
+            && git(&["status", "--porcelain", "--", "README*", "docs/README*", ".github/README*"]).stdout.trim().is_empty();
         let deps = lic_deps(&root, &p.license); // #412
         let cmiss = credits_miss(&root, &deps);
-        json!({"deps": deps, "credits_miss": cmiss, "readme": readme, "readme_old": readme_old, "credits": has(&["CREDITS"]), "ci_os": ci_os, "license": has(&["LICENSE", "LICENCE", "COPYING"]), "lic_id": lic_id, "lic_file": lic_file,"changelog": has(&["CHANGELOG", "HISTORY", "RELEASES"]),
+        json!({"deps": deps, "credits_miss": cmiss, "readme": readme, "readme_old": readme_old, "credits": has(&["CREDITS"]), "ci_os": ci_os, "license": has(&["LICENSE", "LICENCE", "COPYING"]), "lic_id": lic_id, "lic_file": lic_file,"changelog": store::change_file(&p.path).is_file() || has(&["CHANGELOG", "HISTORY", "RELEASES"]),
                "version": ver.as_ref().map(|v| &v.0), "vfile": ver.as_ref().map(|v| v.1), "tag": if tag.ok { tag.stdout.trim() } else { "" },
                "clean": git(&["status", "--porcelain"]).stdout.trim().is_empty(), "icon": icon.map(|i| i.0), "icon_px": icon.and_then(|i| i.1), "remote": remote, "code_t": code_t,
                "ci": ci, "sign": store::sign_env(&p.path).into_iter().map(|(k, _)| k).collect::<Vec<_>>()})
@@ -1015,7 +1018,7 @@ pub(crate) fn gh_secrets(st: St, pid: String) -> R<Vec<String>> {
 #[tauri::command(async)]
 pub(crate) fn gh_secrets_set(st: St, pid: String, keys: Vec<String>) -> R<usize> {
     let p = st.project(&pid).ok_or("no such project")?;
-    let text = std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).unwrap_or_default();
+    let text = store::env_text(&std::path::Path::new(&p.path).join(".env")).unwrap_or_default();
     let vals: Vec<(String, String)> = store::env_parse(&text).into_iter().filter(|(k, v)| keys.contains(k) && !v.is_empty()).collect();
     if vals.is_empty() { return Err("none of those keys have a value in .env".into()); }
     let tmp = apple_dir(&pid)?.join("secrets.env");

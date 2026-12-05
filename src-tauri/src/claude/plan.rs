@@ -210,12 +210,8 @@ pub fn plans(dir: &str) -> Vec<Value> {
 
 /// The visible part of a session's transcript (~/.claude/projects/*/<id>.jsonl), last 300 entries.
 
-/// The newest `n` entries of CHANGES.md (newest first, one bullet per change): what was done lately.
-pub fn done(dir: &str, n: usize) -> Vec<String> {
-    let text = std::fs::read_to_string(std::path::Path::new(dir).join("CHANGES.md")).unwrap_or_default();
-    text.lines().filter_map(|l| l.trim_start().strip_prefix("- ")).take(n)
-        .map(|l| l.split_once(": ").filter(|(d, _)| d.len() <= 12).map_or(l, |(_, rest)| rest).to_string()).collect() // drop a "2026-11-04: " prefix
-}
+/// The newest `n` lines of the project's change file: what was done lately.
+pub fn done(dir: &str, n: usize) -> Vec<String> { crate::store::changes_done(dir, n) }
 
 pub fn history(session: &str) -> Vec<Value> {
     let root = dirs::home_dir().unwrap_or_default().join(".claude/projects");

@@ -9,7 +9,8 @@ const html = `<!doctype html><title>Check</title><h1>Hello</h1><button onclick="
 <button style="position:fixed;left:0;top:300px">Covered</button><div id="lid" style="position:fixed;left:0;top:280px;width:300px;height:80px;background:#ddd"></div>
 <form method="post"><input name="q" placeholder="Post"><button>Go on</button></form><button onclick="done.textContent='MADE'">Create new secret key</button>
 <script>console.error('boom'); document.cookie = 'who=' + location.hostname</script>`;
-const P = {'/login': '<title>Login</title><form><input type="email" name="email" placeholder="Email"><input type="password" value=""></form>',
+const P = {'/darklit': '<title>Dark</title><body style="background:#15131a;color:#eee"><button id="go">Go on</button></body>',
+  '/login': '<title>Login</title><form><input type="email" name="email" placeholder="Email"><input type="password" value=""></form>',
   '/copylit': `<title>Lit</title><div><div>Publishable key</div><button id="no">Copy</button></div><div style="margin-top:900px"><div>Copy key</div><code>ABC...</code><button id="yes" aria-label="Reveal copy key" onclick="this.remove()">Reveal</button></div>`,
   '/takelate': `<title>Late</title><p>wait</p><script>setTimeout(() => document.body.append('Your key ${TK}'), 4000)</script>`,
   '/loginlate': '<title>Login</title><form><input type="password"></form><script>setTimeout(() => document.forms[0].remove(), 4000)</script>',
@@ -66,6 +67,8 @@ srv.listen(0, '0.0.0.0', () => {
     r = await T('take', {key: 'STRIPE_AGENT_KEY'}); ok('agent key never taken to .env', /never goes in .env/.test(r), r);
     r = await T('open', {url: '${F}keynames'}); r = await T('outline'); ok('outline: names only', /Create restricted key/.test(r) && /Name it/.test(r) && !/${TK}|123456|typed-secret/.test(r), r);
     r = await T('point', {ref: 0, text: 'press this one'}); ok('point', /BUTTON .*press this one/.test(await lit()), await lit());
+    ok('light page: dark Pubbi', !(await lit()).includes('[dark]'), await lit());
+    await T('open', {url: '${F}darklit'}); r = await T('point', {ref: 0, text: 'press this one'}); ok('dark page: light Pubbi', (await lit()).includes('[dark]'), await lit());
     const seen = [], ud = await window.__TAURI__.event.listen('clauracle', e => { if (e.payload.event === 'webdone') seen.push(e.payload.data.text); }), till = async rx => { for (let i = 0; i < 24 && !seen.some(x => rx.test(x)); i++) await new Promise(r => setTimeout(r, 500)); return seen.some(x => rx.test(x)); };
     await T('open', {url: '${F}loginlate'}); r = await T('wait', {text: 'zzz', ms: 1500}); ok('wait says he keeps watching', /keeps watching/.test(r), r); ok('sees the sign-in is done', await till(/signed in/), seen.join());
     await T('open', {url: '${F}takelate'}); r = await T('take', {key: 'CLCHECK_KEY', ms: 1500}); ok('take says he keeps watching', /keeps watching/.test(r), r); ok('takes the key later by himself', await till(/CLCHECK_KEY is in .env/) && !seen.join().includes('${TK}'), seen.join());

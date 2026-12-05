@@ -430,10 +430,13 @@ const shown = {};
 const drawEnv = () => drawServices();
 const secretsFold = files => fold('svc-secrets', 'Secrets' + infoI('.env files. Values stay hidden until you show them.'), envHtml(files), 0,
   `<span class="pill dim">${files.length} file${files.length === 1 ? '' : 's'}</span>`);
+// .env values into the system keychain or back into the file; the switch goes back if that fails
+async function envVault(el) { el.disabled = true; try { await call('env_vault', {pid: cur, on: el.checked}); toast(el.checked ? 'The values are in the keychain now. The file keeps only the names.' : 'The values are back in the .env file.', 'ok'); } catch (e) { el.checked = !el.checked; toast(String(e), 'err'); } el.disabled = false; drawEnv(); }
 function envHtml(files) {
   return (P().hide_env ? '<p class="hint">Pubbi can\'t read these files.</p>' : '')
     + files.map(f => `<div class="envfile"><div class="row"><b class="grow mono">${esc(f.file)}</b>
       ${f.ignored === false ? `<span class="pill err">not git-ignored</span><button class="btn sm ghost" onclick="call('env_ignore', {pid:cur, file:'${esc(f.file)}'}).then(drawEnv)">Ignore it</button>` : f.ignored ? '<small class="ok">git-ignored</small>' : ''}</div>
+      ${f.file === '.env' ? optRow('Keep the values in the keychain' + infoI('The file keeps only the names. Run, Build, Deploy and your ! commands get the values; the AI and scripts it starts never do.'), '', sw(f.vault, `envVault(this)`)) : ''}
       ${f.keys.map(([k, v]) => { const id = f.file + ':' + k; return `<div class="kv"><span class="k sel">${esc(k)}</span>
         <span class="row" style="gap:0"><button class="ib" title="${shown[id] ? 'Hide' : 'Show'}" onclick="shown['${esc(id)}']=!shown['${esc(id)}']; drawEnv()">${icon('eye')}</button><button class="ib" title="Copy" onclick='navigator.clipboard.writeText(${esc(JSON.stringify(v))})'>${icon('copy')}</button><button class="ib" title="Edit" onclick="editKey('${esc(f.file)}', '${esc(k)}')">${icon('pen')}</button><button class="ib" title="Delete" onclick="keyDel('${esc(f.file)}', '${esc(k)}')">${icon('trash')}</button></span>
         <span class="v sel">${v ? (shown[id] ? esc(v) : '•'.repeat(Math.min(24, v.length))) : '<i>empty</i>'}</span></div>`; }).join('')}

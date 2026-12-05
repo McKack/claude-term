@@ -754,7 +754,7 @@ pub(crate) fn dev_scan(cfg: &store::Config, kinds: &[(String, Vec<String>)]) -> 
     let saved: Vec<(String, Vec<(String, String)>)> = cfg.devs.iter().map(|d| (d.kind.clone(), dev_file_keys(&d.id))).collect();
     let mut found: Vec<(String, Vec<(String, String)>, Vec<String>, Vec<String>)> = vec![];
     for p in &cfg.projects {
-        let Ok(t) = std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")) else { continue };
+        let Ok(t) = store::env_text(&std::path::Path::new(&p.path).join(".env")) else { continue };
         let env = store::env_parse(t.trim_start_matches('\u{feff}'));
         for (kind, keys) in kinds {
             let have: Vec<(String, String)> = keys.iter().filter_map(|k| env.iter().find(|(x, v)| x == k && !v.trim().is_empty()).map(|(x, v)| (x.clone(), v.trim().to_string()))).collect();
@@ -830,7 +830,7 @@ pub(crate) fn dev_import(st: St, kind: String, keys: Vec<String>, pids: Vec<Stri
     let env = match &ssh {
         Some(a) => ssh_hosts(&ssh_dir()).into_iter().find(|(x, _)| x == a).map(|(_, kv)| kv).ok_or("that server is no longer in your ssh config")?,
         None => { let p = st.project(pids.first().ok_or("no project")?).ok_or("no such project")?;
-            store::env_parse(std::fs::read_to_string(std::path::Path::new(&p.path).join(".env")).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}')) }
+            store::env_parse(store::env_text(&std::path::Path::new(&p.path).join(".env")).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}')) }
     };
     let kv: Vec<(String, String)> = keys.iter().filter_map(|k| env.iter().find(|(x, _)| x == k).cloned()).collect();
     if kv.is_empty() { return Err("those keys are no longer in the project's .env".into()); }

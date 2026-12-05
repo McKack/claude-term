@@ -67,9 +67,16 @@ pub(crate) fn stop_build(pid: String) -> bool {
 pub(crate) fn env_list(st: St, pid: String) -> R<Value> {
     let p = st.project(&pid).ok_or("no such project")?;
     Ok(json!(store::env_files(&p.path).iter().map(|f| {
-        let text = std::fs::read_to_string(std::path::Path::new(&p.path).join(f)).unwrap_or_default();
-        json!({"file": f, "ignored": store::git_ignored(&p.path, f), "keys": store::env_parse(&text)})
+        let text = store::env_text(&std::path::Path::new(&p.path).join(f)).unwrap_or_default();
+        json!({"file": f, "ignored": store::git_ignored(&p.path, f), "keys": store::env_parse(&text), "vault": f == ".env" && store::vault_is(&p.path)})
     }).collect::<Vec<_>>()))
+}
+
+/// The project's .env values into the system keychain (on) or back into the file (off).
+#[tauri::command(async)]
+pub(crate) fn env_vault(st: St, pid: String, on: bool) -> R<()> {
+    let p = st.project(&pid).ok_or("no such project")?;
+    store::vault_set(&p.path, on)
 }
 
 #[tauri::command(async)]

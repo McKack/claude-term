@@ -38,7 +38,7 @@ const infoSum = t => { let s = ''; for (const x of t.match(/[^.!?]+[.!?]*s*/g) |
 const infoI = tip => `<button class="ib" data-tip="${esc(infoSum(tip))}" data-info="${esc(tip)}" onclick="event.preventDefault(); event.stopPropagation(); infoTip(this)">${icon('info')}</button>`;
 const field = (label, control) => `<label class="fl"><span>${label}</span>${control}</label>`;
 // empty state + its next step (CLAUDE.md: never dead-end); act = button html
-const empty = (t, act = '') => `<p class="empty">${t}</p>${act ? `<div class="btnrow" style="justify-content:center">${act}</div>` : ''}`;
+const empty = (t, act = '') => `<p class="empty">${t}</p>${act ? `<div class="erow">${act}</div>` : ''}`;
 const startProj = `<button class="btn sm" onclick="menuAt(this, addItems())">${icon('plus')}Add project</button>`;
 const options = (map, val) => Object.entries(map).map(([k, l]) => `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(l)}</option>`).join('');
 

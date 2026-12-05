@@ -48,7 +48,7 @@ pub fn env_parse(text: &str) -> Vec<(String, String)> {
 /// or APPLE_API_*; Windows signs via tauri.conf signCommand/certificateThumbprint, AZURE_* feed trusted-signing-cli.
 /// Empty values dropped (empty APPLE_CERTIFICATE would make tauri fail instead of skip).
 pub fn sign_env(dir: &str) -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(std::path::Path::new(dir).join(".env")).unwrap_or_default();
+    let text = env_text(&std::path::Path::new(dir).join(".env")).unwrap_or_default();
     env_parse(&text).into_iter().filter(|(k, v)| !v.is_empty()
         && (k.starts_with("APPLE_") || k.starts_with("AZURE_") || k.starts_with("TAURI_SIGNING_") || k.starts_with("WINDOWS_CERTIFICATE"))).collect()
 }
@@ -86,7 +86,44 @@ pub fn env_put(path: &std::path::Path, kv: &[(&str, Option<&str>)]) -> Result<()
     };
     for (k, v) in kv { t = env_set(&t, k, *v); }
     if let Some(s) = dev_slot(path) { return kc_put(&s, &t); }
+    if vaulted(path) { kc_put(&vault_slot(path), &t)?; return write_atomic(path, vault_blank(&t).as_bytes()).map_err(|e| e.to_string()); }
     write_atomic(path, t.as_bytes()).map_err(|e| e.to_string())
+}
+
+// A project's .env with its values in the keychain ("vault"): the file keeps the names with empty values under VAULT_MARK,
+// so the AI and any process Pubbi doesn't start find nothing; Run, Build, Deploy and `!` commands get the values (vault_env).
+const VAULT_MARK: &str = "# Pubbi keeps the values of this file in the system keychain";
+fn vaulted(path: &Path) -> bool { std::fs::read_to_string(path).is_ok_and(|t| t.trim_start_matches('\u{feff}').starts_with(VAULT_MARK)) }
+fn vault_slot(path: &Path) -> String {
+    let p = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().to_lowercase();
+    format!("projenv:{:016x}", p.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))) // FNV-1a: stable across runs
+}
+fn vault_blank(t: &str) -> String {
+    let body: Vec<String> = t.lines().filter(|l| !l.starts_with(VAULT_MARK)).map(|l| {
+        let s = l.trim();
+        match s.trim_start_matches("export ").split_once('=') { Some((k, _)) if !s.starts_with('#') => format!("{}=", k.trim()), _ => l.to_string() }
+    }).collect();
+    format!("{VAULT_MARK}; Pubbi gives them only to what it runs (Run, Build, Deploy, ! commands). Turn this off in the project's .env settings.\n{}\n", body.join("\n"))
+}
+/// Is this project's .env in the keychain?
+pub fn vault_is(dir: &str) -> bool { vaulted(&Path::new(dir).join(".env")) }
+/// Moves the values of a project's .env into the keychain (on) or back into the file (off). Checked before the file changes.
+pub fn vault_set(dir: &str, on: bool) -> Result<(), String> {
+    let f = Path::new(dir).join(".env");
+    if on == vaulted(&f) { return Ok(()) }
+    let t = env_text(&f).map_err(|e| format!(".env can't be read: {e}"))?;
+    if on { kc_put(&vault_slot(&f), &t)?; return write_atomic(&f, vault_blank(&t).as_bytes()).map_err(|e| e.to_string()); }
+    write_atomic(&f, t.as_bytes()).map_err(|e| e.to_string())?;
+    let s = vault_slot(&f);
+    let n: usize = kc(&format!("{s}#n")).and_then(|e| e.get_password().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
+    for k in (0..n).map(|i| format!("{s}#{i}")).chain([format!("{s}#n")]) { if let Some(e) = kc(&k) { let _ = e.delete_credential(); } }
+    Ok(())
+}
+/// The values to hand to a process Pubbi starts in this project: all of them while the .env is in the keychain, else none (the file has them).
+pub fn vault_env(dir: &str) -> Vec<(String, String)> {
+    let f = Path::new(dir).join(".env");
+    if !vaulted(&f) { return vec![] }
+    env_parse(&env_text(&f).unwrap_or_default()).into_iter().filter(|(_, v)| !v.is_empty()).collect()
 }
 
 // Developer account keys (Settings > Accounts) live in the OS keychain, never on disk: a path from dev_file() only names them.
@@ -116,7 +153,11 @@ fn kc_put(s: &str, t: &str) -> Result<(), String> {
 }
 /// A .env file's text; a developer account's from the keychain (moving an older plain file in first).
 pub fn env_text(path: &Path) -> std::io::Result<String> {
-    let Some(s) = dev_slot(path) else { return std::fs::read_to_string(path) };
+    let Some(s) = dev_slot(path) else {
+        let t = std::fs::read_to_string(path)?;
+        if !t.trim_start_matches('\u{feff}').starts_with(VAULT_MARK) { return Ok(t) }
+        return kc_get(&vault_slot(path)).ok_or_else(|| std::io::Error::other("the keychain lost this .env's values")); // never the blank names as if they were the keys
+    };
     if let Some(t) = kc_get(&s) { return Ok(t); }
     let t = std::fs::read_to_string(path)?;
     if kc_put(&s, &t).is_ok() { let _ = std::fs::remove_file(path); } // only once the keychain holds the same text
@@ -182,5 +223,33 @@ fn dev_keys_in_keychain() {
     assert_eq!(env_parse(&env_text(&g).unwrap()), vec![("VERCEL_TOKEN".to_string(), "abc".to_string())]);
     dev_drop(&g);
     assert!(kc_get(&dev_slot(&g).unwrap()).is_none());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A project's .env in the keychain: the file keeps only names, Pubbi still reads and writes the values, processes get them,
+/// and off puts the file back as it was. Test keychain ("pubbi-test"): run it alone (`cargo test project_env_vault -- --ignored`).
+#[test]
+#[ignore]
+fn project_env_vault() {
+    let home = std::env::temp_dir().join(format!("pubbi-vault-{}", std::process::id()));
+    let dir = home.join("proj");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("PUBBI_HOME", &home);
+    let (d, f) = (dir.to_str().unwrap(), dir.join(".env"));
+    let orig = "# keys\nSTRIPE_SECRET_KEY=sk_test_zebra4417\nNAME=\"two words\"\nEMPTY=\n";
+    std::fs::write(&f, orig).unwrap();
+    assert!(vault_env(d).is_empty(), "not vaulted: the file itself has them");
+    vault_set(d, true).unwrap();
+    let disk = std::fs::read_to_string(&f).unwrap();
+    assert!(disk.starts_with(VAULT_MARK) && !disk.contains("zebra") && !disk.contains("two words") && disk.contains("STRIPE_SECRET_KEY=\n"), "{disk}");
+    assert!(vault_is(d));
+    let got = vault_env(d);
+    assert!(got.contains(&("STRIPE_SECRET_KEY".into(), "sk_test_zebra4417".into())) && got.contains(&("NAME".into(), "two words".into())) && got.len() == 2, "{got:?}");
+    env_put(&f, &[("NEW_KEY", Some("v-9931"))]).unwrap();
+    assert!(!std::fs::read_to_string(&f).unwrap().contains("v-9931") && env_parse(&env_text(&f).unwrap()).contains(&("NEW_KEY".into(), "v-9931".into())));
+    assert_eq!(sign_env(d), vec![]); // read through the keychain, no APPLE_* here
+    vault_set(d, false).unwrap();
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), env_set(orig, "NEW_KEY", Some("v-9931")));
+    assert!(kc_get(&vault_slot(&f)).is_none(), "off clears the keychain");
     let _ = std::fs::remove_dir_all(&home);
 }

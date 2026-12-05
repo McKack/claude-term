@@ -58,7 +58,7 @@ const cxCount = (kind, scope, x) => { const xs = cxItems(kind, scope);
 // All/None pair, one look everywhere (#55: label style, like the sub-section ones); kind 'cx' = mcp + skill
 const cxKinds = k => k === 'cx' ? ['mcp', 'skill'] : [k];
 const cxAB = (kind, scope) => cxKinds(kind).flatMap(k => cxItems(k, scope)).length > 1
-  ? ['All', 'None'].map(l => `<button class="btn ghost sm cxab" onclick="event.preventDefault(); cxAll(this, '${kind}', '${esc(scope)}', ${l === 'All'})">${l}</button>`).join('') : '';
+  ? ['All', 'None'].map(l => `<button class="btn sm" onclick="event.preventDefault(); cxAll(this, '${kind}', '${esc(scope)}', ${l === 'All'})">${l}</button>`).join('') : '';
 const cxFold = (key, title, kind, scope, x) => fold(key, title, `<div class="box">${cxList(kind, scope, x)}</div>`, cxCount(kind, scope, x), cxAB(kind, scope), scope === 'global');
 // #32: Connections + Skills = one fold, a sub-section each (own All/None) + All/None for both; pill = both summed
 const cxGroup = (key, title, scope, x) => { const n = ['mcp', 'skill'].map(k => cxCount(k, scope, x).split('/').map(Number));
@@ -79,7 +79,7 @@ async function cxAll(el, kind, scope, on) {
 // (CLI can't run their OAuth headless), others via /mcp in an interactive CLI. Rescan after.
 const cxBad = i => i.kind === 'mcp' && !/^connected$/i.test(i.note);
 const cxNote = i => esc(i.note) + (!cxBad(i) ? '' : /^claude\.ai /.test(i.label)
-  ? `, <a href="#" data-url="https://claude.ai/settings/connectors">Authenticate</a>, then Rescan` : ', run /mcp in the Terminal tab, then Rescan');
+  ? `, <a href="#" data-url="https://claude.ai/settings/connectors">Authenticate</a>, then Rescan` : ', sign it in with /mcp in Claude Code, then Rescan');
 const cxList = (kind, scope, x) => (scope.startsWith('project:') && kind === 'mcp' && cxItems(kind, scope).some(i => cxBad(i) && onOf(x).includes(i.id))
   ? `<p class="hint">${icon('info')} Some picked connections aren't connected: Pubbi can't use them until they are.</p>` : '') + cxItems(kind, scope).map(i =>
   optRow(esc(i.label), cxNote(i), scope === 'global' ? sw(!SET.off.includes(i.id), `cxLive(this); setGlobalOff('${esc(i.id)}', !this.checked)`)
@@ -530,7 +530,7 @@ function devFoundHtml() {
   const xs = Array.isArray(FOUND) ? FOUND : [];
   const what = f => f.ssh ? `${esc(f.names[0])} <span class="dim">${esc(f.who)}, from your SSH config</span>` : `${DEVK[f.kind].name} ${f.keys.length > 1 ? 'keys' : 'key'} <span class="dim">found in ${esc(((n) => n.slice(0, 3).join(', ') + (n.length > 3 ? ` and ${n.length - 3} more` : ''))([...new Set(f.names)]))}</span>`;
   return `<div id="devFound">${xs.length ? fold('a-rec', 'Recommended imports' + infoI('Logins Pubbi found on this computer: keys in your projects and servers in your SSH config. Import saves one as an account here, so every project can pick it.'),
-    xs.map((f, i) => `<div class="row" style="gap:8px;margin:0 0 8px">${icon(DEVK[f.kind].ic)}<span class="grow"><small class="dim">${DEVK[f.kind].name}</small> ${what(f)}</span>`
+    xs.map((f, i) => `<div class="row" style="gap:8px;margin:0 0 8px">${icon(DEVK[f.kind].ic)}<span class="grow">${f.ssh ? `<small class="dim">${DEVK[f.kind].name}</small> ` : ''}${what(f)}</span>`
       + `<button class="btn sm" onclick="devImport(${i})">Import</button></div>`).join(''), xs.length, '', true) : ''}</div>`;
 }
 async function devImport(i) { const f = FOUND[i];

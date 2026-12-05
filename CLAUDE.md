@@ -24,6 +24,10 @@ Current state: `HANDOVER.md`. Open work: GitHub issues labelled `task`. Frozen, 
 - UI is embedded at compile time: rebuild after editing anything in `ui/`. New page script → add its `<script>` tag to `index.html`.
 - Check in the real app: `cargo build --manifest-path src-tauri/Cargo.toml`, then `node scripts/live.js "<expr>"` (starts the debug
   build, evaluates in its page, closes it; no arguments = smoke test). Done means this ran and you quote its output.
+- Live UI: `~/.clauracle/live-ui` holds the path of this repo's `ui/`; the installed Pubbi then serves its page from there (`liveui.rs`)
+  and a saved `.css` swaps in place, any other saved file reloads the page. UI-only work needs no build and no install.
+- Rust changes: `npx tauri build --no-bundle -- --profile dogfood` (about 20 s after the first build; no LTO), then copy
+  `src-tauri/target/dogfood/pubbi.exe` over the installed one. `--release` (LTO, about 3 min) only for shipping.
 - Dogfooding: run the installed build, not `target/debug` (Windows locks a running exe, so cargo can't overwrite it).
   After building, the `mcp__clauracle__restart` tool with `exe` swaps to the new build; running turns resume.
 - Visual check: run the debug exe and capture with PrintWindow; never drive the user's mouse/keyboard (SendKeys, clicks).

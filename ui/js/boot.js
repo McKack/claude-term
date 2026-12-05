@@ -224,9 +224,8 @@ async function agentsCc(on) {
   drawAtp();
 }
 const LAND = {}; // closed task → when its row started landing
-var PSUB = {}; // picked Plan | Tasks | Handover sub-tab per project (memory only)
-// A task gone from its sub-tab list stays under it struck out; newest 3 kept, the same rule as Done lately (CHANGES.md).
-// shortcut: a task Claude rewords counts as done; match CHANGES.md entries if that shows up.
+// A task gone from its sub-tab list stays under it struck out; newest 3 kept, the same rule as Done lately (the change file).
+// shortcut: a task Claude rewords counts as done; match change file lines if that shows up.
 const PDONE = (() => { try { return JSON.parse(localStorage.pdone || '{}'); } catch { return {}; } })();
 function subDone(pid, subs, sub) {
   if (!S.plans?.[pid]) return []; // not loaded yet: an empty list would mark everything done
@@ -253,29 +252,28 @@ function drawAtp() {
           ...(busy[cur] && !w && askOf(cur) ? [tli(`<b>Your ask:</b> ${esc(askOf(cur).split(/\s+/).slice(0, 14).join(' '))}`, {cls: 'working', tip: askOf(cur), lead: me})] : []), ...q.map((x, i) => { const by = iq && run.find(a => a.issue === iq[i].number), wk = by || busy[cur] && (iq ? iq[i].number === w : !i);
             return tli(iq ? issueHtml(iq[i], wk) : esc(x), {tip: iq ? '' : x, on: `planCheck(${i}, this)`, cls: wk ? 'working' : '', lead: by ? `<span class="aface" data-tip="${esc(roleOf({name: by.type}))} works on this">${face(by.type, 16)}</span>` : wk && me,
             end: '<span class="qpill">' + (iq ? `<span class="qbtns"><button class="ib qedit qpen" title="Edit issue" tabindex="-1">${icon('pen')}</button>${wk ? `<button class="ib qedit" title="Stop working on this task" onclick="event.stopPropagation(); call('interrupt', {pid: cur})">${icon('stop')}</button>` : `<button class="ib qedit" title="Start this task now (or next, if Pubbi is busy)" onclick="event.stopPropagation(); playTask(${iq[i].number})">${icon('play')}</button>`}</span>` : '') + `<button class="qdrag" title="Drag to reorder${iq ? '' : ' (writes TASKS.md)'} | right-click: Move to top/bottom"></button></span>`}); })]).replace('class="tlist"', 'class="tlist" id="qlist"');
-  // local mode: one sub-tab per plan file Pubbi reads/writes; the primary file's tab holds the draggable queue
-  const subs = iq ? [] : [['Tasks', ['TASKS.md', 'TODO.md']], ['Handover', ['HANDOVER.md']], ...P().mode === 'plan' ? [['Plan', ['PLAN.md']]] : []].map(([n, fs]) => {
+  // local mode: one list, grouped by the file each task comes from, in the order Pubbi takes them: the queue (draggable), then the plan, then the handover
+  const subs = iq ? [] : [['Tasks', ['TASKS.md', 'TODO.md']], ...P().mode === 'plan' ? [['Plan', ['PLAN.md']]] : [], ['Handover', ['HANDOVER.md']]].map(([n, fs]) => {
     const prim = fs.includes(pl[0]?.file); return {n, fs, prim, its: prim ? q : pl.filter(o => fs.includes(o.file)).flatMap(o => o.items)}; });
-  const full = subs.filter(s => s.its.length), sub = full.find(s => s.n === PSUB[cur]) || full.find(s => s.n === 'Tasks') || full.find(s => s.prim) || full[0] || subs[0];
-  const sd = iq ? [] : subDone(cur, subs, sub), tf = !sub || sub.prim ? null : pl.find(o => sub.fs.includes(o.file))?.file || sub.fs[0];
-  const addIn = iq ? '' : `<div class="row"><input id="newTask" class="grow" placeholder="${{Plan: 'New plan step', Tasks: 'New task', Handover: 'Task to do later'}[sub.n]}" onkeydown="if(event.key==='Enter')planAdd(this.value, ${esc(JSON.stringify(tf))})"><button class="ib" title="Add" onclick="planAdd($('newTask').value, ${esc(JSON.stringify(tf))})">${icon('plus')}</button></div>`;
+  const prim = subs.find(s => s.prim), doneOf = x => x ? subDone(cur, subs, x) : [], doneL = x => { const d = doneOf(x); return d.length ? L(d.map(y => tli(esc(y), {done: 1, cls: 'completed', tip: y}))) : ''; };
+  const SUBTIP = {Plan: 'From PLAN.md: the plan Pubbi follows once the tasks above are done', Handover: 'From HANDOVER.md: what an earlier session left for later'};
+  const rest = iq ? '' : subs.filter(x => !x.prim && x.its.length).map(x => stHead(`${x.n}<span class="pill dim">${x.its.length}</span>`, '', SUBTIP[x.n] || x.fs.join(' / ')) + L(x.its.map(y => tli(esc(y), {tip: y}))) + doneL(x)).join('');
+  const addIn = iq ? '' : `<div class="addf"><input id="newTask" placeholder="New task" onkeydown="if(event.key==='Enter')planAdd(this.value)"><button class="ib" title="Add the task" onclick="planAdd($('newTask').value)">${icon('plus')}</button></div>`;
   const wt = iq ? teamTasks(cur).filter(isIdea).map(x => `#${x.number} ${x.title}`) : S.waits?.[cur] || [];
   const tasks = ((wt.length && !iq ? `${stHead('Suggestions', '', `${iq ? 'GitHub issues labelled suggestion' : 'TASKS.md › Waiting on the user'}: Pubbi noted these; they need your yes`)}` + L(wt.map((x, i) => tli(hl(x), {cls: 'sug', tip: x,
         end: `<span class="qpill"><span class="qbtns"><button class="ib qedit" title="Accept: move to the Queue" onclick="planWait(${i}, true)">${icon('check')}</button><button class="ib qedit" title="Dismiss: ${iq ? 'close the issue' : 'remove from TASKS.md'}" onclick="planWait(${i}, false)">${icon('x')}</button></span></span>`}))) : '')
     + (t.length ? stHead('Now') + L([...open.map(x => tli(esc(x.status === 'in_progress' && x.activeForm || x.content), {cls: x.status, tip: x.content})),
         ...fin.slice(-3).map(x => tli(esc(x.content), {done: 1, cls: 'completed', tip: x.content}))]) : '')
-    + (iq || pl.some(o => o.items.length) ? `<div class="sh">${iq ? '<span class="label">Next</span>' : `<span class="seg psub">${subs.map(s => `<button class="${s === sub ? 'on' : ''}" ${s.its.length ? '' : 'disabled'} title="${s.prim ? 'The queue Pubbi works through' : 'Open tasks in ' + s.fs.join(' / ')}" onclick="PSUB[cur] = '${s.n}'; drawAtp()">${s.n}<span class="pill dim">${s.its.length}</span></button>`).join('')}</span><span class="grow"></span>`}
-        <button class="ib" title="Where these tasks come from" onclick="menuAt(this, [{title: 'Read from'}, ...(issueQ(cur) ? [{label: 'GitHub issues (clauracle)', hint: issueQ(cur).length + ' open', run: () => expandRight('gh')}] : []), ...S.plans[cur].filter(o => !issueQ(cur) || o.items.length).map(o => ({label: o.file, hint: o.items.length + ' open', run: () => previewFile(o.file)}))])">${icon('info')}</button>
+    + (iq || pl.some(o => o.items.length) ? (iq ? `<div class="sh"${iq ? '' : ' title="From TASKS.md: the queue Pubbi works through, top first. Drag to reorder."'}><span class="label">${iq ? 'Next' : `Up next<span class="pill dim">${q.length}</span>`}</span><span class="grow"></span>
         ${!iq && (mergeFrom(pl).length || pl[0].file !== 'TASKS.md') ? `<button class="ib" title="Merge every plan file into TASKS.md\n${estTok()}" onclick="mergePlans()">${icon('brush')}</button>` : ''}
         ${q.length > 1 ? `<button class="ib" title="Clean up: Pubbi merges related tasks, drops stale ones, re-prioritises (you confirm first)\n${estTok()}" onclick="cleanPlan()">${icon('sparkle')}</button>` : ''}
         ${iq && pl.length > 1 ? `<button class="btn sm" title="Turn ${pl.slice(1).map(o => o.file).join(', ')} into task issues (removed from the files after)\n${estTok()}" onclick="plansToIssues()">${icon('gh')}File as issues</button>`
-          : !iq && P().gh && q.length ? `<button class="ib" title="File the queue as GitHub issues (Team tasks)" onclick="queueToTeam(this)">${icon('gh')}</button>` : ''}</div>`
-        + (iq || sub.prim ? qRows : L(sub.its.map(x => tli(esc(x), {tip: x}))))
-        + (sd.length ? L(sd.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : '') + addIn
+          : !iq && P().gh && q.length ? `<button class="ib" title="File the queue as GitHub issues (Team tasks)" onclick="queueToTeam(this)">${icon('gh')}</button>` : ''}</div>` : '')
+        + addIn + qRows + (iq ? '' : doneL(prim) + rest)
         + (iq ? issuesRest(tab === 'gh' ? thenRow(P()) : '') : '')
         + (iq ? pl : []).slice(1).map(o => stHead(`${esc(o.file)}${iq ? ' | not issues yet' : ''}`) + L(o.items.map(x => tli(esc(x), {tip: x})))).join('') : '')
     + (iq && dn.length ? stHead('Done lately') + L(dn.map(x => tli(esc(x), {done: 1, cls: 'completed', tip: x}))) : ''))
-    || empty(`What you ask Pubbi for shows up here`, `<button class="btn sm" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Pubbi</button>`)
+    || empty(`What you ask Pubbi for shows up here`, `<button class="btn" onclick="putPrompt('${iq ? 'Plan this as GitHub task issues: ' : 'Plan this in TASKS.md: '}')">${icon('list')}Plan with Pubbi</button>`)
     + (iq || pl.some(o => o.items.length) ? '' : addIn);
   const agents = tab === 'agents' ? agentIdle(ag) : '';
   const h = (tab === 'agents' ? agents : iq && tab === 'gh' ? ghSteps(iq, qRows, t, open, fin, dn) : tasks);
@@ -369,14 +367,14 @@ async function queueToTeam(btn) {
   const mv = issueOn(cur); // issue mode: the issues ARE the queue → TASKS.md's items go once all are filed
   if (!todo.length && !mv) return addEntry(cur, {kind: 'note', text: 'Every queued task is already a team task'});
   if (!await sure(todo.length ? `File ${todo.length} task${todo.length === 1 ? '' : 's'} as GitHub issues${mv ? '' : ' (Team tasks)'}, in this order?\n\n${todo.map((t, i) => `${i + 1}. ${t}`).join('\n')}${mv ? '\n\nThen TASKS.md\'s Queue is emptied.' : ''}` : 'Every TASKS.md task is already an issue.\n\nEmpty TASKS.md\'s Queue?')) return;
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   let n = 0;
   for (const title of todo) { // one by one, so issue numbers follow the queue's order
     try { await call('task_do', {pid: cur, action: 'new', arg: title}); n++; } catch (e) { addEntry(cur, {kind: 'err', text: String(e)}); break; }
   }
   if (mv && n === todo.length) while (S.queues?.[cur]?.length) { const t = S.queues[cur][0];
     try { await call('plan_move', {pid: cur, from: 0, to: null, text: t}); S.queues[cur].shift(); } catch (e) { addEntry(cur, {kind: 'err', text: 'TASKS.md cleanup: ' + e}); break; } }
-  addEntry(cur, {kind: 'note', text: `${n} team task${n === 1 ? '' : 's'} filed from the queue`}); await pollTeam(); refresh(); btn.disabled = false;
+  addEntry(cur, {kind: 'note', text: `${n} team task${n === 1 ? '' : 's'} filed from the queue`}); await pollTeam(); refresh(); if (btn) btn.disabled = false;
 }
 function drawRails() {
   drawAtp();
@@ -388,7 +386,7 @@ function openFile(abs) {
   const base = P().path.replace(/\\/g, '/').replace(/\/$/, ''), f = abs.replace(/\\/g, '/');
   if (!f.toLowerCase().startsWith(base.toLowerCase() + '/')) return;
   const rel = f.slice(base.length + 1); // #427 files → always the File viewer (was Code tab)
-  call('read_file', {pid: cur, rel}).then(text => fileView({name: rel.split('/').pop(), path: f, text, html: docHtml(text, rel, !!UI.ew)}), e => toast(String(e), 'err'));
+  call('read_file', {pid: cur, rel}).then(text => fileView({name: rel.split('/').pop(), rel, path: f, text, html: docHtml(text, rel, !!UI.ew)}), e => toast(String(e), 'err'));
 }
 setTimeout(() => { if (draftsLoaded || S.projects.length) return; try { const c = JSON.parse(localStorage.state); if (c?.projects?.length) { S = c; drawProjects(); } } catch {} }, 200); // a slow start: last time's list meanwhile
 (READY = refresh()).then(() => { if (cur) return; S.active && openProject(S.active); let seen = 1; try { seen = localStorage.onb; } catch {} if (!seen && !S.projects.length) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => onbOpen()) : onbOpen(); /* needs bot.js */ });
@@ -418,3 +416,9 @@ new ResizeObserver(() => {
 // #183: due = S.update_every hours (0 = never) since S.update_at (Rust stamps it per check); re-evaluated hourly
 const updateDue = () => S.update_every && Date.now() / 1e3 - (S.update_at || 0) >= S.update_every * 3600 && checkUpdate().then(refresh);
 setTimeout(updateDue, 5000); setInterval(updateDue, 3600e3);
+
+// live UI (src-tauri/src/liveui.rs): say so after a reload from the source folder
+if (sessionStorage.liveUi) { delete sessionStorage.liveUi; setTimeout(() => toast('Pubbi reloaded with your changes.', 'ok', null, false), 800); }
+
+// the Tasks header's (i): where the list is read from
+function taskSrc(el) { if (!cur || !S.plans?.[cur]) return toast('Open a project to see where its tasks come from.', 'info', null, false); menuAt(el, [{title: 'Read from'}, ...(issueQ(cur) ? [{label: 'GitHub issues (clauracle)', hint: issueQ(cur).length + ' open', run: () => expandRight('gh')}] : []), ...S.plans[cur].filter(o => !issueQ(cur) || o.items.length).map(o => ({label: o.file, hint: o.items.length + ' open', run: () => previewFile(o.file)}))]); }

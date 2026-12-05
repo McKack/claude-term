@@ -45,7 +45,7 @@ fn ensure(app: &AppHandle, pid: &str, url: &tauri::Url, at: Option<[f64; 4]>) ->
     let mut sid = [0u8; 16];
     for (i, b) in pid.bytes().enumerate() { sid[i % 16] ^= b.rotate_left((i / 16) as u32); }
     let b = tauri::webview::WebviewBuilder::new(&l, tauri::WebviewUrl::External(url.clone()))
-        .data_directory(profile(pid)).data_store_identifier(sid).focused(false).initialization_script(LOGS)
+        .data_directory(profile(pid)).data_store_identifier(sid).focused(false).initialization_script(LOGS).initialization_script_for_all_frames(format!("const MARK = {}; {STRIPE_TEST}", mark()))
         .on_navigation(move |u| { let ok = web_ok(u); if ok { emit(&a, "weburl", json!({"pid": id, "url": u.as_str()})); } ok })
         // one page per project: a link for a new tab opens here; a sized popup (sign-in) stays a window, it talks back to its opener
         .on_new_window(move |u, f| {
@@ -103,6 +103,58 @@ pub(crate) fn tool() -> Value {
 }
 
 /// Console errors and warnings of local pages (own work): kept in the page, read by `console`.
+// Stripe in test mode (a cs_test_ checkout, or card fields of a pk_test_ key): plain code types Stripe's test card and test
+// details into the empty fields, one field and one key at a time like a person, so a test payment never meets "your card was
+// declined" and you can watch it happen. A click or key of yours stops it. Pay stays your press. Live mode is never touched.
+const STRIPE_TEST: &str = r#"(() => { const h = location.hostname, href = location.href;
+  const hosted = h === 'checkout.stripe.com' && /cs_test_/.test(href), card = h === 'js.stripe.com' && /pk_test_/.test(href);
+  if (!hosted && !card) return;
+  const F = [['email', /^email$/, 'test@example.com'], ['cc-number', /^card-?number$/i, '4242424242424242'], ['cc-exp', /^(cardExpiry|exp-date)$/, '1234'],
+    ['cc-csc', /^(cardCvc|cvc)$/, '123'], ['cc-name', /^(billingName|name)$/, 'Test Customer'], ['postal-code', /^(billingPostalCode|postal|postalCode)$/, '12345']];
+  const find = ([ac, rx]) => [...document.querySelectorAll('input')].find(i => (i.autocomplete === ac || rx.test(i.id) || rx.test(i.name)) && i.getClientRects().length && !i.disabled);
+  const setV = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, wait = ms => new Promise(r => setTimeout(r, ms));
+  let stop = false, began = false, note = null;
+  const yours = e => { if (e.isTrusted && began) stop = true; }; addEventListener('keydown', yours, true); addEventListener('pointerdown', yours, true);
+  const say = t => { if (!hosted || !document.body) return; if (!note) { note = document.createElement('div');
+      note.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;max-width:560px;padding:14px 20px;border-radius:18px;background:#1c1920;color:#faf2e5;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);cursor:pointer';
+      note.onclick = () => note.remove(); document.body.append(note); } note.textContent = t; };
+  // Pubbi at his keyboard beside the field he types in (the top page only; a card field's own small frame has no room)
+  const pub = () => { if (!hosted || !document.body || typeof MARK === 'undefined') return null; const sv = 'http://www.w3.org/2000/svg';
+    const E = (n, at, ...k) => { const e = document.createElementNS(sv, n); for (const a in at) e.setAttribute(a, at[a]); e.append(...k); return e; };
+    const bg = x => { for (let n = x; n; n = n.parentElement) { const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g); if (m && (m[3] === undefined || +m[3] > .5)) return .2126 * m[0] + .7152 * m[1] + .0722 * m[2] < 128; } return false; };
+    const dk = bg(document.body), PB = dk ? '#faf2e5' : '#1c1920', PE = dk ? '#1c1920' : '#faf2e5', box = document.createElement('div'), root = box.attachShadow({mode: 'closed'});
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483646;pointer-events:none;display:block;margin:0;padding:0;border:0;background:none';
+    const body = E('g', {}, E('path', {d: MARK[0], fill: PB}), E('path', {d: MARK[1], fill: PE}), E('path', {d: MARK[2], fill: PE}));
+    const keys = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 9 - r; c++) keys.push(E('rect', {x: -62 + r * 6 + c * 14, y: 6 + r * 9, width: 11, height: 7, rx: 2, fill: '#8a8088'}));
+    const kb = E('g', {}, E('rect', {x: -70, y: 0, width: 140, height: 36, rx: 9, fill: '#2b2630', stroke: dk ? '#4a4350' : 'none', 'stroke-width': 2}), ...keys);
+    const h1 = E('circle', {r: 12, fill: PB, stroke: PE, 'stroke-width': 2}), h2 = E('circle', {r: 12, fill: PB, stroke: PE, 'stroke-width': 2});
+    const svg = E('svg', {viewBox: '-90 -140 180 190', width: 126, height: 133}, E('ellipse', {cx: 0, cy: 44, rx: 72, ry: 6, fill: '#000', opacity: '.18'}), body, kb, h1, h2);
+    svg.style.cssText = 'position:fixed;left:0;top:0;overflow:visible;transition:opacity .3s;filter:drop-shadow(0 3px 8px rgba(0,0,0,.3))'; root.append(svg); document.documentElement.append(box);
+    const P = {i: null, on: false, at: {x: innerWidth - 150, y: innerHeight + 20}, live: true};
+    const step = () => { if (!P.live) return; const t = performance.now() / 1000, r = P.i?.getBoundingClientRect();
+      if (r) { const left = r.left - 140 >= 4, gx = left ? r.left - 140 : Math.min(innerWidth - 130, r.right + 12), gy = Math.max(4, Math.min(innerHeight - 140, r.top + r.height / 2 - 96));
+        P.at.x += (gx - P.at.x) * .14; P.at.y += (gy - P.at.y) * .14; }
+      const b = Math.sin(t * 2.4) * 2, tap = k => P.on ? -Math.max(0, Math.sin(t * 16 + k * Math.PI)) * 7 : 0;
+      svg.style.transform = `translate(${P.at.x}px,${P.at.y}px)`; body.setAttribute('transform', `translate(0 ${-62 + b}) scale(.3) translate(-250 -258)`);
+      h1.setAttribute('transform', `translate(-28 ${4 + tap(0)})`); h2.setAttribute('transform', `translate(28 ${4 + tap(1)})`); requestAnimationFrame(step); };
+    step(); return {to: i => P.i = i, typing: on => P.on = on, end: () => { svg.style.opacity = '0'; setTimeout(() => { P.live = false; box.remove(); }, 400); }}; };
+  let me = null;
+  const type = async (i, text) => { i.scrollIntoView({block: 'center', behavior: 'smooth'}); me?.to(i); await wait(450); i.focus(); me?.typing(true); i.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+    const ring = i.style.outline; i.style.outline = '3px solid #f66994'; i.style.outlineOffset = '2px';
+    for (const ch of text) { if (stop) break; const k = {key: ch, bubbles: true, cancelable: true};
+      i.dispatchEvent(new KeyboardEvent('keydown', k)); i.dispatchEvent(new KeyboardEvent('keypress', k)); setV.call(i, i.value + ch);
+      i.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: ch}));
+      i.dispatchEvent(new KeyboardEvent('keyup', k)); await wait(60 + Math.random() * 90); }
+    me?.typing(false); i.dispatchEvent(new Event('change', {bubbles: true})); i.style.outline = ring; i.blur(); await wait(300); };
+  const run = async () => { began = true; me = pub(); say("Pubbi is filling in Stripe's test card. Click anywhere to take over.");
+    for (const f of F) { if (stop) break; const i = find(f); if (!i || i.value) continue; await type(i, f[2]); }
+    say(stop ? 'You took over. The test card is 4242 4242 4242 4242, any future date and any CVC.' : "Done: Stripe's test card, so no money moves. Press Pay when you're ready.");
+    me?.end(); setTimeout(() => note?.remove(), 12000); };
+  const ready = () => hosted ? find(F[1]) : F.some(find);
+  const go = () => { const ob = new MutationObserver(() => { if (!began && ready()) { ob.disconnect(); setTimeout(run, card ? 400 + Math.random() * 300 : 900); } });
+    ob.observe(document.body, {childList: true, subtree: true}); if (ready()) { ob.disconnect(); setTimeout(run, 900); } };
+  document.readyState === 'loading' ? addEventListener('DOMContentLoaded', go) : go(); })();"#;
+
 const LOGS: &str = r#"if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !window.__clog) { const L = window.__clog = [];
   const add = (k, x) => { L.push(k + ': ' + x.slice(0, 400)); if (L.length > 60) L.shift(); };
   for (const k of ['error', 'warn']) { const o = console[k]; console[k] = (...a) => { add(k, a.map(v => { try { return v instanceof Error ? v.stack : typeof v === 'object' ? JSON.stringify(v) : String(v); } catch { return '?'; } }).join(' ')); o.apply(console, a); }; }
@@ -128,14 +180,20 @@ const light = (e, say) => { const L = window.__cllit; if (L && L.e === e && L.bo
   const box = document.createElement('div'), root = box.attachShadow({mode: 'closed'}), f = document.createElement('div'), g = document.createElement('div'), css = (x, o) => { for (const k in o) x.style.setProperty(k, o[k], 'important'); };
   css(box, {position: 'fixed', inset: '0', 'z-index': '2147483647', 'pointer-events': 'none', display: 'block', margin: '0', padding: '0', border: '0', background: 'none'});
   css(f, {position: 'fixed', border: '4px solid #f66994', 'border-radius': '12px', 'box-shadow': '0 0 0 3px #fff, 0 0 0 9999px rgba(20,12,24,.28)', 'box-sizing': 'border-box'});
-  css(g, {position: 'fixed', left: '0', top: '0', background: '#fff', color: '#472052', border: '2px solid #f66994', font: '600 15px/1.35 system-ui, sans-serif', padding: '10px 15px', 'border-radius': '18px 18px 18px 5px', width: 'max-content', 'max-width': '230px', 'box-sizing': 'border-box', 'box-shadow': '0 4px 18px rgba(0,0,0,.3)', transition: 'opacity .2s'});
+  css(g, {position: 'fixed', left: '0', top: '0', background: '#fff', color: '#1c1920', border: '2px solid #f66994', font: '600 15px/1.35 system-ui, sans-serif', padding: '10px 15px', 'border-radius': '18px 18px 18px 5px', width: 'max-content', 'max-width': '230px', 'box-sizing': 'border-box', 'box-shadow': '0 4px 18px rgba(0,0,0,.3)', transition: 'opacity .2s'});
+  // dark or light page where he stands: the first solid background under the element, else the page's colour scheme. He takes the opposite, like in the app.
+  const dk = (() => { const r = e.getBoundingClientRect(); let n = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.x + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.bottom + 20))) || e;
+    for (; n; n = n.parentElement) { const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g); if (m && (m[3] === undefined || +m[3] > .5)) return .2126 * m[0] + .7152 * m[1] + .0722 * m[2] < 128; }
+    return /dark/.test(getComputedStyle(document.documentElement).colorScheme) && matchMedia('(prefers-color-scheme: dark)').matches; })();
+  const PB = dk ? '#faf2e5' : '#1c1920', PE = dk ? '#1c1920' : '#faf2e5';
+  css(g, {background: dk ? '#26222b' : '#fff', color: dk ? '#f3ece2' : '#1c1920'});
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1); g.textContent = cap(say || 'this step is yours');
-  const body = PUB.el('g', {}, PUB.el('path', {d: MARK[0], fill: '#f66994'}), PUB.el('path', {d: MARK[1], fill: '#472052'}), PUB.el('path', {d: MARK[2], fill: '#472052'})), hand = k => PUB.el('g', {}, ...(k ? [PUB.el('rect', {x: 0, y: -8, width: 37, height: 16, rx: 8, fill: '#d9557f'})] : []), PUB.el('circle', {r: 20, fill: '#d9557f'}));
+  const body = PUB.el('g', {}, PUB.el('path', {d: MARK[0], fill: PB}), PUB.el('path', {d: MARK[1], fill: PE}), PUB.el('path', {d: MARK[2], fill: PE})), hand = k => PUB.el('g', {}, ...(k ? [PUB.el('rect', {x: 0, y: -8, width: 37, height: 16, rx: 8, fill: PB})] : []), PUB.el('circle', {r: 20, fill: PB}));
   const h1 = hand(0), h2 = hand(1), svg = PUB.el('svg', {viewBox: '-20 -20 292 250', width: 140, height: 120}, PUB.el('ellipse', {cx: 126, cy: 210, rx: 70, ry: 7, fill: '#000', opacity: '.16'}), body, h1, h2);
   css(svg, {position: 'fixed', left: '0', top: '0', overflow: 'visible', transition: 'opacity .2s', filter: 'drop-shadow(0 3px 8px rgba(0,0,0,.3))'});
   root.append(f, svg, g); (document.querySelector('dialog:modal') || document.documentElement).append(box);
   f.animate?.([{borderColor: '#f66994'}, {borderColor: '#ffd0de'}], {duration: 700, direction: 'alternate', iterations: Infinity});
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, until = Date.now() + 1800000, S = {e, box, say, hit: false, url: location.href, at: from || {x: innerWidth - 150, y: innerHeight + 20}};
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, until = Date.now() + 1800000, S = {e, box, say, dk, hit: false, url: location.href, at: from || {x: innerWidth - 150, y: innerHeight + 20}};
   const hit = x => { if (x.isTrusted && x.composedPath().includes(e) && /^(BUTTON|A)$|button/i.test(e.tagName + (e.getAttribute('role') || ''))) { S.hit = true; f.remove(); g.textContent = 'Got it!'; setTimeout(S.end, 1100); } };
   let on = true, mx = -1, my = -1; const mv = x => { mx = x.clientX; my = x.clientY; };
   S.end = () => { on = false; box.remove(); removeEventListener('click', hit, true); removeEventListener('mousemove', mv, true); };
@@ -199,7 +257,7 @@ switch (a.do) {
     return {host: location.hostname, path: location.pathname, proto: location.protocol, copied: window.__clcopy, all: (document.body?.innerText || '') + '\n' + [...document.querySelectorAll('input,textarea')].map(e => e.value).join('\n')};
   // points the user at their step; what comes back is one of our own words, never the page's
   case 'guide': { const l = !a.local && loginAt(); if (l) { light(l, /register|sign-?up|enroll/i.test(location.pathname) ? 'make your account here' : 'sign in here'); return 'login'; } const k = a.words && keyAt(); if (k) { light(...k); return 'key'; } return ''; }
-  case 'lit': { const L = window.__cllit, e = L?.e, r = e?.getBoundingClientRect(); return e ? e.tagName + ' ' + (e.id || e.type) + ' ' + L.say + (r.top >= 0 && r.bottom <= innerHeight ? ' in' : ' out') : 'none'; }
+  case 'lit': { const L = window.__cllit, e = L?.e, r = e?.getBoundingClientRect(); return e ? e.tagName + ' ' + (e.id || e.type) + ' ' + L.say + (L.dk ? ' [dark]' : '') + (r.top >= 0 && r.bottom <= innerHeight ? ' in' : ' out') : 'none'; }
   case 'unlight': window.__cllit?.end(); return '';
   // did the user press what he points at? 'gone' = another page since
   case 'pressed': { const L = window.__cllit; return !L ? 'gone' : L.hit || L.url !== location.href ? 'yes' : ''; }
@@ -467,7 +525,7 @@ async fn keep(app: &AppHandle, st: &Arc<State>, pid: &str, v: &Webview, k: &'sta
 }
 fn save_key(app: &AppHandle, pid: &str, dir: &str, k: &Key, val: &str) -> Result<String, String> {
     let (name, file) = (k.name, std::path::Path::new(dir).join(".env"));
-    let old = store::env_parse(&std::fs::read_to_string(&file).unwrap_or_default()).into_iter().find(|(x, v)| x == name && !v.is_empty()).map(|x| x.1);
+    let old = store::env_parse(&store::env_text(&file).unwrap_or_default()).into_iter().find(|(x, v)| x == name && !v.is_empty()).map(|x| x.1);
     if old.is_some_and(|o| o != val) { return Err(format!("{name} already has another value in .env. Not replaced: the user can clear it on the service's card, then `take` again")) }
     if store::git_ignored(dir, ".env") == Some(false) {
         env_ignore(app.state::<Arc<State>>(), pid.into(), ".env".into())?;

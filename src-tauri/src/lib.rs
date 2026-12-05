@@ -1,6 +1,7 @@
 //! Pubbi: Tauri commands the page calls, one file per area (projects, setup, tasks, build, release, license, report, files). Sessions live in claude/, everything else in store/
 mod claude;
 mod store;
+mod liveui;
 
 use claude::{emit, session, Input, State};
 use serde_json::{json, Value};
@@ -398,6 +399,7 @@ pub fn run() {
         // its link script would also run in the Browser tab and swallow every new-tab link there
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .setup(move |app| {
+            if let Some(d) = liveui::dir().filter(|_| !check) { liveui::watch(app.handle().clone(), d); }
             let plugin_dir = app.path().resource_dir().map(|d| d.join("plugin")).ok().filter(|d| d.exists())
                 .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugin")); // dev runs
             app.manage(Arc::new(State { cfg: Mutex::new(store::load()), live: Default::default(),
@@ -454,11 +456,12 @@ pub fn run() {
             continue_now, set_habits, set_lessons, set_you, connect::svc_connect, connect::svc_say, connect::svc_tell, connect::svc_live, browser::web_pick, dev_save, dev_keys, dev_found, dev_import, dev_check, dev_remove, dev_use, dev_sshkey, play_sa, gcloud_projects, report_save, report_get, log_save, report_pdf, save_as, qr, ext_update, lan_ip, avatar, prepare_handover, answer_ask, answer_questions, settings, refresh_catalog, ext_find, ext_add, set_off,
             update_account, order_accounts, set_default_account, claude_login, claude_add_token, claude_remove, local_models, ollama_models, opencode_models, ollama_pull, local_add, local_dir_set, set_notify,
             test_notify, os_perms, install, fix_missing, deps, place_of, scan_folder, move_folder, gh_login, gh_logout, gh_info, actions_usage, gh_repos, gh_account, gh_branches, clone_repo, run_step, build_ai, stop_run, stop_build, restart_into, send_mid,
-            ci_runner, env_list, env_set, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_early, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, bang, read_image, browsers, open_in_browser, web_view, #[cfg(debug_assertions)] browser_try, reach, serves, servers, server_stop, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
+            ci_runner, env_list, env_set, env_vault, env_ignore, env_read, apple_csr, apple_cer_find, apple_p8_find, apple_p12, ships_mac, bundle_id, bundle_id_set, site_check, site_live, site_early, site_auto, site_key_install, version_set, release_check, plan_move, plan_wait, plan_add, gh_secrets, gh_secrets_set,list_dir, file_heat, read_file, write_file, write_bytes, lint, notes, bang, read_image, browsers, open_in_browser, web_view, #[cfg(debug_assertions)] browser_try, reach, serves, servers, server_stop, claude_settings, claude_settings_set, agents, set_agents, set_agent_model, who, save_draft, restart, quit, publish_repo, gcloud_info, gcloud_accounts, gcloud_login, gcloud_do, team, task_do, ask_edit, ask_state, ask_lost, git_do, release, stage, disk, disk_clean, janitor, update_check, update_run, set_update_every, set_items, set_ci_builds, set_mac, mac_test, mac_setup, mac_key, mac_xcode, set_projects_dir, new_local, set_zoom, orphans])
         .build({
             #[allow(unused_mut)]
             let mut c = tauri::generate_context!();
             if store::test_home().is_some() { c.config_mut().identifier = "no.arctim.pubbi.test".into(); }
+            if let Some(d) = liveui::dir().filter(|_| !check) { liveui::serve(&mut c, d); }
             if check { for w in &mut c.config_mut().app.windows { w.visible = false; w.focus = false; w.skip_taskbar = true; w.title = "TEST Pubbi".into(); } } // placed by check_win
             c
         })

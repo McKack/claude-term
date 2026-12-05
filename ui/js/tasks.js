@@ -171,9 +171,10 @@ function ghIssHtml() {
 }
 // local task list (TASKS.md Queue): a typed task, or a GitHub issue imported as one
 async function planAdd(text, file = null) {
-  if (!String(text).trim()) return;
-  try { await call('plan_add', {pid: cur, text: String(text), file}); } catch (e) { toast(String(e), 'err'); return false; }
+  if (!String(text).trim()) { $('newTask')?.focus(); return toast('Type the task in the field first, then press +.', 'info', null, false); }
+  try { await call('plan_add', {pid: cur, text: String(text), file}); } catch (e) { toast(`The task wasn't added: ${e}`, 'err'); return false; }
   if ($('newTask')) $('newTask').value = '';
+  toast(`Added to ${file || 'the tasks'}: ${String(text).trim().slice(0, 60)}`, 'ok', null, false);
   refresh(); return true;
 }
 async function issueImport(n) {
@@ -411,7 +412,7 @@ function czp(p) { UI.cz = Math.min(300, Math.max(50, p)) / 100; try { localStora
 function codeClose() { delete codeAt[cur]; drawCode(); drawFiles(); }
 // #248 Code tab file → File viewer (same colouring; Save as… copies the file)
 function codeView() { const c = codeAt[cur]; if (!c?.text) return;
-  fileView({name: c.file.split('/').pop(), path: P().path.replace(/[\/]+$/, '') + '/' + c.file, text: c.text, html: docHtml(c.text, c.file, !!UI.ew)}); }
+  fileView({name: c.file.split('/').pop(), rel: c.file, path: P().path.replace(/[\/]+$/, '') + '/' + c.file, text: c.text, html: docHtml(c.text, c.file, !!UI.ew)}); }
 function setSide(t) { UI.st = t; layout('l'); drawSide(); }
 function toggleLeft() { UI.lc = !UI.lc; layout('l'); }
 // #421 icon bar click: active icon of an open panel → collapse, else open on it
@@ -547,16 +548,17 @@ const webUp = () => webSimple() ? PVBOX.isConnected : !RC() && tab === 'web';
 const webShow = () => { if (!webSimple()) return webUp() ? drawWeb() : barR('web'); if (webUp() && logs[cur].at(-1)?.part === 'preview') drawWeb(); else { prevDrop(); addEntry(cur, {kind: 'part', part: 'preview', text: 'Preview'}); drawLog(); } toEnd(true); };
 const prevDrop = () => { logs[cur] = (logs[cur] || []).filter(e => e.part !== 'preview'); delete PVBOX.dataset.pid; PVBOX.remove(); saveLog(cur); };
 function prevClose() { const v = prevOf(cur); if (v.on) prevPick(); prevDrop(); drawLog(); syncWeb(); }
-const webSeen = () => { const l = $('log').getBoundingClientRect(), r = PVBOX.querySelector('#web, #webnone')?.getBoundingClientRect(); return !!r && r.top >= l.top - 2 && r.bottom <= l.bottom + 2; };
+const webSeen = () => { const l = $('log').getBoundingClientRect(), r = PVBOX.querySelector('#web, #webnone')?.getBoundingClientRect(); return !!r && Math.min(r.bottom, l.bottom) - Math.max(r.top, l.top) >= Math.max(24, r.height * .1); }; // 10% in view is enough: the page shows in the visible part
 async function prevPick() { const v = prevOf(cur), pid = cur; v.on = !v.on; prevDraw(); try { await call('web_pick', {pid, a: {do: 'pick', on: v.on, n: v.seq}}); } catch (e) { v.on = false; toast(String(e), 'err'); } prevDraw(); }
 setInterval(async () => { const pid = cur, v = pid && PREV[pid]; if (!v?.on || !webUp() || prevOf.busy) return; prevOf.busy = true;
   try { const r = await call('web_pick', {pid, a: {do: 'picked'}});
     if (!r) await call('web_pick', {pid, a: {do: 'pick', on: true, n: v.seq}}); // another page since
     else for (const x of JSON.parse(r)) { v.seq = Math.max(v.seq, x.n); v.list.push({...x, url: webUrl[pid], text: ''}); prevDraw(); if (pid === cur) PVBOX.querySelector(`[data-n="${x.n}"] input`)?.focus(); }
   } catch {} prevOf.busy = false; }, 400);
+// your side: Comment and Send sit on the right, like your messages (Pubbi left, you right)
 function prevDraw() { const b = PVBOX.querySelector('#pvnotes'); if (!b) return; const v = prevOf(cur), n = v.list.filter(x => x.text.trim()).length, end = atEnd();
   b.innerHTML = v.list.map(x => `<div class="row pvn" data-n="${x.n}"><b>${x.n}</b><input class="grow" placeholder="What about “${esc(x.label)}”?" value="${esc(x.text)}"><button class="ib" title="Remove" data-x>${icon('x')}</button></div>`).join('')
-    + `<div class="row"><button class="btn sm${v.on ? ' on' : ''}" data-p>${icon('chat')}${v.on ? 'Press what you mean' : 'Comment'}</button><span class="grow"></span>${v.list.length ? `<button class="btn primary sm" data-s ${n ? '' : 'disabled'}>Send ${n > 1 ? n + ' comments' : 'the comment'}</button>` : ''}</div>`;
+    + `<div class="row"><span class="grow"></span><button class="btn sm${v.on ? ' on' : ''}" data-p>${icon('chat')}${v.on ? 'Press what you mean' : 'Comment'}</button>${v.list.length ? `<button class="btn primary sm" data-s ${n ? '' : 'disabled'}>Send ${n > 1 ? n + ' comments' : 'the comment'}</button>` : ''}</div>`;
   if (end) toEnd(true); }
 PVBOX.addEventListener('input', e => { const r = e.target.closest('.pvn'); if (!r) return; const v = prevOf(cur); v.list.find(x => x.n === +r.dataset.n).text = e.target.value;
   const n = v.list.filter(x => x.text.trim()).length, s = PVBOX.querySelector('[data-s]'); s.disabled = !n; s.textContent = `Send ${n > 1 ? n + ' comments' : 'the comment'}`; });
@@ -643,16 +645,17 @@ function syncWeb() {
   const el = $('web'), z = LOOK.scale / 100, r = el?.getBoundingClientRect();
   const chat = el && PVBOX.contains(el), lap = e => { const b = e.getBoundingClientRect(); return b.width > 4 && b.right > r.left + 2 && b.left < r.right - 2; };
   if (chat && !el.closest('.phone')) { const h = prevH() + 'px'; if (el.style.height !== h) { const end = atEnd(); el.style.height = h; if (end) toEnd(true); return; } }
-  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip') || chat && (Date.now() - webScroll < 200 || !webSeen() || [$('side'), $('right')].some(x => !x.classList.contains('rail') && !x.classList.contains('dock') && lap(x)));
+  const cover = [...document.querySelectorAll('dialog[open], :popover-open')].some(e => e.id !== 'tip') || chat && (!webSeen() || [$('side'), $('right')].some(x => !x.classList.contains('rail') && !x.classList.contains('dock') && lap(x)));
   el?.classList.toggle('away', !!chat && cover);
-  const rect = r?.width && r.height && !cover ? [r.x, r.y, r.width, r.height].map(v => v * z) : null;
+  const lg = chat && $('log').getBoundingClientRect(), top = lg ? Math.max(r.top, lg.top) : r?.top, bot = lg ? Math.min(r.bottom, lg.bottom) : r?.bottom; // in the chat: only the part inside the log
+  const rect = r?.width && r.height && !cover && bot - top > 4 ? [r.x, top, r.width, bot - top].map(v => v * z) : null;
   const ph = el?.closest('.phone'), wz = ph ? z * (+ph.style.zoom || 1) : 1; // phone: keep its 390px viewport
   const url = webUrl[cur] || '', nav = !!rect && url !== webNav[cur], key = JSON.stringify([cur, rect, wz, url]);
   if (key === webAt && !nav) return; webAt = key; if (nav) webNav[cur] = url;
   if (!cur) return;
   call('web_view', {pid: cur, url, rect, zoom: wz, nav}).catch(e => { if (nav) toast(String(e), 'err'); });
 }
-let webScroll = 0; $('log').addEventListener('scroll', () => { if (webSimple() && PVBOX.isConnected) { webScroll = Date.now(); syncWeb(); } }); // a native view can't be cut off at the log's edge: it steps aside while the chat scrolls or it isn't all in view
+let webScroll = 0; $('log').addEventListener('scroll', () => { if (webSimple() && PVBOX.isConnected) { webScroll = Date.now(); syncWeb(); } }); // the native view follows every scroll step, cut to the part of it inside the chat; under 10% in view it steps aside
 setInterval(syncWeb, 250);
 function openIn() {
   const v = $('bsel').value; if (!v) return;

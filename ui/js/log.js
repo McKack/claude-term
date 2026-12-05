@@ -93,16 +93,18 @@ function folSet(y) { const l = $('log'); l.scrollTop = y; FOL.top = y; FOL.mine 
 function folGo() { if (!FOL.raf) { FOL.t = performance.now(); FOL.raf = requestAnimationFrame(folStep); } }
 function folStep(now) { FOL.raf = 0; if (!FOL.on || !folOn()) return; FOL.raf = -1; folFix(); FOL.raf = 0; /* a change of this very frame first */ const l = $('log'), dt = Math.min(60, Math.max(8, now - FOL.t)); FOL.t = now;
   // the room left behind closes: once nothing came for 2.5 s and no work runs (a big one sooner)
-  if (FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500 && !busy[cur])) folPad(FOL.pad - Math.max(.4, FOL.pad * (1 - Math.exp(-dt / 350))));
+  if (FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500)) folPad(FOL.pad - Math.max(.4, FOL.pad * (1 - Math.exp(-dt / 350))));
   const max = folMax(); if (Math.abs(l.scrollTop - FOL.mine) > 2 && l.scrollTop < max - 2) return; // someone else scrolled
   const d = max - FOL.top; folSet(Math.abs(d) < .6 || d < 0 || d > l.clientHeight * 1.5 || folCalm() ? max : FOL.top + Math.max(.5, d * (1 - Math.exp(-dt / 110))));
-  if (FOL.top < max || FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500 && !busy[cur])) FOL.raf = requestAnimationFrame(folStep); else if (FOL.pad) { clearTimeout(FOL.wait); FOL.wait = setTimeout(folGo, 400); } }
+  if (FOL.top < max || FOL.pad && (FOL.pad > 260 || now - FOL.quiet > 2500)) FOL.raf = requestAnimationFrame(folStep); else if (FOL.pad) { clearTimeout(FOL.wait); FOL.wait = setTimeout(folGo, 400); } }
 // something changed its height (seen before it is painted)
 function folFix() { if (!folOn()) { if (FOL.pad) folPad(0); FOL.n = 0; return; }
   const l = $('log'), n = FPAD.offsetTop, c = l.clientHeight, was = FOL.n, dn = n - was, dc = c - FOL.c; FOL.n = n; FOL.c = c;
   if (!was || !FOL.on || dn < -c || folCalm()) { if (FOL.on) { if (!was || folCalm()) folPad(0); folSet(folMax()); } return; }
   if (!dn && !dc) return;
   FOL.quiet = performance.now(); folPad(FOL.pad - dn + Math.max(0, dc)); folSet(Math.min(FOL.top, folMax())); folGo(); }
+// the kept room never shows as a place to scroll to: whatever of it is out of view goes at once (no jump: it is below the visible part)
+$('log').addEventListener('scroll', () => { if (!FOL.pad) return; const l = $('log'), keep = Math.max(0, l.scrollTop + l.clientHeight - FPAD.offsetTop); if (FOL.pad > keep + 1) folPad(keep); }, {passive: true});
 { const ro = new ResizeObserver(folFix), see = () => { ro.disconnect(); ro.observe($('log')); [...$('log').children].forEach(x => x !== FPAD && ro.observe(x)); };
   new MutationObserver(see).observe($('log'), {childList: true}); $('log').append(FPAD); see();
   const off = () => { cancelAnimationFrame(FOL.raf); FOL.raf = 0; };
@@ -414,7 +416,7 @@ function stepsHtml(g) { const s = [];
   for (const e of g._all || []) { const d = e.detail || {}, n = toolName(e), arg = (d.file_path || d.notebook_path || (typeof d.command === 'string' ? d.command.split('\n')[0].slice(0, 48) : '') || '').toString();
     const t = botDoing(`Running: ${n} ${arg}`), v = Object.keys(STEPDONE).sort((a, b) => b.length - a.length).find(k => t.startsWith(k)) || '', o = t.slice(v.length).trim(), l = s.at(-1);
     if (l && l.v === v && (!o || !l.o.includes(o))) { if (o) l.o.push(o); } else if (!l || l.v !== v) s.push({v, o: o ? [o] : []}); }
-  const now = busy[cur] && !g._old && !g.nextElementSibling, more = s.length - 5, row = (x, on) => `<span class="step${on ? ' now' : ''}"><svg class="tk" viewBox="0 0 512 512"><use href="#i-star"/></svg>${esc(on ? x.v : STEPDONE[x.v] || x.v)}${x.o.length ? ' <b>' + esc(x.o.slice(0, 3).join(', ') + (x.o.length > 3 ? ` and ${x.o.length - 3} more` : '')) + '</b>' : ''}</span>`;
+  const now = busy[cur] && !g._old && !g.nextElementSibling, more = s.length - 5, row = (x, on) => `<span class="step${on ? ' now' : ''}"><svg class="tk" viewBox="0 0 512 512"><use href="#i-logo"/></svg>${esc(on ? x.v : STEPDONE[x.v] || x.v)}${x.o.length ? ' <b>' + esc(x.o.slice(0, 3).join(', ') + (x.o.length > 3 ? ` and ${x.o.length - 3} more` : '')) + '</b>' : ''}</span>`;
   return `<div class="steps">${more > 0 ? `<span class="step">${more} earlier step${more > 1 ? 's' : ''}</span>` : ''}${s.slice(-5).map((x, i, a) => row(x, now && i === a.length - 1)).join('')}</div>`; }
 function drawAct(g) {
   const on = g._tabs.get(g._on), last = on.es.at(-1), runs = [], n = [...g._tabs.values()].reduce((s, t) => s + t.es.length, 0); // n: entries in the whole card, shown as +N while collapsed

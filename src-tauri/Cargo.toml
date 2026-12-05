@@ -38,3 +38,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# Dogfood builds: release speed, built in a fraction of the time (no LTO, parallel codegen, incremental). Ship with --release.
+[profile.dogfood]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

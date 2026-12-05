@@ -68,7 +68,12 @@ function licHelp(k = 'open') {
 const licPick = () => openManager(cur).then(() => jumpTo('[data-f=p-lic]')); // #264
 const buildSet = () => openManager(cur).then(() => jumpTo('[data-f=p-build]'));
 const TABSET = {gh: () => openSettings('gh'), github: () => openSettings('gh'), agents: () => openSettings('agents'), build: buildSet};
-const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])]; // #404 tab btn + empty tab body
+const tabItems = t => [{icon: 'refresh', label: 'Refresh', run: () => { TABREF[t](); tab === t ? drawRight(true) : rightTab(t); }}, ...(t === 'gh' ? taskItems() : []), ...(TABSET[t] ? [{icon: 'gear', label: 'Settings…', run: TABSET[t]}] : [])];
+// the Tasks list's own actions (local tasks): in the panel's "…" menu, not a row of icons over the list
+const taskItems = () => { if (!cur || issueQ(cur)) return []; const pl = S.plans?.[cur] || [], q = S.queues?.[cur] || [];
+  return [...(mergeFrom(pl).length || (pl[0] && pl[0].file !== 'TASKS.md') ? [{icon: 'brush', label: 'Merge every plan file into TASKS.md', hint: estTok(), run: () => mergePlans()}] : []),
+    ...(q.length > 1 ? [{icon: 'sparkle', label: 'Clean up the list', hint: 'Pubbi merges, drops and re-orders; you confirm first', run: () => cleanPlan()}] : []),
+    ...(P().gh && q.length ? [{icon: 'gh', label: 'File the tasks as GitHub issues', run: () => queueToTeam()}] : [])]; }; // #404 tab btn + empty tab body
 $('rmenu').oncontextmenu = e => { e.preventDefault(); if (cur && !RC()) menuAt($('rmenu'), tabItems(tab)); };
 // the panels, behind one button in the header; the open one is ticked
 const panelItems = () => !cur ? [{label: 'Settings', icon: 'gear', run: () => openSettings()}] : [...(document.body.classList.contains('simple') ? [{label: 'Files', icon: 'doc', run: () => barL('files')}, {label: 'Notes', icon: 'notepad', run: () => barL('notes')}, '-'] : []), ...[...$('rtabs').children].map(b => b.tagName !== 'BUTTON' ? '-' : {label: b.textContent.trim(), icon: b.querySelector('use').getAttribute('href').slice(3), check: b.classList.contains('on'),
@@ -90,7 +95,7 @@ const RELAI = { // fix prompts: Claude writes/judges, never template
       : c.readme_old ? `README.md wasn't touched since ${c.tag}: bring it up to date with what changed since (git log ${c.tag}..HEAD), keep its voice, change only what's out of date.` : '',
   ].filter(Boolean).join(' '); },
   version: 'Give the project a version (0.1.0) in its main config (package.json / Cargo.toml / tauri.conf.json), consistent across files.',
-  changelog: 'Write CHANGELOG.md from git history since the last tag: user-facing changes only, newest first, grouped by version.',
+  changelog: 'Write docs/CHANGELOG.md (or update CHANGELOG.md if it is at the root) from git history since the last tag: one short plain line per user-facing change under "## Unreleased", newest first, older releases under "## <version>" headings. If a CHANGES.md exists, fold what still matters in and delete it.',
   bump: 'Bump the version for the next release (patch for fixes, minor for features, judge from git log since the last tag) in every config file that carries it.',
   ci: 'Add or fix a GitHub Actions workflow that builds and runs the tests on push, then push so it runs.',
   get ci_targets() { const c = RELC[cur]?.c || {}, m = tgtSplit(P(), c, []).miss.map(tgtName).join(', ');
@@ -171,10 +176,10 @@ function relBuildD(c, files, stale, lack, cit, v) {
 const stHead = (t, a = '', tip = '') => `<div class="sh"${tip ? ` title="${esc(tip)}"` : ''}><span class="label">${t}</span>${a}</div>`; // #232 right-panel step/list title row = same markup as sec()/fold() headers (title left, actions right)
 // one header for every side-panel tab: name left, "+" where the tab can add something, "…" (the tab menu) always at the far right
 function tabHead(el, name, more, add) {
-  const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon('plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button><button class="ib simx" title="Close" onclick="${el.id === 'lhead' ? 'toggleLeft()' : 'toggleRight()'}">${icon('x')}</button>`;
+  const h = `<span class="label grow">${esc(name)}</span>${add ? `<button class="ib" title="${add[0]}" onclick="${add[1]}">${icon(add[2] || 'plus')}</button>` : ''}<button class="ib" title="More" onclick="${more}">${icon('more')}</button><button class="ib simx" title="Close" onclick="${el.id === 'lhead' ? 'toggleLeft()' : 'toggleRight()'}">${icon('x')}</button>`;
   if (el._h !== h) el.innerHTML = el._h = h; // redrawn often: no DOM churn
 }
-const TABADD = {gh: ['New task', "$('newTask')?.scrollIntoView({block: 'center'}); $('newTask')?.focus()"],
+const TABADD = {gh: ['Where these tasks come from', 'taskSrc(this)', 'info'], // the New task field sits at the top of the list
   agents: ['Add custom agents', "openSettings('agents').then(() => jumpTo('[data-f=g-own]'))"]};
 async function relWizard(p, force, cached) { // cached → draw RELC as is (caller ensures it exists)
   const pid = cur, k = p.stage ? SK.indexOf(p.stage) : -1, to = RELTO[pid] ?? Math.max(k, 0);
